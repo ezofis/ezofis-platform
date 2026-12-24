@@ -79,6 +79,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IEzfbEntryIdMigrationService, EzfbEntryIdMigrationService>();
         services.AddScoped<IWorkflowTicketSearchService, WorkflowTicketSearchService>();
         services.AddScoped<IWorkflowTicketNumberService, WorkflowTicketNumberService>();
+        services.AddScoped<IWorkflowRequestRenumberService, WorkflowRequestRenumberService>();
         services.AddScoped<IFormMasterFileUploadService, FormMasterFileUploadService>();
         services.AddScoped<IConnectorService, ConnectorService>();
         services.AddScoped<ISapPurchaseOrderLookupService, SapPurchaseOrderLookupService>();
@@ -96,6 +97,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IConnectorProviderAdapter, TeamsConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, DropboxConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, QuickBooksConnectorAdapter>();
+        services.AddScoped<IConnectorProviderAdapter, XeroConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, SapConnectorAdapter>();
         services.AddScoped<IConnectorProviderAdapter, SapXsuaaConnectorAdapter>();
         // Encrypts connector tokens / client secrets at rest when ConnectorSecrets:Key is set.
@@ -104,6 +106,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IConnectorOAuthService, ConnectorOAuthService>();
         // Record sources: standard records (a purchase order, ...) read from a connection; one provider per system.
         services.AddScoped<IConnectorRecordProvider, QuickBooksRecordProvider>();
+        services.AddScoped<IConnectorRecordProvider, XeroRecordProvider>();
         services.AddScoped<IConnectorRecordSourceService, ConnectorRecordSourceService>();
         // Connector tokens/settings for repository cloud storage (GCP, OneDrive, Google Drive).
         services.AddScoped<SaaSApp.Repository.Application.Contracts.IStorageConnectorAccess, StorageConnectorAccess>();

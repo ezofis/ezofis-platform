@@ -170,3 +170,9 @@ def test_no_sentence_leaks_model_text_or_raw_json():
     steps[1]["response"]["content"] = "MODELTEXT"
     blob = " ".join(r["text"] for r in ss.narrate(steps)) + " ".join(ss.sentence_for_step(s) or "" for s in steps)
     assert "ROWDATA" not in blob and "MODELTEXT" not in blob and "{" not in blob
+
+
+def test_a_long_check_message_is_not_cut():
+    message = "look up the PO number in the PO master. " * 8
+    s = ss.sentence_for_step(validator(False, [dict(ERR, msg=message, message=message)]))
+    assert "…" not in s and message.strip() in s

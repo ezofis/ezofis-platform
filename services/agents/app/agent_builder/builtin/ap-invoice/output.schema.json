@@ -373,7 +373,7 @@
     },
     "ap_result": {
       "type": "object",
-      "computed": "{'decision': ap_label, 'score': ap_score, 'ai_insight': ai_insight, 'reason': reason, 'source_type': po.found ? 'EZOFIS DB' : 'Not validated', 'debug': {'Side-by-side Field Matching': ap_field_matching, 'Side-by-side Line Item matching': ap_line_matching}, 'po_row': ap_po_row, 'payment_terms': ap_payment_terms, 'supplier_validation': ap_supplier_validation, 'invoice_errors': ap_invoice_errors, 'back_order': ap_back_order, 'Extracted Invoice JSON': ap_extracted, 'gl_matching': ap_gl_matching, 'receipt_matching': ap_receipt_matching, 'matter_validation': ap_matter_validation}",
+      "computed": "{'decision': ap_label, 'score': ap_score, 'ai_insight': ai_insight, 'reason': reason, 'source_type': po.found ? (ap_po_system != '' ? ap_po_system : 'EZOFIS DB') : 'Not validated', 'debug': {'Side-by-side Field Matching': ap_field_matching, 'Side-by-side Line Item matching': ap_line_matching}, 'po_row': ap_po_row, 'payment_terms': ap_payment_terms, 'supplier_validation': ap_supplier_validation, 'invoice_errors': ap_invoice_errors, 'back_order': ap_back_order, 'Extracted Invoice JSON': ap_extracted, 'gl_matching': ap_gl_matching, 'receipt_matching': ap_receipt_matching, 'matter_validation': ap_matter_validation}",
       "description": "Platform-computed: the object the agent node stores as the ticket's AP result row (node setting apResult: enabled, path ap_result). Same shape as the AP agent's AIAGENTResponse: decision, score, field and line matching, po_row, payment terms, supplier check, duplicate errors, back order, GL coding, goods receipts, the extracted invoice.",
       "x-display": {
         "hidden": true
@@ -752,6 +752,10 @@
         },
         "mismatches": {
           "type": "array",
+          "x-drop-if-same": [
+            "invoice_value",
+            "master_value"
+          ],
           "description": "The details that differ between the invoice and the vendor master entry (only details both have); empty when they agree or the supplier was not found.",
           "items": {
             "type": "object",
@@ -922,6 +926,29 @@
       "description": "What was received for the PO (section \"Goods receipts\"). Both lists are empty for a document that is not an invoice.",
       "for_source": "goods_receipt_master",
       "otherwise": "{'receipts': [], 'not_goods': []}"
+    },
+    "po_lookups": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "object"
+      },
+      "from_tool": "find_record",
+      "from_source": "po_master",
+      "description": "Platform-filled: what find_record returned from the PO master in this run. Do not send it.",
+      "x-display": {
+        "hidden": true
+      }
+    },
+    "ap_po_system": {
+      "type": "string",
+      "computed": "type(po_lookups) != list ? '' : (po_lookups.exists(c, has(c.result.found) && c.result.found == true && has(c.result.system)) ? string(po_lookups.filter(c, has(c.result.found) && c.result.found == true && has(c.result.system))[0].result.system) : '')",
+      "description": "Platform-computed: the connected system (QuickBooks, ...) the PO was read from; empty when it came from an EZOFIS form or table.",
+      "x-display": {
+        "hidden": true
+      }
     },
     "receipt_lookups": {
       "type": [

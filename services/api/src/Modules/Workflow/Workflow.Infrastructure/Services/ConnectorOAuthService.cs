@@ -522,6 +522,16 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
             QuickBooksPurchaseOrderMapper.FromRawJson(raw));
     }
 
+    public async Task<IReadOnlyList<string>> FindQuickBooksVendorsAsync(
+        Guid connectorId, string field, string value, int limit, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            throw new InvalidOperationException("value is required.");
+
+        var (adapter, accessToken, configJson, realmId) = await PrepareQuickBooksAsync(connectorId, cancellationToken);
+        return await adapter.FindQuickBooksVendorsRawAsync(accessToken, realmId, field, value.Trim(), limit, configJson, cancellationToken);
+    }
+
     public async Task<ConnectorSapXsuaaPoLookupResponse> LookupSapPurchaseOrderAsync(
         Guid connectorId,
         ConnectorSapXsuaaPoLookupRequest request,

@@ -83,6 +83,8 @@ export default function AgentToolsSection({ slug }: Props) {
   const [doomedOther, setDoomedOther] = useState<null | {
     kind: 'connected' | ConnectorKind
     name: string
+    /** connected: every tool of the system's row */
+    names?: string[]
   }>(null)
   const [note, setNote] = useState('')
   const data = ed.data
@@ -108,7 +110,7 @@ export default function AgentToolsSection({ slug }: Props) {
     ? data.formula.length +
       (data.http ?? []).length +
       (data.agent ?? []).length +
-      (data.connected ?? []).length
+      connectedBySystem(data.connected ?? []).length
     : 0
   const toolsStatus = !data
     ? undefined
@@ -236,40 +238,56 @@ export default function AgentToolsSection({ slug }: Props) {
                   }
                 />
               ))}
-              {(data.connected ?? []).map((c) => {
+              {connectedBySystem(data.connected ?? []).map((group) => {
+                // One row per system: its tools (one per master) are edited together in one form.
+                const c = group[0]
                 if (
                   editingConnected !== 'new' &&
-                  editingConnected?.name === c.name
+                  group.some((g) => g.name === editingConnected?.name)
                 )
                   return null
-                const action = actionLabel(data.editor.systems, c)
+                const action = group
+                  .map((g) => actionLabel(data.editor.systems, g))
+                  .join(', ')
                 const sysName = systemName(data.editor.systems, c.system)
-                const master = masterLabel(c.master)
+                const master = group
+                  .map((g) => masterLabel(g.master))
+                  .join(', ')
                 const source = c.connection_id
                   ? (connectionNames[c.connection_id] ?? sysName)
                   : ''
                 return (
                   <ToolRow
                     description={t`${action} in ${sysName}`}
-                    enabled={c.enabled !== false}
+                    enabled={group.some((g) => g.enabled !== false)}
                     icon={systemIcon(c.system)}
-                    key={`connected-${c.name}`}
+                    key={`connected-${c.system}`}
                     kindLabel={t`Connected system`}
-                    name={c.label || c.name}
+                    name={sysName}
                     required={false}
-                    testId={`agent-connected-${c.name}`}
+                    testId={`agent-connected-${c.system.toLowerCase()}`}
                     summary={
                       source
                         ? t`Reads ${master} live from ${source}.`
                         : t`No connection chosen: ${master} is read from the agent's own form or table.`
                     }
                     onDelete={() =>
-                      setDoomedOther({ kind: 'connected', name: c.name })
+                      setDoomedOther({
+                        kind: 'connected',
+                        name: sysName,
+                        names: group.map((g) => g.name),
+                      })
                     }
                     onOpen={() => setEditingConnected(c)}
                     onToggle={async (on) =>
                       finish(
-                        await ed.saveConnected(c.name, { ...c, enabled: on }),
+                        await ed.saveConnectedPlan({
+                          removes: [],
+                          saves: group.map((g) => ({
+                            originalName: g.name,
+                            tool: { ...g, enabled: on },
+                          })),
+                        }),
                       )
                     }
                   />
@@ -278,6 +296,7 @@ export default function AgentToolsSection({ slug }: Props) {
               {editingConnected ? (
                 <AgentConnectedToolForm
                   editor={data.editor}
+                  existing={data.connected ?? []}
                   key={
                     editingConnected === 'new'
                       ? 'new-connected'
@@ -288,13 +307,8 @@ export default function AgentToolsSection({ slug }: Props) {
                   }
                   onCancel={() => setEditingConnected(null)}
                   onRefresh={ed.refresh}
-                  onSave={async (tool) => {
-                    const out = await ed.saveConnected(
-                      editingConnected === 'new'
-                        ? tool.name
-                        : editingConnected.name,
-                      tool,
-                    )
+                  onSave={async (plan) => {
+                    const out = await ed.saveConnectedPlan(plan)
                     finish(out)
                     return out
                   }}
@@ -550,7 +564,12 @@ export default function AgentToolsSection({ slug }: Props) {
                 setDoomed(null)
                 setDoomedOther(null)
                 if (other?.kind === 'connected')
-                  finish(await ed.removeConnected(other.name))
+                  finish(
+                    await ed.saveConnectedPlan({
+                      removes: other.names ?? [other.name],
+                      saves: [],
+                    }),
+                  )
                 else if (other)
                   finish(await ed.removeConnector(other.kind, other.name))
                 else if (name) finish(await ed.remove(name))
@@ -561,6 +580,14 @@ export default function AgentToolsSection({ slug }: Props) {
       </div>
     </SettingsSection>
   )
+}
+
+/** The connected-system tools grouped by system, in the order each system first appears (one row each). */
+function connectedBySystem(tools: ConnectedTool[]): ConnectedTool[][] {
+  const groups = new Map<string, ConnectedTool[]>()
+  for (const tool of tools)
+    groups.set(tool.system, [...(groups.get(tool.system) ?? []), tool])
+  return [...groups.values()]
 }
 
 /** One tool of the agent, whatever its kind: kind badge, name, what it does, switched on or off, edit by clicking, delete. */

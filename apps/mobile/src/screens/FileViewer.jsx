@@ -1,9 +1,11 @@
 // In-app viewer for workflow files: GET /repositories/{repositoryId}/items/{itemId}/file?disposition=inline (§5.7).
 // PDFs render with pdf.js, images inline, e-mails (.eml / message/rfc822) as a readable message with their own
 // attachments, text files as text. Works inside the Android/iOS WebView (no external viewer needed).
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Icon, FileThumb, Sparkle } from '../ui.jsx';
 import { useStore } from '../store.jsx';
+import { saveFile, shareFile } from '../download.js';
+import { t } from '../i18n.js';
 import { wfApi, isTechnicalKey, toGuid } from '../wf.js';
 import { docApi, parseSummary, hasSummary } from '../repo.js';
 import { apiErrorMessage } from '../api.js';
@@ -170,9 +172,19 @@ function FileBody({ file, blob, url, onOpenChild, save }) {
 
 // ---------- shared layout: file on top (70%), then the AI summary and metadata below (scrolls). The floating
 // AI Summary button scrolls to the summary inside the page (overlays are only for the assistant chat). ----------
+// One AI Summary button: the floating one. It starts the summary and scrolls to it; it is hidden while the summary is
+// made and once there is one. AiSummaryBody reports its state through AiCtl ('idle' = can start, 'busy', 'done').
+const AiCtl = createContext(null);
+
 export function FileShell({ title, sub, onBack, backIcon = 'back', onDownload, canDownload = true, onShare, preview, meta, ai, page }) {
   const aiRef = useRef(null);
-  const toAi = () => { const el = aiRef.current; if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); const b = el.querySelector('button.btn.primary'); if (b) b.focus({ preventScroll: true }); } };
+  const startRef = useRef(null);
+  const [aiState, setAiState] = useState('done'); // content without AiSummaryBody (sample files) has nothing to start
+  const ctl = useRef({ register: (fn) => { startRef.current = fn; }, report: (st) => setAiState(st) }).current;
+  const toAi = () => {
+    if (startRef.current) startRef.current();
+    setTimeout(() => { const el = aiRef.current; if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  };
   return (
     <div className={'fv' + (page ? ' page' : '')} role={page ? undefined : 'dialog'} aria-modal={page ? undefined : 'true'} aria-label={title}>
       <header className="fv-bar">
@@ -185,11 +197,11 @@ export function FileShell({ title, sub, onBack, backIcon = 'back', onDownload, c
         <div className="fv-preview">{preview}</div>
         <section className="fv-meta" aria-label="Metadata">
           <span className="fv-grab" aria-hidden="true" />
-          {ai ? <section className="fv-ai-sec" ref={aiRef} aria-label="AI summary"><div className="fv-h"><span>AI summary</span></div>{typeof ai === 'function' ? ai(() => {}) : ai}</section> : null}
+          {ai ? <AiCtl.Provider value={ctl}><section className={'fv-ai-sec' + (aiState === 'empty' ? ' is-empty' : '')} ref={aiRef} aria-label="AI summary"><div className="fv-h"><span>AI summary</span></div>{typeof ai === 'function' ? ai(() => {}) : ai}</section></AiCtl.Provider> : null}
           {meta}
         </section>
       </div>
-      {ai ? <button type="button" className="fv-ai" onClick={toAi}><Sparkle size={18} color="#fff" />AI Summary</button> : null}
+      {ai && (aiState === 'idle' || aiState === 'empty') ? <button type="button" className="fv-ai" onClick={toAi} aria-label="AI Summary: summarise this document (uses 1 AI credit the first time)"><Sparkle size={18} color="#fff" />AI Summary</button> : null}
     </div>
   );
 }
@@ -203,6 +215,17 @@ export function MetaList({ rows, empty: emptyText }) {
 function Marked({ text }) {
   const parts = String(text || '').replace(/<(?!\/?(b|u)>)[^>]*>/gi, '').split(/(<b><u>[\s\S]*?<\/u><\/b>|<b>[\s\S]*?<\/b>)/i);
   return parts.map((p, i) => { const m = /^<b>(?:<u>)?([\s\S]*?)(?:<\/u>)?<\/b>$/i.exec(p); return m ? <b key={i} className="hl">{m[1]}</b> : p.replace(/<\/?[bu]>/gi, ''); });
+}
+
+// While the summary is made: one short line and a timer, never a long sentence in a button.
+function SummaryBusy() {
+  const [secs, setSecs] = useState(0);
+  useEffect(() => { const id = setInterval(() => setSecs((x) => x + 1), 1000); return () => clearInterval(id); }, []);
+  return (
+    <div className="sum-busy" role="status" aria-live="polite" data-testid="sum-busy">
+      <span className="spinner" /><span className="grow">Summarising…</span>{secs >= 3 ? <span className="sum-secs">{secs} s</span> : null}
+    </div>
+  );
 }
 
 const summaryCache = new Map();
@@ -219,6 +242,11 @@ function AiSummaryBody({ file, saved }) {
     try { const s = parseSummary(await docApi.summary(file.repositoryId, toGuid(file.itemId))); summaryCache.set(key, s); setState(s); } catch (e) { setErr(e && e.status === 400 ? "This document has no readable text to summarise." : e && (e.status === 502 || e.status === 504) ? 'The AI service is busy. Try again in a moment.' : apiErrorMessage(e, 'the AI summary')); } finally { setBusy(false); }
   };
   const a = file.ai;
+  const ctl = useContext(AiCtl);
+  const has = hasSummary(state);
+  // 'empty': nothing to show in the page yet (the section is hidden until the summary starts); 'idle': the agent card shows.
+  const st = !key ? 'done' : has ? 'done' : busy ? 'busy' : a || err ? 'idle' : 'empty';
+  useEffect(() => { if (ctl) { ctl.register(key && !has && !busy ? run : null); ctl.report(st); } }); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {a ? (
@@ -245,14 +273,18 @@ function AiSummaryBody({ file, saved }) {
             <section key={s.label} className="sum-sec"><div className="sum-sh"><Icon name="list" size={16} />{s.label}</div>
               {s.text ? <p className="sum-p"><Marked text={s.text} /></p> : <ul className="sum-facts">{s.items.map((f, i) => <li key={i}><Marked text={f} /></li>)}</ul>}</section>
           ))}
-          <p className="sum-note">{state.credit ? 'Generated now · 1 AI credit used. ' : 'Saved summary · no credit used. '}AI summaries can be wrong. Check the document before you act.</p>
+          <p className="sum-note">{state.credit ? '1 AI credit used' : 'Saved summary · no credit used'} · AI can be wrong, check the document.</p>
         </div>
       ) : null}
       {err ? <div className="notice bad" role="alert"><span className="grow">{err}</span></div> : null}
-      {key && !hasSummary(state) ? (
-        <button type="button" className="btn primary" disabled={busy} onClick={run}>{busy ? <><span className="spinner" />Reading the document… this can take a minute</> : <><Sparkle size={16} color="#fff" />Summarise this document</>}</button>
+      {key && !hasSummary(state) && busy ? <SummaryBusy /> : null}
+      {key && !has && !busy && !ctl ? (
+        <>
+          <button type="button" className="btn primary" onClick={run}><Sparkle size={16} color="#fff" />Summarise this document</button>
+          <p className="sum-hint">Uses 1 AI credit the first time.</p>
+        </>
       ) : null}
-      {key && !hasSummary(state) ? <p className="muted" style={{ margin: 0, fontSize: 12 }}>The first summary uses 1 AI credit and is saved on the document; opening it again is free.</p> : null}
+      {key && !has && !busy && ctl && a ? <p className="sum-hint" style={{ textAlign: 'left' }}>Tap AI Summary to summarise this document. Uses 1 AI credit the first time.</p> : null}
       {!key && !a ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>AI summary is available for files stored in EZOFIS.</p> : null}
     </div>
   );
@@ -278,6 +310,7 @@ export default function FileViewer({ file, onClose, actions }) {
   const [child, setChild] = useState(null);
   const [item, setItem] = useState(undefined);
   const [metaTick, setMetaTick] = useState(0);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!file) return undefined;
@@ -307,13 +340,18 @@ export default function FileViewer({ file, onClose, actions }) {
   }, [onClose, child]);
 
   if (!file) return null;
-  const save = () => { if (!url) return; const a = document.createElement('a'); a.href = url; a.download = file.fileName || 'file'; document.body.appendChild(a); a.click(); a.remove(); };
+  // Download and Share go through src/download.js: a plain <a download> link does nothing in the phone apps.
+  const save = async () => {
+    if (!blob || saving) return;
+    setSaving(true);
+    const r = await saveFile(blob, file.fileName || 'file');
+    setSaving(false);
+    if (r.message) showToast(r.message, r.ok ? (r.open ? { action: t('Open'), onAction: r.open, duration: 6000 } : {}) : { tone: 'bad' });
+  };
   const share = async () => {
-    try {
-      if (blob && navigator.canShare && navigator.canShare({ files: [new File([blob], file.fileName, { type: blob.type })] })) { await navigator.share({ files: [new File([blob], file.fileName, { type: blob.type })], title: file.fileName }); return; }
-      if (navigator.share) { await navigator.share({ title: file.fileName, text: file.fileName }); return; }
-      showToast("Sharing isn't available on this device yet. Download the file to share it.", { tone: 'bad' });
-    } catch (e) { /* share sheet dismissed */ }
+    if (!blob) return;
+    const r = await shareFile(blob, file.fileName || 'file');
+    if (r.message) showToast(r.message, r.ok ? {} : { tone: 'bad' });
   };
   const kind = kindOf(file.fileName, file.contentType);
   const typeLabel = { email: 'Email', msg: 'Outlook email', pdf: 'PDF', image: 'Image', docx: 'Word document', sheet: 'Spreadsheet', pptx: 'Presentation' }[kind] || file.contentType;
@@ -339,7 +377,7 @@ export default function FileViewer({ file, onClose, actions }) {
   return (
     <>
       <FileShell title={file.fileName} sub={[typeLabel, kb(file.fileSize || (blob && blob.size))].filter(Boolean).join(' · ')} onBack={onClose} backIcon={file.blob ? 'back' : 'close'}
-        onDownload={save} canDownload={!!url} onShare={share} preview={preview} meta={meta}
+        onDownload={save} canDownload={!!blob && !saving} onShare={share} preview={preview} meta={meta}
         ai={file.ai || (file.repositoryId && file.itemId && !file.shareToken) ? <AiSummaryBody file={file} saved={item && item.fields ? item.fields.SummaryJson || item.fields.summaryJson : null} /> : null} />
       {child ? <FileViewer file={child} onClose={() => setChild(null)} /> : null}
     </>

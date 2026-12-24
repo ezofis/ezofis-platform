@@ -35,16 +35,16 @@ function SampleHome() {
   return (
     <div className="screen">
       <div className="hero home-hero">
-        <div className="hero-inner" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div className="hero-inner home-head">
           <MenuButton className="on-hero" />
-          <span style={{ flex: 'none', width: 56, height: 56, borderRadius: 999, background: 'linear-gradient(135deg, #19C1D4, #0A7C89)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--head)', fontWeight: 700, fontSize: 24, boxShadow: '0 6px 16px rgba(0,0,0,.25)' }}>{USER.initial}</span>
+          <span className="home-av" aria-hidden="true">{USER.initial}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: 'var(--head)', fontWeight: 700, fontSize: 22, lineHeight: 1.15 }}>{t('Welcome')}</div>
-            <div style={{ fontSize: 15, letterSpacing: 0.4 }}>{USER.short}</div>
+            <div className="home-hi">{t('Welcome')}</div>
+            <div className="home-name">{USER.short}</div>
           </div>
           <AssistantBtn className="on-hero" />
-          <button type="button" aria-label={t('Notifications, {n} new', { n: unread })} onClick={() => nav('/app/notifications')} style={{ position: 'relative', width: 46, height: 46, border: '1.5px solid rgba(255,255,255,.6)', borderRadius: 999, background: 'rgba(255,255,255,.08)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="bell" size={20} />{unread ? <span style={{ position: 'absolute', top: 9, right: 11, width: 9, height: 9, borderRadius: 999, background: '#5CE1E6' }} /> : null}
+          <button type="button" className="home-bell" aria-label={t('Notifications, {n} new', { n: unread })} onClick={() => nav('/app/notifications')}>
+            <Icon name="bell" size={20} />{unread ? <span /> : null}
           </button>
         </div>
       </div>
@@ -156,16 +156,16 @@ function LiveHome() {
   return (
     <div className="screen">
       <div className="hero home-hero">
-        <div className="hero-inner" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div className="hero-inner home-head">
           <MenuButton className="on-hero" />
-          <span style={{ flex: 'none', width: 56, height: 56, borderRadius: 999, background: 'linear-gradient(135deg, #19C1D4, #0A7C89)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--head)', fontWeight: 700, fontSize: 24, boxShadow: '0 6px 16px rgba(0,0,0,.25)' }}>{(name || '?')[0].toUpperCase()}</span>
+          <span className="home-av" aria-hidden="true">{(name || '?')[0].toUpperCase()}</span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: 'var(--head)', fontWeight: 700, fontSize: 22, lineHeight: 1.15 }}>{t('Welcome')}</div>
-            <div style={{ fontSize: 15, letterSpacing: 0.4, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</div>
+            <div className="home-hi">{t('Welcome')}</div>
+            <div className="home-name">{name}</div>
           </div>
           <AssistantBtn className="on-hero" />
-          <button type="button" aria-label={t('Notifications, {n} new', { n: unread })} onClick={() => nav('/app/notifications')} style={{ position: 'relative', width: 46, height: 46, border: '1.5px solid rgba(255,255,255,.6)', borderRadius: 999, background: 'rgba(255,255,255,.08)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="bell" size={20} />{unread ? <span style={{ position: 'absolute', top: 9, right: 11, width: 9, height: 9, borderRadius: 999, background: '#5CE1E6' }} /> : null}
+          <button type="button" className="home-bell" aria-label={t('Notifications, {n} new', { n: unread })} onClick={() => nav('/app/notifications')}>
+            <Icon name="bell" size={20} />{unread ? <span /> : null}
           </button>
         </div>
       </div>

@@ -373,16 +373,29 @@ class ConnectorAction(BaseModel):
     label: str
     entity: str
     key_fields: tuple[str, ...]
+    # The masters this action can fill: "Find purchase order" reads purchase orders, so only the PO master. Empty = any master.
+    masters: tuple[str, ...] = ()
+
+    def fits(self, master: str) -> bool:
+        return not self.masters or (master or "").strip().lower() in self.masters
 
 
 CONNECTOR_ACTIONS: dict[str, ConnectorAction] = {
-    "find_purchase_order": ConnectorAction(label="Find purchase order", entity="purchase_order", key_fields=("PO Number",)),
+    "find_purchase_order": ConnectorAction(
+        label="Find purchase order", entity="purchase_order", key_fields=("PO Number",), masters=("po_master",),
+    ),
+    # A vendor by its name (as printed on the invoice) or its vendor code (QuickBooks: the vendor's Id, the code a PO gives;
+    # Xero: the contact's Account Number).
+    "find_vendor": ConnectorAction(
+        label="Find vendor", entity="vendor", key_fields=("Vendor Name", "Vendor Code"), masters=("vendor_master",),
+    ),
 }
 
 # The systems (the API's connector ProviderCode) and the actions each supplies today. A system appears here only when the API has its
 # record provider (services/api/.../Services/RecordSources/).
 CONNECTED_SYSTEMS: dict[str, tuple[str, frozenset[str]]] = {
-    "QUICKBOOKS": ("QuickBooks", frozenset({"find_purchase_order"})),
+    "QUICKBOOKS": ("QuickBooks", frozenset({"find_purchase_order", "find_vendor"})),
+    "XERO": ("Xero", frozenset({"find_purchase_order", "find_vendor"})),
 }
 
 

@@ -5,11 +5,14 @@ import type { Column } from '@/components/base/data-table/types'
 import {
   type DataTableListItem,
   deleteDataTable,
+  getDataTable,
   getDataTableUsage,
   listDataTables,
   listDeletedDataTables,
+  purgeDataTable,
   restoreDataTable,
   syncDataTable,
+  updateDataTable,
 } from '@/api/v6/dataTables'
 import Badge from '@/components/base/Badge'
 import IconButton from '@/components/base/button/IconButton'
@@ -26,8 +29,11 @@ import showToast from '@/components/base/toast/showToast'
 import CustomFilter from '@/components/common/CustomFilter'
 import NewBuilderMenu from '@/components/common/NewBuilderMenu'
 import ModuleTemplatesView from '@/components/common/templates/ModuleTemplatesView'
+import authUserStore from '@/stores/authUserStore'
 import { formatDatetime } from '@/utils/dayjs'
+import { isAdminRole } from '@/utils/sessionPermissions'
 import SettingsPageHeader from '../SettingsPageHeader'
+import RestoreRenameModal from './RestoreRenameModal'
 import TableCreate from './TableCreate'
 import {
   DATA_TABLES_KEY,
@@ -35,6 +41,8 @@ import {
   SOURCE_META,
   TableSourceBadge,
 } from './tableHelpers'
+import { tableLinkLines, unlinkTableFromWorkflows } from './tableLinks'
+import { isNameTaken } from './tableNames'
 import TableTools from './TableTools'
 import TableWizard from './TableWizard'
 
@@ -70,6 +78,7 @@ export function TablesList({
 }) {
   const { i18n, t } = useLingui()
   const queryClient = useQueryClient()
+  const isAdmin = isAdminRole(authUserStore((state) => state.session?.role))
   const tablesQuery = useQuery({
     queryFn: listDataTables,
     queryKey: DATA_TABLES_KEY,
@@ -95,8 +104,16 @@ export function TablesList({
   const usage = usageQuery.data
 
   const deleteMutation = useMutation({
-    mutationFn: ({ force, id }: { force: boolean; id: string }) =>
-      deleteDataTable(id, force),
+    // Workflow steps are unlinked first, so a failure there leaves the table in place. Saving a workflow is for
+    // admins: for anyone else the delete works as before.
+    mutationFn: async ({ force, id }: { force: boolean; id: string }) => {
+      if (isAdmin && usage?.workflows.length)
+        await unlinkTableFromWorkflows(
+          id,
+          usage.workflows.map((w) => w.workflowId),
+        )
+      return deleteDataTable(id, force)
+    },
     onError: (error) =>
       showToast({
         message:
@@ -113,8 +130,40 @@ export function TablesList({
     },
   })
 
+  const [purging, setPurging] = useState<TableRow | null>(null)
+  const purgeMutation = useMutation({
+    mutationFn: (id: string) => purgeDataTable(id),
+    onError: (error) =>
+      showToast({
+        message:
+          error instanceof Error ? error.message : t`Could not delete table`,
+        variant: 'error',
+      }),
+    onSuccess: () => {
+      showToast({
+        message: t`Table permanently deleted.`,
+        variant: 'success',
+      })
+      setPurging(null)
+      void queryClient.invalidateQueries({ queryKey: DATA_TABLES_KEY })
+    },
+  })
+
+  // A deleted table whose name is in use again comes back under a new one.
+  const [renaming, setRenaming] = useState<TableRow | null>(null)
   const restoreMutation = useMutation({
-    mutationFn: (id: string) => restoreDataTable(id),
+    mutationFn: async ({ id, name }: { id: string; name?: string }) => {
+      const restored = await restoreDataTable(id)
+      if (!name) return restored
+      const current = await getDataTable(id)
+      return updateDataTable(id, {
+        access: current.access,
+        columns: current.columns,
+        description: current.description || '',
+        name,
+        source: current.source,
+      })
+    },
     onError: (error) =>
       showToast({
         message:
@@ -123,11 +172,18 @@ export function TablesList({
             : t`Could not restore the table.`,
         variant: 'error',
       }),
-    onSuccess: () => {
-      showToast({ message: t`Table restored`, variant: 'success' })
+    // A failed rename leaves the table restored, so the list is read again either way.
+    onSettled: () => {
+      setRenaming(null)
       void queryClient.invalidateQueries({ queryKey: DATA_TABLES_KEY })
     },
+    onSuccess: () =>
+      showToast({ message: t`Table restored`, variant: 'success' }),
   })
+  const restore = (row: TableRow) =>
+    isNameTaken(tablesQuery.data || [], row.name)
+      ? setRenaming(row)
+      : restoreMutation.mutate({ id: row.id })
 
   // Sync icon next to Entries: pulls the connector's latest data into the table.
   const [syncingId, setSyncingId] = useState<null | string>(null)
@@ -224,11 +280,19 @@ export function TablesList({
         }
       >
         {row.status === 'inactive' ? (
-          <MenuItem
-            icon='lucide:rotate-ccw'
-            label={t`Restore`}
-            onClick={() => restoreMutation.mutate(row.id)}
-          />
+          <>
+            <MenuItem
+              icon='lucide:rotate-ccw'
+              label={t`Restore`}
+              onClick={() => restore(row)}
+            />
+            <MenuItem
+              icon='lucide:trash-2'
+              iconClass='text-red-11'
+              label={t`Delete permanently`}
+              onClick={() => setPurging(row)}
+            />
+          </>
         ) : (
           <>
             <MenuItem
@@ -488,7 +552,16 @@ export function TablesList({
   })
 
   const deletingName = deleting?.name ?? ''
-  const usedBy = usage?.inUse ? usage.summary : ''
+  const purgingName = purging?.name ?? ''
+  const purgingRows = purging?.rowCount ?? 0
+  const usedBy = usage?.inUse
+    ? tableLinkLines(usage, {
+        agents: t`Agents`,
+        forms: t`Forms`,
+        workflows: t`Workflows`,
+      }) || usage.summary
+    : ''
+  const unlinks = isAdmin && Boolean(usage?.workflows.length)
 
   return (
     <div className='flex h-full min-h-0 flex-col'>
@@ -635,6 +708,28 @@ export function TablesList({
         </div>
       </div>
 
+      {renaming ? (
+        <RestoreRenameModal
+          isSaving={restoreMutation.isPending}
+          name={renaming.name}
+          tables={tablesQuery.data || []}
+          onCancel={() => setRenaming(null)}
+          onRestore={(name) =>
+            restoreMutation.mutate({ id: renaming.id, name })
+          }
+        />
+      ) : null}
+      <ConfirmDialog
+        cancelLabel={t`Cancel`}
+        confirmLabel={t`Delete permanently`}
+        description={t`"${purgingName}" and its rows (${purgingRows}) will be removed for good. This cannot be undone, and the table cannot be restored.`}
+        isConfirming={purgeMutation.isPending}
+        opened={Boolean(purging)}
+        title={t`Delete permanently`}
+        variant='danger'
+        onCancel={() => setPurging(null)}
+        onConfirm={() => purging && purgeMutation.mutate(purging.id)}
+      />
       <ConfirmDialog
         cancelLabel={t`Cancel`}
         confirmLabel={usedBy ? t`Delete anyway` : t`Yes, Delete`}
@@ -644,7 +739,9 @@ export function TablesList({
         variant='danger'
         description={
           usedBy
-            ? t`"${deletingName}" is used by ${usedBy}. They will stop finding it if you delete it. Its rows are kept and you can restore it from this list.`
+            ? unlinks
+              ? t`"${deletingName}" is linked in:\n${usedBy}\n\nDeleting it removes the link from these workflow steps. Forms and agents will stop finding it. You can restore the table from this list, but you will need to link it again.`
+              : t`"${deletingName}" is linked in:\n${usedBy}\n\nThey will stop finding it if you delete it. Its rows are kept and you can restore it from this list.`
             : t`Delete "${deletingName}" and all of its rows? Forms that look up values from it will stop finding them. You can restore it from this list.`
         }
         onCancel={() => setDeleting(null)}

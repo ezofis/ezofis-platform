@@ -2,15 +2,19 @@ import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { describeRunLimits } from '@/api/v6/agentRunLimits'
 import {
   type AgentRunEnvelope,
   type AgentRunNarrativeLine,
   getAgentRunRecord,
 } from '@/api/v6/agentRuns'
-import { describeRunLimits } from '@/api/v6/agentRunLimits'
 import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
 import Modal from '@/components/base/Modal'
+import showToast from '@/components/base/toast/showToast'
+import AiBrandIcon from '@/components/common/AiBrandIcon'
 import cn from '@/utils/cn'
+import { plainStep } from './plainStep'
 
 type Props = {
   env: AgentRunEnvelope
@@ -41,6 +45,7 @@ const AgentRunDetailsDialog = ({
 }: Props) => {
   const { t } = useLingui()
   const [showRaw, setShowRaw] = useState(false)
+  const [showTechnical, setShowTechnical] = useState(false)
   const runId = env.run_id
   const technical = Boolean(env.model_ref || env.usage || runId)
   const limits = describeRunLimits(env.model_params)
@@ -49,42 +54,60 @@ const AgentRunDetailsDialog = ({
   const seconds = ((env.usage?.latency_ms ?? 0) / 1000).toFixed(1)
   const raw = useQuery({
     enabled: opened && showRaw && Boolean(runId),
-    queryFn: () => getAgentRunRecord(runId!),
     queryKey: ['agent-builder', 'run-record', runId],
+    queryFn: () => getAgentRunRecord(runId!),
   })
+
+  const rawText = JSON.stringify(raw.data ?? null, null, 2)
+  const copyRaw = async () => {
+    try {
+      await navigator.clipboard.writeText(rawText)
+      showToast({ message: t`Raw record copied`, variant: 'success' })
+    } catch {
+      showToast({ message: t`Could not copy the raw record`, variant: 'error' })
+    }
+  }
 
   return (
     <Modal opened={opened} width={560} onClose={onClose}>
-      <div className='flex max-h-[80vh] flex-col gap-4 overflow-y-auto p-5'>
-        <div className='flex items-start justify-between gap-3'>
-          <h3 className='text-15 font-semibold text-gray-13'>
-            {t`Run details`} · {nodeName}
-          </h3>
-          <Button
-            color='gray'
-            label={t`Close`}
-            size='sm'
-            variant='outline'
-            onClick={onClose}
-          />
+      <div className='flex items-center gap-3 border-b border-gray-3 px-5 py-3'>
+        <AiBrandIcon className='size-5 shrink-0' variant='outline-purple' />
+        <div className='min-w-0 flex-1'>
+          <h3 className='text-15 font-semibold text-gray-13'>{t`Run details`}</h3>
+          <p className='truncate text-12 text-gray-10'>{nodeName}</p>
         </div>
+        <IconButton
+          ariaLabel={t`Close`}
+          color='gray'
+          icon='tabler:x'
+          size='sm'
+          variant='ghost'
+          onClick={onClose}
+        />
+      </div>
+      <div className='flex max-h-[70vh] flex-col gap-4 overflow-y-auto p-5'>
         {lines.length === 0 ? (
           <p className='text-13 text-gray-10'>{t`No steps were recorded for this run.`}</p>
         ) : (
-          <ol className='flex flex-col gap-2.5' data-testid='run-steps'>
+          <ol
+            className='shrink-0 divide-y divide-gray-3 rounded-xl border border-gray-3 bg-surface-primary'
+            data-testid='run-steps'
+          >
             {lines.map((line, index) => {
               const tone = toneIcon[line.tone] ?? toneIcon.neutral
               return (
                 <li
+                  className='flex items-start gap-2.5 px-3 py-2.5 text-13 text-gray-12'
                   key={`${line.seq ?? index}-${index}`}
-                  className='flex items-start gap-2 text-13 text-gray-12'
                 >
                   <Icon
-                    className={cn('mt-0.5 size-4 shrink-0', tone.cls)}
+                    className={cn('size-4 shrink-0', tone.cls)}
                     icon={tone.icon}
                     aria-hidden
                   />
-                  <span className='min-w-0 break-words'>{line.text}</span>
+                  <span className='min-w-0 break-words'>
+                    {plainStep(line.text)}
+                  </span>
                 </li>
               )
             })}
@@ -92,63 +115,90 @@ const AgentRunDetailsDialog = ({
         )}
         {technical ? (
           <section
-            className='rounded-lg border border-gray-3 bg-gray-2 p-3'
+            className='shrink-0 rounded-xl border border-gray-3 bg-gray-2 p-3'
             data-testid='run-technical'
           >
-            <p className='mb-2 text-12 font-semibold text-gray-11'>
+            <button
+              aria-expanded={showTechnical}
+              className='flex w-full items-center justify-between gap-2 text-left text-12 font-semibold text-gray-11 hover:text-gray-13'
+              type='button'
+              onClick={() => setShowTechnical((v) => !v)}
+            >
               {t`Technical details (administrators only)`}
-            </p>
-            <dl className='grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-12 text-gray-11'>
-              {env.model_ref ? (
-                <>
-                  <dt>{t`Model`}</dt>
-                  <dd className='break-all'>{env.model_ref}</dd>
-                </>
-              ) : null}
-              {env.agent_version ? (
-                <>
-                  <dt>{t`Version`}</dt>
-                  <dd>{env.agent_version}</dd>
-                </>
-              ) : null}
-              {limits ? (
-                <>
-                  <dt>{t`Limits`}</dt>
-                  <dd>{limits}</dd>
-                </>
-              ) : null}
-              {env.usage ? (
-                <>
-                  <dt>{t`Tokens`}</dt>
-                  <dd>
-                    {t`${tokensIn} in, ${tokensOut} out`}
-                  </dd>
-                  <dt>{t`Time`}</dt>
-                  <dd>{t`${seconds} s`}</dd>
-                </>
-              ) : null}
-              {runId ? (
-                <>
-                  <dt>{t`Run id`}</dt>
-                  <dd className='break-all'>{runId}</dd>
-                </>
-              ) : null}
-            </dl>
-            {runId ? (
+              <Icon
+                icon='lucide:chevron-down'
+                aria-hidden
+                className={cn(
+                  'size-4 shrink-0 transition-transform',
+                  showTechnical && 'rotate-180',
+                )}
+              />
+            </button>
+            {showTechnical ? (
               <div className='mt-2'>
-                <Button
-                  color='gray'
-                  label={showRaw ? t`Hide raw record` : t`Show raw record`}
-                  size='sm'
-                  variant='outline'
-                  onClick={() => setShowRaw((v) => !v)}
-                />
-                {showRaw ? (
-                  <pre className='mt-2 max-h-72 overflow-auto rounded bg-surface-primary p-2 text-11 text-gray-11'>
-                    {raw.isLoading
-                      ? t`Loading…`
-                      : JSON.stringify(raw.data ?? null, null, 2)}
-                  </pre>
+                <dl className='grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-12 text-gray-11'>
+                  {env.model_ref ? (
+                    <>
+                      <dt>{t`Model`}</dt>
+                      <dd className='break-all'>{env.model_ref}</dd>
+                    </>
+                  ) : null}
+                  {env.agent_version ? (
+                    <>
+                      <dt>{t`Version`}</dt>
+                      <dd>{env.agent_version}</dd>
+                    </>
+                  ) : null}
+                  {limits ? (
+                    <>
+                      <dt>{t`Limits`}</dt>
+                      <dd>{limits}</dd>
+                    </>
+                  ) : null}
+                  {env.usage ? (
+                    <>
+                      <dt>{t`Tokens`}</dt>
+                      <dd>{t`${tokensIn} in, ${tokensOut} out`}</dd>
+                      <dt>{t`Time`}</dt>
+                      <dd>{t`${seconds} s`}</dd>
+                    </>
+                  ) : null}
+                  {runId ? (
+                    <>
+                      <dt>{t`Run id`}</dt>
+                      <dd className='break-all'>{runId}</dd>
+                    </>
+                  ) : null}
+                </dl>
+                {runId ? (
+                  <div className='mt-2'>
+                    <div className='flex items-center gap-2'>
+                      <Button
+                        color='gray'
+                        size='sm'
+                        variant='outline'
+                        label={
+                          showRaw ? t`Hide raw record` : t`Show raw record`
+                        }
+                        onClick={() => setShowRaw((v) => !v)}
+                      />
+                      {showRaw && raw.data ? (
+                        <Button
+                          color='gray'
+                          icon='lucide:copy'
+                          label={t`Copy`}
+                          size='sm'
+                          variant='outline'
+                          onClick={() => void copyRaw()}
+                        />
+                      ) : null}
+                    </div>
+                    {showRaw ? (
+                      <pre className='mt-2 max-h-72 overflow-auto rounded bg-surface-primary p-2 text-11 text-gray-11'>
+                        {raw.isLoading ? t`Loading…` : rawText}
+                      </pre>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
             ) : null}

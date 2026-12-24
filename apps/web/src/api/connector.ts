@@ -151,6 +151,7 @@ export type OAuthProviderCode =
   | 'GMAIL'
   | 'OUTLOOK'
   | 'QUICKBOOKS'
+  | 'XERO'
   | 'GOOGLE_DRIVE'
   | 'GOOGLE_SHEETS'
   | 'GCP'

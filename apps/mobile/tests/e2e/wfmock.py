@@ -143,6 +143,7 @@ def doc_route(method, path, qs, body):
                      'candidates': [{'repository_id': 'repo-ap', 'repository_name': 'Accounts Payable', 'score': 91.5}, {'repository_id': 'repo-exp', 'repository_name': 'Expense Claims', 'score': 22.0}]}
     if path == '/uploadAndIndex/uploadForOcr' and mp_field(mp, 'repositoryId') in ('repo-ap', 'repo-hr'):
         STATE.setdefault('smartOcr', []).append(mp_field(mp, 'repositoryId'))
+        if STATE.get('ocrEmpty'): return 200, {'ocrJson': '', 'ocrText': '', 'ocrFieldList': []}  # a photo OCR can't read
         return 200, {'ocrJson': '{"pages":1}', 'ocrText': 'INVOICE Vertex', 'ocrFieldList': [{'name': 'Supplier', 'value': 'Vertex Industrial Supply', 'type': 'SHORT_TEXT'}, {'name': 'Document Type', 'value': 'Invoice', 'type': 'SHORT_TEXT'},
                      {'name': 'Invoice Number', 'value': 'INV-2026-6001', 'type': 'SHORT_TEXT'}, {'name': 'Invoice Date', 'value': '2026-10-25', 'type': 'DATE'}, {'name': 'Amount', 'value': '949.2', 'type': 'NUMBER'},
                      {'name': 'Line Items', 'value': '[{"Description":"Cable tray","Qty":"4","Amount":"100"},{"Description":"Bolts","Qty":"100","Amount":"50"}]', 'type': 'TABLE'}, {'name': 'OCR Text', 'value': 'raw', 'type': 'LONG_TEXT'}]}
@@ -302,6 +303,7 @@ def repos_route(method, path, qs, body):
     if xm and method == 'PUT':
         s = STAGE.get(xm.group(1))
         if not s: return 404, {'error': 'Index record not found.'}
+        if xm.group(2) and not body.get('fields'): return 400, {'error': 'fields is required.'}  # as the API (SaveStageFields)
         s['fields'] = body['fields']
         if xm.group(2): STATE.setdefault('stageSaves', []).append(body); return 200, {'id': s['id'], 'fileName': s['name'], 'message': 'saved', 'fields': body['fields']}
         STATE.setdefault('exports', []).append(body); s['status'] = 'ARCHIVED'; s['itemId'] = f'it-{len(ITEMS) + 1}'

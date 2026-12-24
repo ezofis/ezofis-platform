@@ -241,6 +241,15 @@ export const authApi = {
   },
 };
 
+// The password sign-in names the method a Google / Microsoft account must use ("You should login with Microsoft.").
+export function providerFromError(err) {
+  const m = err instanceof ApiError && err.status === 401 ? String(err.message || '') : '';
+  if (!/should (log ?in|sign ?in) with|must sign in with|uses .* sign-in/i.test(m)) return null;
+  if (/google/i.test(m)) return 'google';
+  if (/microsoft|office ?365|entra/i.test(m)) return 'microsoft';
+  return null;
+}
+
 // Friendly messages for each endpoint's documented errors.
 export function loginErrorMessage(err, stage) {
   if (!(err instanceof ApiError)) return 'Something went wrong. Try again.';

@@ -14,6 +14,11 @@ vi.mock('@/api/form/form', () => ({
   },
 }))
 
+const { agentTools } = vi.hoisted(() => ({
+  agentTools: { get: vi.fn() },
+}))
+vi.mock('@/api/v6/agentTools', () => ({ agentToolsApi: agentTools }))
+
 const api = formApi as unknown as Record<string, ReturnType<typeof vi.fn>>
 
 const FORM_ID = 'f0000000-0000-0000-0000-000000000001'
@@ -62,6 +67,7 @@ const setEntries = (entries: unknown[]) => {
 
 const tables = vi.hoisted(() => ({
   listDataTableRows: vi.fn(),
+  listDeletedDataTables: vi.fn(),
   updateDataTableRow: vi.fn(),
   getDataTable: vi.fn(() =>
     Promise.resolve({
@@ -354,5 +360,87 @@ describe('refreshSamplePoMasterDate', () => {
     expect(api.saveFormEntry).toHaveBeenCalledWith(FORM_ID, ENTRY_ID, {
       fields: { f4: '2026-10-16' },
     })
+  })
+})
+
+describe('checkPoMasterEmpty with nothing linked', () => {
+  beforeEach(() => {
+    api.listAllForms.mockResolvedValue({ data: [] })
+    agentTools.get.mockResolvedValue({ connected: [] })
+  })
+
+  const qbTool = (over: Record<string, unknown> = {}) => ({
+    action: 'find_purchase_order',
+    connection_id: 'c-1',
+    enabled: true,
+    master: 'po_master',
+    name: 'quickbooks_po_master',
+    system: 'QUICKBOOKS',
+    ...over,
+  })
+
+  it('does not block when the agent reads its PO master from QuickBooks (a tool with a connection)', async () => {
+    agentTools.get.mockResolvedValue({ connected: [qbTool()] })
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow())).toBeNull()
+    expect(agentTools.get).toHaveBeenCalledWith('ap-invoice')
+  })
+
+  it.each([
+    ['switched off', { enabled: false }],
+    ['without a connection', { connection_id: null }],
+    ['for another master', { master: 'vendor_master' }],
+  ])(
+    'still reports nothing linked for a QuickBooks tool %s',
+    async (_, over) => {
+      agentTools.get.mockResolvedValue({ connected: [qbTool(over)] })
+      expect(await checkPoMasterEmpty(apInvoiceWorkflow())).toEqual({
+        isEmpty: true,
+        isMissing: true,
+      })
+    },
+  )
+
+  it('falls back to the usual check when the agent tools cannot be read', async () => {
+    agentTools.get.mockRejectedValue(new Error('Network Error'))
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow())).toEqual({
+      isEmpty: true,
+      isMissing: true,
+    })
+  })
+
+  it('reports an AP Invoice step with no PO source as missing', async () => {
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow())).toEqual({
+      isEmpty: true,
+      isMissing: true,
+    })
+  })
+
+  it('does not report QuickBooks or a chosen form that is not found', async () => {
+    expect(
+      await checkPoMasterEmpty(apInvoiceWorkflow('connector:c-1')),
+    ).toBeNull()
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow(FORM_ID))).toBeNull()
+  })
+
+  it('never blocks when the forms cannot be read', async () => {
+    api.listAllForms.mockResolvedValue({ data: null, error: 'Network Error' })
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow())).toBeNull()
+  })
+})
+
+describe('checkPoMasterEmpty with a deleted table still linked', () => {
+  it('starts over, as if nothing were linked', async () => {
+    tables.getDataTable.mockRejectedValueOnce(new Error('not found'))
+    tables.listDeletedDataTables.mockResolvedValueOnce([{ id: 't-1' }])
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow('table:t-1'))).toEqual({
+      isEmpty: true,
+      isMissing: true,
+    })
+  })
+
+  it('does not block when the table only failed to load', async () => {
+    tables.getDataTable.mockRejectedValueOnce(new Error('network'))
+    tables.listDeletedDataTables.mockResolvedValueOnce([])
+    expect(await checkPoMasterEmpty(apInvoiceWorkflow('table:t-1'))).toBeNull()
   })
 })

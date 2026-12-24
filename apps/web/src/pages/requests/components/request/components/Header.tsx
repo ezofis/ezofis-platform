@@ -1789,7 +1789,7 @@ const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Right Side Group: Total Amount + Actions */}
-      <div className='ml-auto flex shrink-0 flex-wrap items-center gap-2 max-md:ml-0 max-md:w-full max-md:shrink max-md:justify-between sm:gap-2.5'>
+      <div className='ml-auto flex shrink-0 flex-wrap items-center gap-3 max-md:ml-0 max-md:w-full max-md:shrink max-md:justify-between'>
         {(() => {
           const getCurrencyDisplay = (curr: string) => {
             if (!curr) return '$'
@@ -1908,7 +1908,7 @@ const Header: React.FC<HeaderProps> = ({
           )
         })()}
 
-        <div className='flex shrink-0 items-center gap-1.5 sm:gap-2'>
+        <div className='flex shrink-0 items-center gap-3'>
           {/* AI Insights Toggle & Overlay */}
           {enableAIInsights && (
             <div className='relative' ref={containerRef}>

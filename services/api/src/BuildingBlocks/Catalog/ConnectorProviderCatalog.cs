@@ -89,6 +89,11 @@ public sealed class ConnectorProviderCatalog : IConnectorProviderCatalog
                      'https://oauth.platform.intuit.com/oauth2/v1/tokens/bearer',
                      'com.intuit.quickbooks.accounting openid profile email',
                      '', '', '', true, now()),
+                    (gen_random_uuid(), 'XERO', 'Xero',
+                     'https://login.xero.com/identity/connect/authorize',
+                     'https://identity.xero.com/connect/token',
+                     'openid profile email offline_access accounting.contacts.read accounting.invoices.read',
+                     '', '', '', true, now()),
                     (gen_random_uuid(), 'SAP', 'SAP S/4HANA Cloud',
                      '', '', '',
                      '', '', '', true, now()),
@@ -98,7 +103,7 @@ public sealed class ConnectorProviderCatalog : IConnectorProviderCatalog
                      'openid',
                      '', '', 'https://localhost:44311/api/connector/oauth/callback', true, now())
                 ON CONFLICT ("ProviderCode") DO UPDATE SET
-                    "Scopes" = CASE WHEN EXCLUDED."ProviderCode" IN ('GMAIL', 'OUTLOOK', 'SAP_XSUAA')
+                    "Scopes" = CASE WHEN EXCLUDED."ProviderCode" IN ('GMAIL', 'OUTLOOK', 'SAP_XSUAA', 'XERO')
                                     THEN EXCLUDED."Scopes"
                                     ELSE catalog."ConnectorProviders"."Scopes" END,
                     "AuthUrl" = CASE WHEN EXCLUDED."ProviderCode" = 'SAP_XSUAA'

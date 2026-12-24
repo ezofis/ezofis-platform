@@ -130,7 +130,7 @@ export function LiveFolders() {
         <SharedWithMe list={shared} onOpen={(s) => setViewing({ fileName: s.fileName, repositoryId: s.sourceRepositoryId, itemId: s.sourceItemId, shareToken: s.shareToken })} />
       </div>
       {viewing ? <FileViewer file={viewing} onClose={() => setViewing(null)} /> : null}
-      {list && list.length ? <button type="button" className="fab" aria-label="Upload documents" onClick={() => nav('/app/upload')} style={{ position: 'fixed', right: 20, bottom: 'calc(var(--sab) + 100px)', margin: 0 }}><Icon name="upload" size={28} stroke={2.4} /></button> : null}
+      {list && list.length ? <button type="button" className="fab fab-corner" aria-label="Upload documents" onClick={() => nav('/app/upload')}><Icon name="upload" size={28} stroke={2.4} /></button> : null}
     </div>
   );
 }
@@ -190,10 +190,10 @@ function FilterSheet({ repoId, open, scope, value, onApply, onClose }) {
           return (
             <div key={f.sqlColumnName} className="flt-field">
               <button type="button" className="flt-h" aria-expanded={isOpen} onClick={() => { setOpenField(isOpen ? null : f.sqlColumnName); if (!isOpen) loadVals(f); }}>
-                <span className="grow"><b>{f.name}</b>{sel.length ? <small>{sel.join(', ')}</small> : <small>Any</small>}</span>{sel.length ? <span className="cnt">{sel.length}</span> : null}<Icon name="chevD" size={16} stroke={2.4} style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }} />
+                <span className="grow"><b>{f.name}</b>{sel.length ? <small>{sel.join(', ')}</small> : <small>Any</small>}</span><Icon name="chevD" size={16} stroke={2.4} style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }} />
               </button>
               {isOpen ? (list === null || list === undefined ? <div className="muted" style={{ fontSize: 13, padding: '6px 2px' }}><span className="spinner tiny" /> Loading values…</div>
-                : list.length ? <div className="chips wrap">{list.map((v) => <button key={v.value} type="button" className={'chip' + (sel.includes(v.value) ? ' on' : '')} aria-pressed={sel.includes(v.value)} onClick={() => toggle(f.sqlColumnName, v.value)}>{v.value}{v.count != null ? <span className="chip-n">{v.count}</span> : null}</button>)}</div>
+                : list.length ? <div className="chips wrap">{list.map((v) => <button key={v.value} type="button" className={'chip' + (sel.includes(v.value) ? ' on' : '')} aria-pressed={sel.includes(v.value)} onClick={() => toggle(f.sqlColumnName, v.value)}>{v.value}</button>)}</div>
                   : <div className="muted" style={{ fontSize: 13, padding: '6px 2px' }}>No values here.</div>) : null}
             </div>
           );
@@ -211,7 +211,7 @@ function FilterBar({ value, onOpen, onChange }) {
     ...(value.sort !== NO_FILTER.sort ? [{ k: 'sort', label: (SORTS.find((s) => s[0] === value.sort) || [])[1], off: () => onChange({ ...value, sort: NO_FILTER.sort }) }] : [])];
   return (
     <div className="flt-bar">
-      <button type="button" className={'chip' + (n ? ' on' : '')} onClick={onOpen}><Icon name="filter" size={14} stroke={2.4} />Filter{n ? <span className="chip-n">{n}</span> : null}</button>
+      <button type="button" className={'chip' + (n ? ' on' : '')} onClick={onOpen}><Icon name="filter" size={14} stroke={2.4} />Filter</button>
       {tags.map((t) => <span key={t.k} className="flt-tag">{t.label}<button type="button" aria-label={'Remove ' + t.label} onClick={t.off}><Icon name="close" size={12} stroke={2.6} /></button></span>)}
     </div>
   );
@@ -292,7 +292,9 @@ export function useDrafts(tick, extraRepoIds = []) {
   return state;
 }
 
-export function DraftsList({ drafts, repos, onOpen }) {
+export function DraftsList({ drafts: all, repos, onOpen, skip }) {
+  // skip: files AI is still reading, listed under Uploads on the same page (each file is shown once)
+  const drafts = skip && skip.size ? { ...all, groups: all.groups.map((g) => ({ ...g, rows: g.rows.filter((r) => !skip.has(String(r.fileId || r.id))) })).filter((g) => g.rows.length) } : all;
   const n = drafts.groups.reduce((s, g) => s + g.rows.length, 0);
   if (!n) return null;
   return (
@@ -435,7 +437,7 @@ function RepoScreen() {
         {tab === 'files' ? <><FilterBar value={flt} onOpen={() => setFltOpen(true)} onChange={setFlt} /><FilesList repoId={repoId} filters={{}} opts={flt} search={search} reload={reload} onOpen={open} emptyText="No files in this folder yet. Upload some to get started." /></> : null}
         <FilterSheet key={tab + JSON.stringify(parentFilters)} repoId={repoId} open={fltOpen} scope={tab === 'files' ? {} : parentFilters} value={flt} onApply={setFlt} onClose={() => setFltOpen(false)} />
       </div>
-      {perms && perms.upload ? <button type="button" className="fab" aria-label={'Upload to ' + ((repo && repo.name) || 'this folder')} onClick={() => nav('/app/upload?repo=' + repoId)} style={{ position: 'fixed', right: 20, bottom: 'calc(var(--sab) + 28px)', margin: 0 }}><Icon name="upload" size={28} stroke={2.4} /></button> : null}
+      {perms && perms.upload ? <button type="button" className="fab fab-corner" aria-label={'Upload to ' + ((repo && repo.name) || 'this folder')} onClick={() => nav('/app/upload?repo=' + repoId)}><Icon name="upload" size={28} stroke={2.4} /></button> : null}
       {viewing ? (
         <FileViewer file={viewing} onClose={() => setViewing(null)} actions={(item, refresh) => (
           <ItemActions repoId={repoId} perms={perms} item={{ ...item, id: viewing.itemId, fileName: item.fileName || viewing.fileName }} onDeleted={() => { setViewing(null); setReload((x) => x + 1); getRepos(true); }} />
@@ -449,6 +451,15 @@ function RepoScreen() {
 }
 
 // ---------- 3. upload (bulk) with staging progress ----------
+// Files button: documents only (photos have their own button). MIME types, not extensions: the Android picker filters by
+// MIME type (EXTRA_MIME_TYPES). PDF, Word, Excel, PowerPoint, text / CSV / RTF, OpenDocument, email (.eml / .msg),
+// scanned TIFF and ZIP.
+export const DOC_TYPES = ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'text/plain', 'text/csv', 'application/rtf', 'text/rtf',
+  'application/vnd.oasis.opendocument.text', 'application/vnd.oasis.opendocument.spreadsheet', 'message/rfc822', 'application/vnd.ms-outlook',
+  'image/tiff', 'application/zip'].join(',');
+
 export function LiveUpload() {
   const nav = useNavigate();
   const [params] = useSearchParams();
@@ -465,6 +476,8 @@ export function LiveUpload() {
   const [smart, setSmartPref] = useState(() => { try { return localStorage.getItem('ezofis.smartUpload') !== 'off'; } catch (e) { return true; } });
   const setSmart = (on) => { setSmartPref(on); try { localStorage.setItem('ezofis.smartUpload', on ? 'on' : 'off'); } catch (e) { /* ignore */ } };
   const [smartFiles, setSmartFiles] = useState(null);
+  const linkRepo = params.get('repo') || '';
+  useEffect(() => { if (linkRepo) setDestId(linkRepo); }, [linkRepo]); // opened from a folder: upload there
   useEffect(() => { if (!destId && list && list.length === 1) setDestId(list[0].id); }, [list, destId]);
   const dest = (list || []).find((r) => r.id === destId);
 
@@ -499,31 +512,35 @@ export function LiveUpload() {
   const [draftTick, setDraftTick] = useState(0);
   const phases = jobs.map((j) => jobFiles(j).map((f) => f.phase).join('')).join('|');
   const drafts = useDrafts(phases + ':' + draftTick, jobs.map((j) => j.repositoryId));
+  // Each file is listed once: under Uploads while AI reads it, then under Drafts (where it opens) until it is exported.
+  const reading = (f) => !!(PHASE[f.phase] || PHASE.PendingOcr).busy;
+  const readingIds = new Set(visible.flatMap((j) => jobFiles(j).filter(reading).map((f) => String(f.fileId))));
+  const inDrafts = new Set(drafts.groups.flatMap((g) => g.rows.map((r) => String(r.fileId || r.id))).filter((id) => !readingIds.has(id)));
+  const draftN = inDrafts.size;
+  const shownJobs = visible.map((j) => ({ j, files: jobFiles(j).filter((f) => reading(f) || !inDrafts.has(String(f.fileId))) })).filter((x) => x.files.length);
 
   return (
     <div className="screen">
       <TopBar title="Upload documents" back right={<span />} />
       <div className="content" style={{ gap: 16 }}>
-        {smartFiles ? <SmartUpload files={smartFiles} repos={list || []} onCancel={() => { setSmartFiles(null); setDraftTick((x) => x + 1); }} onFinished={() => { setSmartFiles(null); setDraftTick((x) => x + 1); getRepos(true); }} /> : null}
+        {smartFiles ? <SmartUpload files={smartFiles} repos={list || []} folderId={destId} onCancel={() => { setSmartFiles(null); setDraftTick((x) => x + 1); }} onFinished={() => { setSmartFiles(null); setDraftTick((x) => x + 1); getRepos(true); }} /> : null}
         {!smartFiles ? (<>
         <div className="update-card smart-toggle" style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <span className="up-ic" style={{ background: 'rgba(255,255,255,.18)' }}><Sparkle size={20} color="#fff" /></span>
           <span style={{ flex: 1 }}><span style={{ display: 'block', fontSize: 15, fontWeight: 600 }}>Intelligent upload</span><span style={{ display: 'block', fontSize: 13, opacity: 0.92 }}>{smart ? 'AI picks the folder and fills the details. You check each file.' : 'Upload many files to one folder. AI reads them; you review later.'}</span></span>
           <button type="button" role="switch" aria-checked={smart} aria-label="Intelligent upload" className="switch teal" onClick={() => setSmart(!smart)} />
         </div>
-        {!smart ? (
-          <div className="field">
-            <span className="lab">Upload to <span className="req">*</span></span>
-            <button type="button" className="input strong" style={{ display: 'flex', alignItems: 'center', textAlign: 'left', gap: 8 }} onClick={() => setDestOpen(true)}><Icon name="folder" size={18} color="#643094" /><span style={{ flex: 1 }}>{dest ? dest.name : list === null ? 'Loading folders…' : 'Choose a folder'}</span><Icon name="chevD" size={16} stroke={2.4} /></button>
-          </div>
-        ) : null}
+        <div className="field">
+          <span className="lab">Upload to {!smart ? <span className="req">*</span> : null}</span>
+          <button type="button" className="input strong up-dest" data-testid="up-dest" onClick={() => setDestOpen(true)}><Icon name="folder" size={18} color="#643094" /><span className="clip" style={{ flex: 1 }}>{dest ? dest.name : list === null ? 'Loading folders…' : smart ? 'AI picks the folder' : 'Choose a folder'}</span><span className="up-dest-sw">{dest || !smart ? 'Change' : 'Choose'}</span></button>
+        </div>
         <div className="card w up-sources">
           <button type="button" className="qa" onClick={() => refs.scan.current.click()}><span className="c solid"><Icon name="camera" size={26} /></span>Scan</button>
           <button type="button" className="qa" onClick={() => refs.photos.current.click()}><span className="c"><Icon name="image" size={26} /></span>Photos</button>
           <button type="button" className="qa" onClick={() => refs.files.current.click()}><span className="c"><Icon name="file" size={26} /></span>Files</button>
           <input ref={refs.scan} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} aria-label="Scan a document" />
           <input ref={refs.photos} type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} aria-label="Choose photos" />
-          <input ref={refs.files} type="file" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} aria-label="Choose files" />
+          <input ref={refs.files} type="file" multiple hidden accept={DOC_TYPES} onChange={(e) => { add(e.target.files); e.target.value = ''; }} aria-label="Choose files" />
         </div>
         </>) : null}
         {picked.length ? (
@@ -536,9 +553,8 @@ export function LiveUpload() {
         ) : null}
         {err ? <div className="notice bad" role="alert"><Icon name="warn" size={18} /><span className="grow">{err}</span><button type="button" onClick={upload}>Try again</button></div> : null}
 
-        {visible.length ? <h2 className="sec-title" style={{ margin: 0 }}>Uploads</h2> : null}
-        {visible.map((j) => {
-          const files = jobFiles(j);
+        {shownJobs.length ? <h2 className="sec-title" style={{ margin: 0 }}>Uploads</h2> : null}
+        {shownJobs.map(({ j, files }) => {
           const c = counts(files);
           const done = !busyJob(j) && !(c.OcrCompleted || c.OcrFailed);
           return (
@@ -560,24 +576,25 @@ export function LiveUpload() {
             </section>
           );
         })}
-        {!smartFiles ? <DraftsList drafts={drafts} repos={list} onOpen={(repoId, r) => nav(`/app/review?repo=${repoId}&id=${r.fileId || r.id}`)} /> : null}
-        {!smartFiles && !picked.length && !visible.length && !drafts.groups.length ? <div className="empty" style={{ padding: 20 }}>Scan a document, or choose photos or files to upload.<br /><span style={{ fontSize: 12 }}>Up to {MAX_FILE_MB} MB per file. You can upload several at once.</span></div> : null}
+        {!smartFiles ? <DraftsList drafts={drafts} skip={readingIds} repos={list} onOpen={(repoId, r) => nav(`/app/review?repo=${repoId}&id=${r.fileId || r.id}`)} /> : null}
+        {!smartFiles && !picked.length && !shownJobs.length && !draftN ? <div className="empty" style={{ padding: 20 }}>Scan a document, or choose photos or files to upload.<br /><span style={{ fontSize: 12 }}>Up to {MAX_FILE_MB} MB per file. You can upload several at once.</span></div> : null}
       </div>
       {!smartFiles ? <div className="bottombar">
         {picked.length && smart ? (
-          <button type="button" className="btn primary" disabled={list === null} onClick={upload}><Sparkle size={16} color="#fff" />Upload {picked.length} file{picked.length > 1 ? 's' : ''} with AI</button>
+          <button type="button" className="btn primary" disabled={list === null} onClick={upload}><Sparkle size={16} color="#fff" /><span>{dest ? `Upload ${picked.length} to ${dest.name} with AI` : `Upload ${picked.length} file${picked.length > 1 ? 's' : ''} with AI`}</span></button>
         ) : picked.length ? (
-          <button type="button" className="btn primary" disabled={busy || !dest} onClick={upload}>{busy ? <><span className="spinner" />Uploading {picked.length} file{picked.length > 1 ? 's' : ''}…</> : `Upload ${picked.length} file${picked.length > 1 ? 's' : ''}${dest ? ' to ' + dest.name : ''}`}</button>
+          <button type="button" className="btn primary" disabled={busy || !dest} onClick={upload}>{busy ? <><span className="spinner" /><span>Uploading {picked.length} file{picked.length > 1 ? 's' : ''}…</span></> : <span>{`Upload ${picked.length} file${picked.length > 1 ? 's' : ''}${dest ? ' to ' + dest.name : ''}`}</span>}</button>
         ) : readyFor.length ? (
-          <button type="button" className="btn primary" onClick={() => nav(`/app/review?repo=${readyFor[0].j.repositoryId}`)}>Review {readyFor[0].n} file{readyFor[0].n > 1 ? 's' : ''} in {readyFor[0].j.repositoryName}</button>
+          <button type="button" className="btn primary" onClick={() => nav(`/app/review?repo=${readyFor[0].j.repositoryId}`)}><span>Review {readyFor[0].n} file{readyFor[0].n > 1 ? 's' : ''} in {readyFor[0].j.repositoryName}</span></button>
         ) : (
-          <button type="button" className="btn neutral" onClick={() => nav(dest ? '/app/folders/r/' + dest.id : '/app/folders')}>Go to {dest ? dest.name : 'folders'}</button>
+          <button type="button" className="btn neutral" onClick={() => nav(dest ? '/app/folders/r/' + dest.id : '/app/folders')}><span>Go to {dest ? dest.name : 'folders'}</span></button>
         )}
       </div> : null}
       <Sheet open={destOpen} onClose={() => setDestOpen(false)} title="Upload to">
         <div className="sheet-list">
           {list === null ? <div className="muted" style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span className="spinner" />Loading folders…</div> : null}
-          {(list || []).map((r) => <button key={r.id} type="button" className={'opt' + (r.id === destId ? ' on' : '')} onClick={() => { setDestId(r.id); setDestOpen(false); }}><Icon name="folder" size={20} /><span style={{ flex: 1 }}>{r.name}</span></button>)}
+          {smart && list && list.length > 1 ? <button type="button" className={'opt' + (!destId ? ' on' : '')} onClick={() => { setDestId(''); setDestOpen(false); }}><Sparkle size={20} /><span style={{ flex: 1 }}>AI picks the folder</span></button> : null}
+          {(list || []).map((r) => <button key={r.id} type="button" className={'opt' + (r.id === destId ? ' on' : '')} onClick={() => { setDestId(r.id); setDestOpen(false); }}><Icon name="folder" size={20} /><span className="clip" style={{ flex: 1 }}>{r.name}</span></button>)}
         </div>
       </Sheet>
     </div>

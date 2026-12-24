@@ -248,7 +248,7 @@ class Settings(BaseSettings):
     agent_builder_schema_retry_s: float = 60.0
     # Async runs (POST .../runs with mode=async): how many execute at once in this process, and the largest request body.
     agent_builder_max_concurrent_runs: int = 4
-    agent_builder_max_input_bytes: int = 5_000_000
+    agent_builder_max_input_bytes: int = 35_000_000  # files from connected storage arrive inline (API: 20 MB + 3 MB)
     # Publish gate: a version can be published only when its latest stored evaluation passed (see app/agent_builder/publish.py).
     agent_builder_publish_gate: bool = True
     agent_builder_publish_min_critical_pass_rate: float = 1.0

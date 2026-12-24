@@ -75,6 +75,11 @@ def build_dex():
     ws_file = A.m(WS, 'setAllowFileAccess', 'V', ['Z']); ws_univ = A.m(WS, 'setAllowUniversalAccessFromFileURLs', 'V', ['Z'])
     wcc_init = A.m(WCC, '<init>', 'V')
     fcp_parse = A.m(FCP, 'parseResult', '[Landroid/net/Uri;', ['I', INTENT])
+    # the page's accept types: <input accept="image/*"> lists only photos, the Files button only documents
+    fcp_create = A.m(FCP, 'createIntent', INTENT); fcp_types = A.m(FCP, 'getAcceptTypes', '[Ljava/lang/String;')
+    int_put_strs = A.m(INTENT, 'putExtra', INTENT, [STR, '[Ljava/lang/String;'])
+    str_starts = A.m(STR, 'startsWith', 'Z', [STR])
+    S_MIMES = A.s('android.intent.extra.MIME_TYPES'); S_DOT = A.s('.')
     vcb_recv = A.m(VCB, 'onReceiveValue', 'V', [OBJ])
     int_init = A.m(INTENT, '<init>', 'V', [STR]); int_cat = A.m(INTENT, 'addCategory', INTENT, [STR]); int_type = A.m(INTENT, 'setType', INTENT, [STR])
     f_web = A.f(MAIN, 'web', WV); f_cb = A.f(MAIN, 'cb', VCB); f_act = A.f(CLIENT, 'act', MAIN)
@@ -103,6 +108,18 @@ def build_dex():
     T_STRA = A.t('[' + STR); T_NM = A.t(NM); T_NCH = A.t(NCH); T_NB = A.t(NB); T_MAIN = A.t(MAIN)
     S_NOTIFY, S_PERM, S_PN, S_ASK, S_DEN, S_GR, S_NS, S_CH, S_CHN, S_OK = (A.s(x) for x in ('ezofis:notify', 'ezofis:perm', 'android.permission.POST_NOTIFICATIONS',
         'ask', 'denied', 'granted', 'notification', 'ezofis', 'Workflow updates', 'ok'))
+    # ---- 'ezofis:save' (default = "name\nmime\nbase64"): writes the file to Download/EZOFIS through MediaStore (Android 10+)
+    CV, CR, URI, OS, B64 = 'Landroid/content/ContentValues;', 'Landroid/content/ContentResolver;', 'Landroid/net/Uri;', 'Ljava/io/OutputStream;', 'Landroid/util/Base64;'
+    str_idx2 = A.m(STR, 'indexOf', 'I', ['I', 'I'])
+    b64_dec = A.m(B64, 'decode', '[B', [STR, 'I'])
+    cv_init = A.m(CV, '<init>', 'V'); cv_put = A.m(CV, 'put', 'V', [STR, STR])
+    act_cr = A.m(ACTV, 'getContentResolver', CR)
+    cr_insert = A.m(CR, 'insert', URI, [URI, CV]); cr_open = A.m(CR, 'openOutputStream', OS, [URI])
+    os_write = A.m(OS, 'write', 'V', ['[B']); os_close = A.m(OS, 'close', 'V')
+    f_dl_uri = A.f('Landroid/provider/MediaStore$Downloads;', 'EXTERNAL_CONTENT_URI', URI)
+    T_CV = A.t(CV)
+    S_SAVE, S_DN, S_MT, S_RP, S_RPV, S_SAVED, S_FAILED, S_OLD = (A.s(x) for x in ('ezofis:save', '_display_name', 'mime_type', 'relative_path',
+        'Download/EZOFIS', 'saved', 'failed', 'old'))
 
     # ---- pools, sorted as the DEX format requires
     strings = sorted(A.strings, key=lambda x: x.encode('utf-16-be'))
@@ -128,6 +145,7 @@ def build_dex():
     mres = lambda a: [(a << 8) | 0x0a]
     if_eqz = lambda a, off: [(a << 8) | 0x38, off & 0xFFFF]
     sget = lambda a, ref: [(a << 8) | 0x60, I(ref)]
+    sget_obj = lambda a, ref: [(a << 8) | 0x62, I(ref)]
     const16 = lambda a, lit: [(a << 8) | 0x13, lit & 0xFFFF]
     new_arr = lambda a, size, ref: [(size << 12) | (a << 8) | 0x23, I(ref)]
     aput_obj = lambda v, arr, ix: [(v << 8) | 0x4d, (ix << 8) | arr]
@@ -176,11 +194,23 @@ def build_dex():
     c_cl_init = inv(DIRECT, wcc_init, 0) + iput_obj(1, 0, f_act) + ret_void
     # onShowFileChooser(WebView, ValueCallback, FileChooserParams): v0 act, v1 tmp, v2 tmp, v3 ret; p0=v4, p1=v5, p2=v6, p3=v7
     cancel_prev = const4(2, 0) + inv(IFACE, vcb_recv, 1, 2)                  # a previous chooser left open gets null
-    c_show = (iget_obj(0, 4, f_act) + iget_obj(1, 0, f_cb) + if_eqz(1, 2 + len(cancel_prev)) + cancel_prev
-              + iput_obj(6, 0, f_cb)
-              + new_inst(1, T_INTENT) + const_str(2, S_GET) + inv(DIRECT, int_init, 1, 2)
-              + const_str(2, S_OPEN) + inv(VIRT, int_cat, 1, 2) + const_str(2, S_ANY) + inv(VIRT, int_type, 1, 2)
-              + const4(2, 1) + inv(VIRT, act_sfr, 0, 1, 2) + const4(3, 1) + ret(3))
+    # createIntent() = GET_CONTENT + OPENABLE with the first accept type. Several MIME types go in EXTRA_MIME_TYPES
+    # (type */*); file extensions (".pdf") are not MIME types, so those fall back to */*. v4 (this) and v5 are scratch.
+    aget_obj = lambda a, arr, idx: [(a << 8) | 0x46, (idx << 8) | arr]
+    alen = lambda a, arr: [(arr << 12) | (a << 8) | 0x21]
+    c_show = assemble([
+        iget_obj(0, 4, f_act) + iget_obj(1, 0, f_cb) + if_eqz(1, 2 + len(cancel_prev)) + cancel_prev + iput_obj(6, 0, f_cb),
+        inv(VIRT, fcp_create, 7) + mres_obj(1),
+        inv(VIRT, fcp_types, 7) + mres_obj(2), ('eqz', 2, 'GO'),
+        alen(3, 2) + const4(4, 1), ('lt', 3, 4, 'GO'),
+        const4(4, 0) + aget_obj(5, 2, 4), ('eqz', 5, 'GO'),
+        const_str(4, S_DOT) + inv(VIRT, str_starts, 5, 4) + mres(4), ('nez', 4, 'ANY'),
+        const4(4, 2), ('lt', 3, 4, 'GO'),
+        const_str(4, S_MIMES) + inv(VIRT, int_put_strs, 1, 4, 2),
+        ('L', 'ANY'),
+        const_str(4, S_ANY) + inv(VIRT, int_type, 1, 4),
+        ('L', 'GO'),
+        const4(2, 1) + inv(VIRT, act_sfr, 0, 1, 2) + const4(3, 1) + ret(3)])
 
     # onJsPrompt(view, url, message, default, result): locals v0-v9; p0=v10 this, v11 view, v12 url, v13 message, v14 default, v15 result
     done = lambda sref: const_str(1, sref) + inv(VIRT, jpr_ok, 15, 1) + const4(1, 1) + ret(1)
@@ -188,7 +218,29 @@ def build_dex():
         iget_obj(0, 10, f_act),
         const_str(1, S_NOTIFY) + inv(VIRT, str_eq, 13, 1) + mres(2), ('nez', 2, 'NOTIFY'),
         const_str(1, S_PERM) + inv(VIRT, str_eq, 13, 1) + mres(2), ('nez', 2, 'PERM'),
+        const_str(1, S_SAVE) + inv(VIRT, str_eq, 13, 1) + mres(2), ('nez', 2, 'SAVE'),
         const4(1, 0) + ret(1),
+        ('L', 'SAVE'),
+        sget(1, f_sdk) + const16(2, 29), ('lt', 1, 2, 'SAVEOLD'),
+        const16(1, 10) + inv(VIRT, str_idx, 14, 1) + mres(2),
+        const4(3, 0) + inv(VIRT, str_sub2, 14, 3, 2) + mres_obj(6),
+        add_lit8(3, 2, 1) + inv(VIRT, str_idx2, 14, 1, 3) + mres(4),
+        inv(VIRT, str_sub2, 14, 3, 4) + mres_obj(7),
+        add_lit8(4, 4, 1) + inv(VIRT, str_sub1, 14, 4) + mres_obj(8),
+        const4(1, 0) + inv(STATIC, b64_dec, 8, 1) + mres_obj(8),
+        new_inst(9, T_CV) + inv(DIRECT, cv_init, 9),
+        const_str(1, S_DN) + inv(VIRT, cv_put, 9, 1, 6),
+        const_str(1, S_MT) + inv(VIRT, cv_put, 9, 1, 7),
+        const_str(1, S_RP) + const_str(2, S_RPV) + inv(VIRT, cv_put, 9, 1, 2),
+        inv(VIRT, act_cr, 0) + mres_obj(5),
+        sget_obj(1, f_dl_uri) + inv(VIRT, cr_insert, 5, 1, 9) + mres_obj(1),
+        ('eqz', 1, 'SAVEFAIL'),
+        inv(VIRT, cr_open, 5, 1) + mres_obj(2),
+        ('eqz', 2, 'SAVEFAIL'),
+        inv(VIRT, os_write, 2, 8) + inv(VIRT, os_close, 2),
+        done(S_SAVED),
+        ('L', 'SAVEFAIL'), done(S_FAILED),
+        ('L', 'SAVEOLD'), done(S_OLD),
         ('L', 'PERM'),
         sget(1, f_sdk) + const16(2, 33), ('lt', 1, 2, 'GRANTED'),
         const_str(3, S_PN) + inv(VIRT, act_chk, 0, 3) + mres(2), ('eqz', 2, 'GRANTED'),
@@ -323,7 +375,7 @@ T_REF, T_STR, T_DEC, T_HEX, T_BOOL = 0x01, 0x03, 0x10, 0x11, 0x12
 
 def manifest_xml(icon_id):
     S, I, H, B, R = T_STR, T_DEC, T_HEX, T_BOOL, T_REF
-    tree = ('manifest', [(None, 'package', S, PKG), ('a', 'versionCode', I, 43), ('a', 'versionName', S, '6.3.1')], [
+    tree = ('manifest', [(None, 'package', S, PKG), ('a', 'versionCode', I, 45), ('a', 'versionName', S, '6.3.3')], [
         ('uses-sdk', [('a', 'minSdkVersion', I, 24), ('a', 'targetSdkVersion', I, 34)], []),
         ('uses-permission', [('a', 'name', S, 'android.permission.INTERNET')], []),
         ('uses-permission', [('a', 'name', S, 'android.permission.POST_NOTIFICATIONS')], []),

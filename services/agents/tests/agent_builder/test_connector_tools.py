@@ -86,7 +86,7 @@ def test_an_agent_without_the_tools_keeps_its_stored_form():
 
 
 @pytest.mark.parametrize("change, says", [
-    ({"system": "XERO"}, "system must be one of"),
+    ({"system": "ORACLE"}, "system must be one of"),
     ({"action": "create_bill"}, "QuickBooks supplies only"),
     ({"master": "vendor_master"}, "is not an entry of 'records'"),
     ({"connection_id": "not-a-guid"}, "connection_id must be the id"),
@@ -101,6 +101,17 @@ def test_one_tool_per_master():
     with pytest.raises(DefinitionError, match="duplicate master of a connected-system tool"):
         definition_from_dict(definition(tools=TOOLS, records=[{"name": "po_master", "form": "PO Master"}],
                                         connector_tools=[QB, {**QB, "name": "quickbooks_pos_2"}]))
+
+
+def test_an_off_tool_does_not_block_another_system_for_the_same_master():
+    off_qb = {**QB, "enabled": False}
+    on_xero = {**QB, "name": "xero_po_master", "system": "XERO"}
+    d = definition_from_dict(definition(tools=TOOLS, records=[{"name": "po_master", "form": "PO Master"}],
+                                        connector_tools=[off_qb, on_xero]))
+    assert [t.name for t in d.connector_tools] == [QB["name"], "xero_po_master"]
+    with pytest.raises(DefinitionError, match="duplicate master of a connected-system tool"):
+        definition_from_dict(definition(tools=TOOLS, records=[{"name": "po_master", "form": "PO Master"}],
+                                        connector_tools=[QB, on_xero]))
 
 
 def test_a_master_cannot_mix_a_connection_with_a_form():
@@ -185,6 +196,28 @@ async def test_finds_the_po_with_the_standard_fields_and_its_lines():
     assert rec["Supplier"] == "Hicks Hardware" and rec["PO Amount"] == 105.0 and rec["PO Line Item"][1]["Unit Cost"] == 5.0
     assert conn.calls == [{"tenant_id": TENANT, "connector_id": CONN, "entity": "purchase_order", "key_field": "PO Number",
                            "value": "1001", "limit": 4}]
+
+
+async def test_a_record_from_the_connection_has_its_key_as_record_id():
+    """The AP checks need the record_id find_record returned: a QuickBooks PO has none of its own, so its PO Number is used."""
+    res = await find(ctx_for(resolve_connector_tools(agent()), FakeConnection()), source="po_master", match={"PO Number": "1001"})
+    assert res.ok and res.content["records"][0]["record_id"] == "1001"
+
+
+async def test_the_answer_names_the_connected_system():
+    """The AP result says "QuickBooks" instead of "EZOFIS DB" when the PO came from there (ap_po_system)."""
+    res = await find(ctx_for(resolve_connector_tools(agent()), FakeConnection()), source="po_master", match={"PO Number": "1001"})
+    assert res.ok and res.content["system"] == "QuickBooks"
+
+
+async def test_a_vendor_from_the_connection_has_its_vendor_code_as_record_id():
+    vendor = {"Vendor Name": "Hicks Hardware", "Vendor Code": "41", "Status": "Active"}
+    tool = {"name": "quickbooks_vendors", "system": "QUICKBOOKS", "action": "find_vendor", "master": "vendor_master", "connection_id": CONN}
+    d = definition_from_dict(definition(tools=TOOLS, records=[{"name": "vendor_master", "form": "Vendor Master"}], connector_tools=[tool]))
+    conn = FakeConnection(answer={"entity": "vendor", "found": True, "count": 1, "records": [vendor]})
+    res = await find(ctx_for(resolve_connector_tools(d), conn), source="vendor_master", match={"Vendor Name": "Hicks Hardware"})
+    assert res.ok, res.content
+    assert res.content["records"][0]["record_id"] == "41" and conn.calls[0]["entity"] == "vendor"
 
 
 async def test_the_models_spelling_of_the_key_is_fixed():

@@ -110,14 +110,19 @@ public sealed record AgentStepContext(
 /// <summary>One filled form field as the form note (<c>Form.md</c>) shows it to the agent.</summary>
 public sealed record AgentFormAnswer(string Label, string Value);
 
-/// <summary>A ticket attachment as the engine sends it to the agents: the tenant blob path, not the bytes.</summary>
+/// <summary>
+/// A ticket attachment as the engine sends it to the agents: the tenant blob path, not the bytes. A file in connected storage
+/// (named by <see cref="RepositoryId"/> and <see cref="ItemId"/>) has no blob path the agents can read, so its bytes are sent.
+/// </summary>
 public sealed record AgentInputFile(
     Guid Id,
     string Name,
     string BlobPath,
     long? SizeBytes,
     string? ContentType,
-    DateTime CreatedAtUtc);
+    DateTime CreatedAtUtc,
+    Guid? RepositoryId = null,
+    Guid? ItemId = null);
 
 /// <summary>
 /// The ticket-side operations the engine needs. One narrow seam so the step logic is testable without a database;
@@ -134,6 +139,13 @@ public interface IAgentStepEnvironment
 
     /// <summary>The file's bytes when it is at most <paramref name="maxBytes"/>; null when larger or unreadable.</summary>
     Task<byte[]?> TryReadSmallFileAsync(Guid tenantId, string blobPath, long maxBytes, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The bytes of a file kept in connected storage (Google Drive, OneDrive, GCP), which the agents cannot reach by blob path.
+    /// Null when the file is in EZOFIS storage, is larger than <paramref name="maxBytes"/> or cannot be read.
+    /// </summary>
+    Task<byte[]?> TryReadConnectedFileAsync(Guid tenantId, AgentInputFile file, long maxBytes, CancellationToken cancellationToken) =>
+        Task.FromResult<byte[]?>(null);
 
     /// <summary>Values for <c>ticket.subject|body|from|receivedAt</c> and <c>form.&lt;controlJsonId&gt;</c> sources; unknown or empty sources are absent.</summary>
     Task<IReadOnlyDictionary<string, string>> LoadTicketValuesAsync(AgentStepContext context, Guid instanceId, IReadOnlyCollection<string> sources, CancellationToken cancellationToken);

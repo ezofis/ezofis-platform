@@ -27,6 +27,7 @@ import NewBuilderMenu from '@/components/common/NewBuilderMenu'
 import ModuleTemplatesView from '@/components/common/templates/ModuleTemplatesView'
 import PushToAppMenuItem from '@/features/sandbox/PushToAppMenuItem'
 import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
+import { isBuiltInDocumentApproval } from '@/pages/dashboard/workflows/document-approval/isBuiltInDocumentApproval'
 import {
   type FormType,
   useFormStore,
@@ -427,6 +428,8 @@ const FormsPage = () => {
         'key' in rawList[0] && ('value' in rawList[0] || 'data' in rawList[0])
 
       const filterLogic = (item: any) => {
+        if (isBuiltInDocumentApproval(item)) return false
+
         const option = (
           item._json?.settings?.publish?.publishOption ||
           item.publishOption ||
@@ -522,7 +525,15 @@ const FormsPage = () => {
       return null
     }
     const meta = findDeepMeta(data)
-    return meta?.totalItems ?? (forms?.[0]?.groupCount || 0)
+    if (meta?.totalItems === undefined) return forms?.[0]?.groupCount || 0
+    // The server's total counts the hidden built-in form too.
+    const hidden = (findDeepData(data) || [])
+      .flatMap(
+        (entry: { data?: unknown; value?: unknown }) =>
+          (entry.value ?? entry.data ?? entry) as { name?: string }[],
+      )
+      .filter(isBuiltInDocumentApproval).length
+    return Math.max(0, meta.totalItems - hidden)
   }, [data, forms])
 
   const createdByOptions = useMemo(() => {

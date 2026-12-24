@@ -30,9 +30,7 @@ public static class WorkflowStepTransitionHelper
 
     /// <summary>AP Agent step only when explicitly defined (not Order=2 fallback).</summary>
     public static WorkflowStep? TryResolveDedicatedApAgentStep(IReadOnlyList<WorkflowStep> orderedSteps) =>
-        orderedSteps.FirstOrDefault(IsApAgentStep)
-        ?? orderedSteps.FirstOrDefault(s =>
-            string.Equals(s.Name, "Ap Agent", StringComparison.OrdinalIgnoreCase));
+        orderedSteps.FirstOrDefault(IsApAgentStep);
 
     public static WorkflowStep? ResolveApAgentStep(IReadOnlyList<WorkflowStep> orderedSteps)
     {
@@ -43,9 +41,16 @@ public static class WorkflowStepTransitionHelper
         return orderedSteps.FirstOrDefault(s => s.Order == 2);
     }
 
-    public static bool IsApAgentStep(WorkflowStep step) =>
-        string.Equals(step.StageType, "AP_AGENT", StringComparison.OrdinalIgnoreCase)
-        || string.Equals(step.Name, "Ap Agent", StringComparison.OrdinalIgnoreCase);
+    public static bool IsApAgentStep(WorkflowStep step) => IsApAgent(step.StageType, step.Name);
+
+    /// <summary>
+    /// The old, dedicated AP agent: an AP_AGENT block, or a block of another kind still named "AP Agent". An Agent Builder step
+    /// (AGENT) is never it, whatever its name: AP setup calls that step "AP Agent" too, and the old route would skip the agent.
+    /// </summary>
+    public static bool IsApAgent(string? stageType, string? name) =>
+        string.Equals(stageType, "AP_AGENT", StringComparison.OrdinalIgnoreCase)
+        || (!AgentStepDetector.IsAgentStageType(stageType)
+            && string.Equals(name, "Ap Agent", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Designer CONDITION (or legacy RULES) block: the API checks its rules and routes on its own.</summary>
     public static bool IsConditionStep(WorkflowStep step) =>

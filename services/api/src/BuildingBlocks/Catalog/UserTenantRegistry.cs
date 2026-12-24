@@ -65,7 +65,7 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
                 Id = Guid.NewGuid(),
                 Email = normalizedEmail,
                 TenantId = tenantId,
-                Role = CatalogRole(role) ?? "TenantUser",
+                Role = CatalogRole(role) ?? "Business User",
                 UserId = userId,
                 CreatedAtUtc = DateTime.UtcNow
             });
@@ -79,7 +79,7 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
 
     /// <summary>
     /// The role stored in catalog.UserTenants. The old owner role names (TenantAdmin, "Tenant Admin") were merged into the one
-    /// admin role, so they are stored as "Admin" (mirrors User.NormalizeRole, which this project cannot reference).
+    /// admin role, so they are stored as "Admin"; TenantUser was renamed to "Business User" (mirrors User.NormalizeRole, which this project cannot reference).
     /// </summary>
     public static string? CatalogRole(string? role)
     {
@@ -89,7 +89,10 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
         return string.Equals(name, "TenantAdmin", StringComparison.OrdinalIgnoreCase)
                || string.Equals(name, "Tenant Admin", StringComparison.OrdinalIgnoreCase)
             ? "Admin"
-            : name;
+            : string.Equals(name, "TenantUser", StringComparison.OrdinalIgnoreCase)
+              || string.Equals(name, "Tenant User", StringComparison.OrdinalIgnoreCase)
+                ? "Business User"
+                : name;
     }
 
     public async Task SetLoginNameAsync(
@@ -203,7 +206,7 @@ public sealed class UserTenantRegistry : IUserTenantRegistry
                     Email = normalizedEmail,
                     TenantId = tenantId,
                     UserId = userId,
-                    Role = "TenantUser",
+                    Role = "Business User",
                     CreatedAtUtc = DateTime.UtcNow,
                     PreQuestionsJson = json
                 };

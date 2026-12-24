@@ -122,6 +122,8 @@ public sealed class AgentStepService : IAgentStepService
         }
 
         await UpsertSummaryAsync(ctx, request.WorkflowId, request.InstanceId, request.ActivityId, env, cancellationToken);
+        // The AP screens read status, score and insight from the newest AP result row, so a re-run that does not move saves one too.
+        await TrySaveApResultAsync(ctx, request.TenantId, request.WorkflowId, request.InstanceId, request.UserId, env, cancellationToken);
         var mapping = new AgentRerunMapping(Array.Empty<string>(), Array.Empty<string>(), Array.Empty<AgentMapWarning>());
         if (env.Status == AgentRunStatuses.Succeeded && env.Output is { } output && ctx.Settings.Form != null && _mapper != null)
         {
@@ -677,6 +679,7 @@ public sealed class AgentStepService : IAgentStepService
             : null;
         var files = new JsonArray();
         long inlineUsed = 0;
+        long connectedUsed = 0;
         foreach (var file in SelectFiles(all, node?.Attachments))
         {
             // Documents the user unticked in the re-run dialog are left out of this run's inputs.
@@ -686,6 +689,17 @@ public sealed class AgentStepService : IAgentStepService
             // goes inline when it is small and is otherwise left out with a warning, never sent as a path.
             var path = NormalizeBlobPath(file.BlobPath);
             var entry = new JsonObject { ["name"] = file.Name };
+
+            // A file in connected storage (Google Drive, OneDrive, GCP) is not in the tenant container: send its bytes.
+            var allowed = Math.Min(_options.ConnectedFileBytes, _options.ConnectedBudgetBytes - connectedUsed);
+            if (await _env.TryReadConnectedFileAsync(tenantId, file, allowed, cancellationToken) is { Length: > 0 } connected)
+            {
+                connectedUsed += connected.Length;
+                entry["content_b64"] = Convert.ToBase64String(connected);
+                files.Add(entry);
+                continue;
+            }
+
             var small = file.SizeBytes is { } size && size <= _options.SmallFileBytes && inlineUsed + size <= _options.InlineBudgetBytes;
             var bytes = small ? await _env.TryReadSmallFileAsync(tenantId, path ?? file.BlobPath, _options.SmallFileBytes, cancellationToken) : null;
             if (bytes is { Length: > 0 })

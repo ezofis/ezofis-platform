@@ -17,13 +17,13 @@ tests/e2e/run_all.sh              # mock end-to-end checks (Playwright + Python)
 python3 apk-shell/build_apk.py dist-single/index.html apk-shell/ic_launcher.png /tmp/u.apk && \
 python3 apk-shell/sign_v2.py /tmp/u.apk EZOFIS-Mobile-test.apk apk-shell     # SDK-free test APK
 ```
-Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 43 / 6.3.1 (Android) and 6.3.1 (iOS, build number from the TestFlight workflow; minimum iOS 15.0).
+Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 45 / 6.3.3 (Android) and 6.3.3 (iOS, build number from the TestFlight workflow; minimum iOS 15.0).
 
 ## Code map
 - `src/api.js`: `API_BASE` (`https://dev.ezofis.com/api` for every build, store releases included, since 6.2.1, unless `VITE_API_BASE` is set; local dev uses `/api` through the Vite proxy; `WEB_HOST` is the matching web address shown in messages), sign-in (`loggedFrom: "MOBILE"`, 2FA, tenants), session storage, `authed()` (Bearer + `X-Tenant-Id`). Refresh tokens (API `EzofisAuth:RefreshTokens`): a mobile sign-in may return one; `refreshSession()` swaps it for a new pair shortly before the access token ends or on a 401 (one at a time; the request is retried once), and Sign out revokes it. Without one the session ends with the 1-day access token. A refused refresh or a 401 that can't be refreshed dispatches `SESSION_EXPIRED` (→ Welcome back).
 - `src/wf.js`: Workflow API client `wfApi`. Also:
   - meta and form cache (`getMeta`, `getForm`);
-  - `toCard`, `formView`, `actionsFor` (rules: `proceedAction`, `buttonColor`);
+  - `toCard`, `formView`, `actionsFor` (rules: `proceedAction`, `buttonColor`), `requestTitle` (the card / request title from `settings.general.requestTitleField(s)`, a field id or label; AP falls back to the invoice number);
   - `tabsFor` (`settings.general.requestTabs`), line items, hidden technical fields, `canStart`.
 - `src/controls.jsx`: shared field controls (type → kind, value shapes as the web stores them, display, empty / format checks). Used by New request, the approver's Edit form and MetaForm; add new field types here first. Also the settings rules (`ruleError`, `limits`: content rule, length, number range / decimals, date and time limits), prefix / suffix, help text and tooltip, and the shared `SignaturePad` (also used for signing PDFs).
 - `src/scan.js`: QR / barcode from a camera photo (BarcodeDetector, else `@zxing/library` loaded on demand) and `forKind` to fit the scanned text to the field. `tests/e2e/fixtures/make_qr.cjs` writes test QR images.
@@ -36,6 +36,7 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 - `src/notifications.js`: server notifications (MOBILE_APP_NOTIFICATIONS_API: GET /api/notifications, PATCH …/read, DELETE …), `relTime` for the `minutesAgo(N)` codes, `toItem`. The store's `notifs` is the server list when signed in (`refreshNotifs`, `markRead`, `removeNotif`).
 - `src/background.js` + `public/runners/inbox.js`: background inbox check with `@capacitor/background-runner` (Android WorkManager, about every 15 minutes, also while the app is closed). The app passes the session and the requests already shown; the runner posts a phone notification for new ones. No-op on the web and in the SDK-free test APK.
 - `src/LiveWatcher.jsx`: auto-refresh poller (45 s while open, 2 min in the background). Adds new requests to in-app notifications and sends a phone notification.
+- `src/download.js`: Download and Share for files (`saveFile`, `shareFile`). A plain `<a download>` does nothing in the app web views, so: Android app → native plugin `EzofisFiles` (`android/.../EzofisFilesPlugin.java`, Downloads/EZOFIS via MediaStore, Open from the toast); iOS app → `@capacitor/filesystem` + `@capacitor/share` (share sheet: Save to Files…); test APK → `prompt('ezofis:save', …)`; browser → `<a download>`. Use it for every new download button.
 - `src/notify.js`: phone notifications. Capacitor LocalNotifications, or the test-APK `prompt('ezofis:…')` bridge, or the Web Notification API.
 - `src/screens/`:
   - `Assistant.jsx`: the landing screen at `/app/home` (assistant first: greeting, what's waiting, first actions under +, message box → `/app/ask`, sample answers when not signed in). Opened with ✨ from another page (`?from=folders|requests|dashboard`, see `assistantFrom` in `ui.jsx`), the + menu suggests things for that page and is open on arrival;
@@ -52,7 +53,7 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
   - `Mcp.jsx`: Settings → MCP connections (`/app/settings/mcp`), through `src/mcp.js` (the web's Settings > MCP API): status for everyone (`/playground/mcp`), the organization switch with the AI-provider notice, toolsets and read-only keys for admins (`/mcp/settings`; roles are kept and set on the web), setup snippets, and My MCP keys (create, shown once, revoke). A new key's secret is never stored;
   - `Onboarding.jsx`: splash, signed-out screens (Welcome for a new phone; Welcome back when `lastLogin` in `api.js` remembers the last account: email, organization, name and sign-in method, never a token or password), login (starts from `?via=google|microsoft` or `?continue=1`), 2FA. A session that ends goes to Welcome back.
 - `apk-shell/`: hand-written DEX/manifest/arsc builder plus APK v2 signer, for test APKs without the Android SDK.
-  - Classes: `MainActivity` (WebView) and `FileChooserClient`, which handles file upload (`onShowFileChooser`) and the notification bridge (`onJsPrompt`).
+  - Classes: `MainActivity` (WebView) and `FileChooserClient`, which handles file upload (`onShowFileChooser`) and the `onJsPrompt` bridge (phone notifications, and `ezofis:save` for downloads to Download/EZOFIS on Android 10+).
   - It is not the release path: release builds come from `android/` (Capacitor + Gradle).
 
 ## Rules that must hold

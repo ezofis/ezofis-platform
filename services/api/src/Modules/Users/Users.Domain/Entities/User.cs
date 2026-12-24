@@ -16,6 +16,13 @@ public sealed class User : Entity<Guid>, ITenantEntity
     /// Never created or assigned any more; read only so rows and tokens that were not migrated yet still count as Admin.
     /// </summary>
     public const string RoleTenantAdmin = "TenantAdmin";
+    /// <summary>The standard role of a person in the organization.</summary>
+    public const string RoleBusinessUser = "Business User";
+
+    /// <summary>
+    /// Old name of <see cref="RoleBusinessUser"/> (scripts/postgres/RenameTenantUserToBusinessUser.sql). Never created or
+    /// assigned any more; read only so rows, settings and tokens that still carry it count as Business User.
+    /// </summary>
     public const string RoleTenantUser = "TenantUser";
     /// <summary>Share or sign recipient. File and repository only; not a tenant user.</summary>
     public const string RoleExternalUser = "ExternalUser";
@@ -31,8 +38,22 @@ public sealed class User : Entity<Guid>, ITenantEntity
                    || string.Equals(name, "Administrator", StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>The role to store or put in a token: any admin name becomes <see cref="RoleAdmin"/>; others are kept as they are.</summary>
-    public static string NormalizeRole(string role) => IsAdminRole(role) ? RoleAdmin : role;
+    /// <summary>True for <see cref="RoleBusinessUser"/> and its old names (TenantUser, "Tenant User").</summary>
+    public static bool IsBusinessUserRole(string? role)
+    {
+        var name = role?.Trim();
+        return !string.IsNullOrEmpty(name)
+               && (string.Equals(name, RoleBusinessUser, StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(name, RoleTenantUser, StringComparison.OrdinalIgnoreCase)
+                   || string.Equals(name, "Tenant User", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// The role to store or put in a token: any admin name becomes <see cref="RoleAdmin"/>, the old standard role names
+    /// become <see cref="RoleBusinessUser"/>; others are kept as they are.
+    /// </summary>
+    public static string NormalizeRole(string role) =>
+        IsAdminRole(role) ? RoleAdmin : IsBusinessUserRole(role) ? RoleBusinessUser : role;
     public const string AuthStrategyEzofis = "Ezofis";
     public const string AuthStrategyGoogle = "Google";
     public const string AuthStrategyOffice365 = "Office365";
@@ -40,7 +61,7 @@ public sealed class User : Entity<Guid>, ITenantEntity
     public Guid TenantId { get; private set; }
     public string Email { get; private set; } = null!;
     public string DisplayName { get; private set; } = null!;
-    public string Role { get; private set; } = "TenantUser";
+    public string Role { get; private set; } = RoleBusinessUser;
     public DateTime CreatedAtUtc { get; private set; }
 
     // Profile & identity

@@ -47,11 +47,17 @@ import {
 } from '@/pages/requests/utils/appliedSuggestions'
 import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
 import { extractDueDate as extractInboxDueDate } from '@/pages/requests/utils/inboxItemDisplay'
+import { isPreviewPending } from '@/pages/requests/utils/isPreviewPending'
+import { supplierCardStatus } from '@/pages/requests/utils/supplierCard'
 import {
   getCanonicalFieldLabel,
   localizeRequestFieldLabel,
   localizeRequestStatus,
 } from '@/pages/requests/utils/localizeRequestUi'
+import {
+  extractBlocks,
+  isApResultAgentBlock,
+} from '@/pages/requests/utils/workflow.utils'
 import { getMockDB, startSupplierVerification } from '@/services/mockBackend'
 import authUserStore from '@/stores/authUserStore'
 import usePlaygroundStore from '@/stores/usePlaygroundStore'
@@ -93,6 +99,7 @@ import {
   normalizeFieldKey,
   resolveFieldMeta,
 } from '../../../Request'
+import ApAgentRunRow from '../../agent-result/ApAgentRunRow'
 import SplitResizeHandle, {
   RIGHT_PANE_MAX,
   useRightPaneWidth,
@@ -2422,6 +2429,15 @@ const Overview = (props: any) => {
     return {}
   }, [agentData, selectedItem, matchingProc])
 
+  // The Agent node that writes the invoice result, for the run row under the cards.
+  const apAgentBlock = useMemo(
+    () =>
+      extractBlocks(rawWorkflowData || selectedWorkflow).find(
+        isApResultAgentBlock,
+      ),
+    [rawWorkflowData, selectedWorkflow],
+  )
+
   const resolvedInstanceId = useMemo(() => {
     return String(
       selectedItem?.workflowInstanceId ||
@@ -3112,11 +3128,11 @@ const Overview = (props: any) => {
     console.log('formModel:', formModel)
     console.log('allowedLabels:', allowedLabels)
   }, [formModel, allowedLabels])
-  const { data: attachmentData, refetch: refetchAttachments } = useAttachments(
-    workflowId,
-    resolvedInstanceId,
-    true,
-  )
+  const {
+    data: attachmentData,
+    hasFetched: attachmentsFetched,
+    refetch: refetchAttachments,
+  } = useAttachments(workflowId, resolvedInstanceId, true)
   const attachedItemIds = useMemo(
     () =>
       new Set(
@@ -4194,6 +4210,8 @@ const Overview = (props: any) => {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [fileType, setFileType] = useState<string | null>(null)
   const [isViewerLoading, setIsViewerLoading] = useState(false)
+  // The chosen file could not be had, so the preview has nothing to wait for.
+  const [isFileMissing, setIsFileMissing] = useState(false)
   const [scale, setScale] = useState(1)
   const [scannerBounds, setScannerBounds] = useState<{
     left: number
@@ -4340,6 +4358,7 @@ const Overview = (props: any) => {
     setFileType(null)
     setScale(1)
     setIsViewerLoading(false)
+    setIsFileMissing(false)
     setActiveHighlightTerm(null)
     lastFetchedRef.current = null
     userPickedFileRef.current = false
@@ -4427,8 +4446,10 @@ const Overview = (props: any) => {
         !itemId ||
         repoId === 'undefined' ||
         itemId === 'undefined'
-      )
+      ) {
+        if (selectedFile) setIsFileMissing(true)
         return
+      }
 
       if (
         lastFetchedRef.current?.repoId === repoId &&
@@ -4451,6 +4472,7 @@ const Overview = (props: any) => {
       lastFetchedRef.current = { itemId, repoId }
 
       setIsViewerLoading(true)
+      setIsFileMissing(false)
       try {
         const res = await fetchFileBinaryData(
           repoId,
@@ -4459,6 +4481,11 @@ const Overview = (props: any) => {
           userId,
           selectedFile?.id,
         )
+        // Only the chosen file's download settles it: an earlier try from the list row may find nothing.
+        if (!res) {
+          lastFetchedRef.current = null
+          if (selectedFile) setIsFileMissing(true)
+        }
         if (res) {
           const previousBlobUrl = ownedBlobUrlRef.current
           ownedBlobUrlRef.current = res.isBlob ? res.url : null
@@ -4472,6 +4499,7 @@ const Overview = (props: any) => {
       } catch (error) {
         console.error('Error fetching file:', error)
         lastFetchedRef.current = null
+        if (selectedFile) setIsFileMissing(true)
       } finally {
         setIsViewerLoading(false)
       }
@@ -4556,6 +4584,11 @@ const Overview = (props: any) => {
       selectedItem?.decision,
   )
   const skipSupplierVerification = isDuplicateInvoice || isNonInvoice
+  // The agent's own vendor-master check (EZOFIS table or QuickBooks) fills the card; Verify stays for tickets it did not check.
+  const supplierCard = supplierCardStatus(
+    resolvedAgentData?.supplier_validation,
+    supplierCheckState.status,
+  )
 
   let previewContent = null
   if (previewUrl) {
@@ -4606,7 +4639,15 @@ const Overview = (props: any) => {
         )}
       </div>
     )
-  } else if (isViewerLoading) {
+  } else if (
+    isPreviewPending({
+      attachmentCount: attachmentData.length,
+      attachmentsFetched,
+      fileLoading: isViewerLoading,
+      fileMissing: isFileMissing,
+      requestLoading: Boolean(isCurrentlyProcessing),
+    })
+  ) {
     // The one loading indicator while the file is being fetched; the viewer
     // shows the same skeleton while it draws the document.
     previewContent = <SkeletonDocumentPreview flush />
@@ -4717,7 +4758,9 @@ const Overview = (props: any) => {
         {/* Right Side - Analysis & Data (rest of the width) */}
         <div
           className={cn(
-            'flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--gray-1)]',
+            // The divider's line is 10px before this column: pull back by that, so
+            // the gap to the cards looks the same on both sides.
+            'flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--gray-1)] md:-ml-2.5',
             phonePane !== 'details' && 'max-md:hidden',
           )}
         >
@@ -4895,7 +4938,7 @@ const Overview = (props: any) => {
                         />
                       )
                     })()}
-                    {supplierCheckState.status === 'not_run' && (
+                    {supplierCard === 'not_run' && (
                       <AnalysisCard
                         align='left'
                         icon={Wand2}
@@ -4933,7 +4976,7 @@ const Overview = (props: any) => {
                         }}
                       />
                     )}
-                    {supplierCheckState.status === 'pending' && (
+                    {supplierCard === 'pending' && (
                       <AnalysisCard
                         align='left'
                         icon={Wand2}
@@ -4955,7 +4998,7 @@ const Overview = (props: any) => {
                         }
                       />
                     )}
-                    {supplierCheckState.status === 'complete' && (
+                    {supplierCard === 'complete' && (
                       <AnalysisCard
                         align='left'
                         icon={Store}
@@ -5140,10 +5183,27 @@ const Overview = (props: any) => {
                       />
                     )}
                   </div>
+                  {apAgentBlock && resolvedInstanceId && (
+                    <ApAgentRunRow
+                      activityId={apAgentBlock.id}
+                      attachments={selectedItem?.attachments || []}
+                      instanceId={resolvedInstanceId}
+                      key={resolvedInstanceId}
+                      viewOnly={viewOnly}
+                      workflowId={workflowId || selectedWorkflow?.id}
+                      nodeIsCurrent={
+                        String(selectedItem?.activityId || '') ===
+                        apAgentBlock.id
+                      }
+                      nodeName={
+                        apAgentBlock.settings?.label || t`AP Invoice agent`
+                      }
+                    />
+                  )}
                 </div>
 
                 {!activeDetailView && (
-                  <div className='no-scrollbar sticky top-0 z-10 shrink-0 scrollbar-none overflow-x-auto border-b border-[var(--gray-3)] bg-surface px-3 pt-2 sm:px-6'>
+                  <div className='no-scrollbar sticky top-0 z-10 shrink-0 scrollbar-none overflow-x-auto border-b border-[var(--gray-3)] bg-surface px-4 pt-2'>
                     <div className='flex items-center justify-between gap-4'>
                       <div className='no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto sm:gap-6 md:gap-8'>
                         {[
@@ -6363,8 +6423,12 @@ const Overview = (props: any) => {
                                     activeBackOrderTab
                                   ] || {}
                             const items = currentData?.missing_qty_by_item || []
+                            // The invoice's own currency first (a CAD invoice shows CAD), then the PO's, then "$".
                             const currencySymbol =
-                              agentData?.po_row?.Currency || '$'
+                              agentData?.['Extracted Invoice JSON']
+                                ?.invoice_header?.Currency ||
+                              agentData?.po_row?.Currency ||
+                              '$'
 
                             const totalInvoiceAmt = items.reduce(
                               (sum: number, r: any) => {
@@ -6803,7 +6867,7 @@ const Overview = (props: any) => {
                   ) : (
                     <>
                       {activeTab === 'summary' && (
-                        <div className='grid flex-1 grid-cols-1 gap-x-4 gap-y-2 overflow-y-auto p-4 md:grid-cols-2'>
+                        <div className='minimal-scrollbar grid flex-1 [scrollbar-color:auto] [scrollbar-gutter:stable] grid-cols-1 gap-x-4 gap-y-2 overflow-y-auto py-4 pr-0 pl-1 md:grid-cols-2'>
                           {!formModel ||
                           Object.keys(formModel).length === 0 ||
                           !Object.values(formModel).some(

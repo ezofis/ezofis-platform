@@ -125,6 +125,41 @@ public sealed partial class DataTableService
         return items;
     }
 
+    /// <summary>
+    /// Only a table that is already deleted can go. Its rows, sharing and history go with it (ON DELETE CASCADE);
+    /// the form links have no such rule.
+    /// </summary>
+    public async Task<bool> PurgeAsync(
+        Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var cmd = new NpgsqlCommand(
+            """
+            DELETE FROM workflow.data_tables
+            WHERE id = @Id AND tenant_id = @TenantId AND is_deleted = true
+              AND (@IsAdmin OR created_by = @UserId);
+            """, connection, tx))
+        {
+            cmd.Parameters.AddWithValue("@Id", id);
+            cmd.Parameters.AddWithValue("@TenantId", tenantId);
+            cmd.Parameters.AddWithValue("@UserId", caller.UserId);
+            cmd.Parameters.AddWithValue("@IsAdmin", caller.IsAdmin);
+            if (await cmd.ExecuteNonQueryAsync(cancellationToken) == 0)
+                return false;
+        }
+
+        await using (var links = new NpgsqlCommand(
+            "DELETE FROM workflow.data_table_form_links WHERE table_id = @Id;", connection, tx))
+        {
+            links.Parameters.AddWithValue("@Id", id);
+            await links.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await tx.CommitAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<DataTableDto?> RestoreAsync(
         Guid tenantId, DataTableCaller caller, Guid id, CancellationToken cancellationToken = default)
     {

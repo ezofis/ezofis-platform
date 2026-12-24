@@ -68,17 +68,22 @@ def test_the_registry_offers_the_systems_the_connections_and_the_masters(qb):
     v = qb.get(BASE + "/tools", headers=H).json()
     assert v["connected"] == []
     ed = v["editor"]
-    assert ed["systems"] == [{"code": "QUICKBOOKS", "name": "QuickBooks", "actions": [
-        {"action": "find_purchase_order", "label": "Find purchase order", "entity": "purchase_order", "key_fields": ["PO Number"]}]}]
+    actions = [
+        {"action": "find_purchase_order", "label": "Find purchase order", "entity": "purchase_order", "key_fields": ["PO Number"],
+         "masters": ["po_master"]},
+        {"action": "find_vendor", "label": "Find vendor", "entity": "vendor", "key_fields": ["Vendor Name", "Vendor Code"],
+         "masters": ["vendor_master"]}]
+    assert ed["systems"] == [{"code": "QUICKBOOKS", "name": "QuickBooks", "actions": actions},
+                             {"code": "XERO", "name": "Xero", "actions": actions}]
     assert ed["connections"] == [{"id": CONN, "name": "QuickBooks sandbox", "system": "QUICKBOOKS", "connected": True}]  # QuickBooks only
     assert ed["masters"] == [{"name": "po_master", "description": ""}] and ed["limits"]["connector_tools"] == 5
     assert "connected" not in {o["kind"] for o in v["other_kinds"]}  # the button comes with the web form
 
 
 def test_save_checks_the_tool_the_master_and_the_connection_and_stores_nothing_when_wrong(qb):
-    for tool, says in [({**QB, "system": "XERO"}, "system must be one of"),
+    for tool, says in [({**QB, "system": "ORACLE"}, "system must be one of"),
                        ({**QB, "action": "create_bill"}, "QuickBooks supplies only"),
-                       ({**QB, "master": "vendor_master"}, "is not an entry of 'records'"),
+                       ({**QB, "master": "vendor_master"}, "can only fill po_master"),
                        ({**QB, "connection_id": SAP}, "no QuickBooks connection with this id"),
                        ({**QB, "connection_id": "1d1d1d1d-1111-2222-3333-444444444444"}, "no QuickBooks connection with this id")]:
         r = put(qb, tool)
@@ -88,6 +93,57 @@ def test_save_checks_the_tool_the_master_and_the_connection_and_stores_nothing_w
     r = put(qb, QB)
     assert r.status_code == 422 and "could not be read" in json.dumps(r.json())
     assert qb.repo.saved == []
+
+
+VENDOR = {"Vendor Name": "Hicks Hardware", "Vendor Code": "41", "Tax ID": "XXXXXX1234", "Address": "42 Main St, Middlefield", "Status": "Active",
+          "Phone": "(650) 555-0100"}
+QB_VENDOR = {"name": "quickbooks_vendor_master", "system": "QUICKBOOKS", "action": "find_vendor", "master": "vendor_master", "connection_id": CONN}
+
+
+@pytest.fixture
+def qb2(api):
+    """The agent has a PO master and a vendor master; the fake lookup knows PO 1001 and the vendor Hicks Hardware."""
+    doc = definition_from_dict(definition(tools=["submit_output", "find_record"], records=[
+        {"name": "po_master", "form": "PO Master"}, {"name": "vendor_master", "form": "Vendor Master"}])).to_dict()
+    api.repo.head = {**api.repo.head, "definition": doc, "content_hash": content_hash(doc)}
+    api.connections, api.calls = Connections(), []
+
+    async def lookup(**kw):
+        api.calls.append(kw)
+        found = (kw["entity"], kw["value"]) in {("vendor", "Hicks Hardware"), ("purchase_order", "1001")}
+        record = VENDOR if kw["entity"] == "vendor" else PO
+        return {"entity": kw["entity"], "found": found, "count": int(found), "records": [record] if found else []}
+
+    api.app_.state.agent_builder_tool_services_factory = lambda request, r: make_services(
+        api.app_.state.transport, FakeResolver(), api.connections, connector_records=lookup, tenant_id=TENANT)
+    return api
+
+
+def test_each_action_fills_only_its_own_master(qb2):
+    """"Find purchase order" fills only the PO master and "Find vendor" only the vendor master."""
+    r = put(qb2, {**QB, "master": "vendor_master"})
+    assert r.status_code == 422 and "can only fill po_master" in json.dumps(r.json()), r.text
+    r = put(qb2, {**QB_VENDOR, "master": "po_master"}, name="quickbooks_vendor_master")
+    assert r.status_code == 422 and "can only fill vendor_master" in json.dumps(r.json()), r.text
+    assert qb2.repo.saved == []
+
+
+def test_one_connection_fills_the_po_master_and_the_vendor_master(qb2):
+    assert put(qb2, QB).status_code == 200
+    assert put(qb2, QB_VENDOR, name="quickbooks_vendor_master").status_code == 200
+    stored = definition_from_dict(qb2.repo.head["definition"]).connector_tools
+    assert [(t.name, t.master, t.connection_id) for t in stored] == [
+        ("quickbooks_pos", "po_master", CONN), ("quickbooks_vendor_master", "vendor_master", CONN)]
+
+
+def test_the_tester_looks_one_vendor_up_by_name(qb2):
+    r = qb2.post(BASE + "/tools/connected/test", json={"tool": QB_VENDOR, "value": "Hicks Hardware"}, headers=H).json()
+    assert r["ok"] is True and r["found"] is True and r["explanation"] == ["Asked QuickBooks for Vendor Name Hicks Hardware: found it"]
+    assert r["record"] == {"Vendor Name": "Hicks Hardware", "Vendor Code": "41", "Tax ID": "XXXXXX1234", "Address": "42 Main St, Middlefield",
+                           "Status": "Active"}
+    assert qb2.calls[-1]["entity"] == "vendor" and qb2.calls[-1]["key_field"] == "Vendor Name"
+    r = qb2.post(BASE + "/tools/connected/test", json={"tool": QB_VENDOR, "value": "Nobody Ltd"}, headers=H).json()
+    assert r["ok"] is True and r["found"] is False
 
 
 def test_save_rename_and_delete(qb):

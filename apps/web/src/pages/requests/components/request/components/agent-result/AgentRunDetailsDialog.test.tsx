@@ -3,7 +3,10 @@
 // P4-7: the run record in plain language for everyone; model, tokens, run id and the raw record only when the API sent them (admins).
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentRunEnvelope, AgentRunNarrativeLine } from '@/api/v6/agentRuns'
+import type {
+  AgentRunEnvelope,
+  AgentRunNarrativeLine,
+} from '@/api/v6/agentRuns'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 import AgentRunDetailsDialog from './AgentRunDetailsDialog'
 
@@ -76,6 +79,8 @@ describe('AgentRunDetailsDialog', () => {
   it('an admin also sees model, tokens and run id, and loads the raw record only on request', async () => {
     render(admin)
     const technical = await screen.findByTestId('run-technical')
+    expect(technical.textContent).not.toContain('azure/model-for-test')
+    fireEvent.click(screen.getByRole('button', { name: /Technical details/ }))
     expect(technical.textContent).toContain('azure/model-for-test')
     expect(technical.textContent).toContain('1200 in, 80 out')
     expect(technical.textContent).toContain(
@@ -86,6 +91,14 @@ describe('AgentRunDetailsDialog', () => {
     await waitFor(() =>
       expect(api.getAgentRunRecord).toHaveBeenCalledWith(
         '00000000-0000-4000-8000-0000000000aa',
+      ),
+    )
+    const writeText = vi.fn(async () => {})
+    Object.assign(navigator, { clipboard: { writeText } })
+    fireEvent.click(await screen.findByRole('button', { name: /Copy/ }))
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        JSON.stringify({ trace: { model_calls: [] } }, null, 2),
       ),
     )
   })

@@ -61,7 +61,7 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
         }
 
         var displayName = normalizedEmail.Split('@')[0];
-        var roleName = externalOnly ? User.RoleExternalUser : User.RoleTenantUser;
+        var roleName = externalOnly ? User.RoleExternalUser : User.RoleBusinessUser;
         var user = User.Create(
             tenantId,
             normalizedEmail,
@@ -108,7 +108,7 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
     /// </summary>
     private static bool IsAutoCreatedTenantGuest(User user)
     {
-        if (!string.Equals(user.Role, User.RoleTenantUser, StringComparison.OrdinalIgnoreCase))
+        if (!User.IsBusinessUserRole(user.Role))
             return false;
         if (!string.IsNullOrEmpty(user.PasswordHash) || ResolveSocialProvider(user) != null)
             return false;
@@ -130,7 +130,7 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
         CancellationToken cancellationToken)
     {
         var tenantRoleIds = await context.Roles
-            .Where(r => r.Name == User.RoleTenantUser)
+            .Where(r => r.Name == User.RoleBusinessUser)
             .Select(r => r.Id)
             .ToListAsync(cancellationToken);
         if (tenantRoleIds.Count == 0)

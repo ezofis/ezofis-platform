@@ -119,6 +119,7 @@ interface AgentBlockLike {
 }
 
 interface ApResultNodeLike {
+  agentSlug?: unknown
   apResult?: { enabled?: unknown }
   recordSources?: Record<string, unknown>
 }
@@ -351,6 +352,18 @@ export const isApResultAgentBlock = (block: unknown): boolean => {
   const node =
     b.settings?.agentNode ?? b.Settings?.agentNode ?? b.data?.agentNode
   return node?.apResult?.enabled === true
+}
+
+/** The agent an AP Invoice agent step runs (`agentNode.agentSlug`), or '' when the block is not one. */
+export const apResultAgentSlug = (block: unknown): string => {
+  if (!isApResultAgentBlock(block)) return ''
+  const b = block as AgentBlockLike
+  const slug = (
+    b.settings?.agentNode ??
+    b.Settings?.agentNode ??
+    b.data?.agentNode
+  )?.agentSlug
+  return typeof slug === 'string' ? slug : ''
 }
 
 /** The PO master an AP Invoice agent step saved (`agentNode.recordSources.po_master`), or '' when there is none. */

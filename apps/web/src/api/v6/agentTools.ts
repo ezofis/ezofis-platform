@@ -436,6 +436,8 @@ export interface ConnectedActionHelp {
   entity: string
   key_fields: string[]
   label: string
+  /** The masters this action can fill (Find purchase order: only `po_master`). Empty or missing: any master. */
+  masters?: string[]
 }
 
 /** What the tester shows of a found record: the header fields a PO match reads and the number of lines. */

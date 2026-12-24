@@ -81,6 +81,13 @@ public sealed class DataTablesController : ControllerBase
     public Task<IActionResult> Delete(Guid id, [FromQuery] bool force = false, CancellationToken cancellationToken = default) =>
         Run(async () => await _tables.DeleteAsync(RequireTenantId(), Caller(), id, force, cancellationToken) ? NoContent() : NotFound());
 
+    /// <summary>Removes a deleted table and its rows for good. It cannot be restored afterwards.</summary>
+    [HttpDelete("{id:guid}/permanent")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> Purge(Guid id, CancellationToken cancellationToken) =>
+        Run(async () => await _tables.PurgeAsync(RequireTenantId(), Caller(), id, cancellationToken) ? NoContent() : NotFound());
+
     /// <summary>What uses the table: agents, workflows (SLA rules) and the agents allowed to change its rows.</summary>
     [HttpGet("{id:guid}/usage")]
     [ProducesResponseType(typeof(DataTableUsageDto), StatusCodes.Status200OK)]

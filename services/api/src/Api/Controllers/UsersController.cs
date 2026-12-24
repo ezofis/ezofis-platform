@@ -143,7 +143,7 @@ public sealed class UsersController : ControllerBase
         await _userTenantRegistry.AddOrUpdateAsync(
             request.Email.Trim(),
             tenantId,
-            result.RoleName ?? SaaSApp.Users.Domain.Entities.User.RoleTenantUser,
+            result.RoleName ?? SaaSApp.Users.Domain.Entities.User.RoleBusinessUser,
             result.UserId,
             cancellationToken);
         if (!string.IsNullOrWhiteSpace(request.UserName) && result.UserId is { } newUserId)

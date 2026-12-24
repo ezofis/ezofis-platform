@@ -19,6 +19,7 @@ from typing import Any, Callable, Optional
 
 MAX_ARG = 60
 MAX_MSG = 140
+MAX_CHECK_MSG = 2000  # why a check failed is read by a person: show all of it
 
 _CTRL = re.compile(r"[\x00-\x1f\x7f]+")
 
@@ -270,7 +271,7 @@ def _event_sentence(f: StepFacts) -> Optional[str]:
 
 # ------------------------------------------------------------------ one step
 def _issue_text(issue: dict[str, Any]) -> str:
-    msg = _clip(issue.get("message") or issue.get("msg"), MAX_MSG) or "a check did not pass"
+    msg = _clip(issue.get("message") or issue.get("msg"), MAX_CHECK_MSG) or "a check did not pass"
     rid = _clip(issue.get("id") or issue.get("rule"), 40)
     return f"{msg} (rule {rid})" if rid else msg
 

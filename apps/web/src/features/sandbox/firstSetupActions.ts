@@ -1,5 +1,7 @@
 import apiRouter from '@/api/apiRouter'
+import showToast from '@/components/base/toast/showToast'
 import useSetupGuideStore from '@/features/setup-guide/useSetupGuideStore'
+import { createDocumentApprovalFormAndWorkflow } from '@/pages/dashboard/workflows/document-approval/createDocumentApproval'
 import useDmsSetupStore from '@/pages/dashboard/workflows/document-repository/stores/useDmsSetupStore'
 import authUserStore from '@/stores/authUserStore'
 import { isAdminRole } from '@/utils/sessionPermissions'
@@ -24,6 +26,31 @@ export const postponeFirstSetup = async (): Promise<string> => {
   if (latest)
     authUserStore.getState().setSession({ ...latest, configuration: 2 })
   return ''
+}
+
+/**
+ * "Do it later" / "Finish setup later": puts the setup off and makes sure Document Approval exists, also when the setup
+ * was already put off (opening the setup saves that). "Set up now" must not create it: the setup does, when it finishes.
+ */
+export const skipFirstSetup = async (): Promise<string> => {
+  const error = await postponeFirstSetup()
+  if (!error) await ensureDocumentApproval()
+  return error
+}
+
+/**
+ * Folders starts approvals from a document, so the Document Approval process exists even when the setup is skipped.
+ * It is not created twice.
+ * A failure is shown but does not undo the postponement.
+ */
+const ensureDocumentApproval = async () => {
+  if (!isAdminRole(authUserStore.getState().session?.role)) return
+  try {
+    const { error } = await createDocumentApprovalFormAndWorkflow()
+    if (error) showToast({ message: error, variant: 'error' })
+  } catch (err) {
+    console.error('Could not create the Document Approval process:', err)
+  }
 }
 
 /** Where "Do it later" lands: the page to create the first workflow or folder, not an empty dashboard. */

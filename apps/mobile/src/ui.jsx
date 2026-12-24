@@ -311,7 +311,7 @@ export function Toast() {
     <div className="toast" role="status" key={toast.key}>
       <span className={'toast-ic ' + (toast.tone || 'ok')}><Icon name={toast.tone === 'bad' ? 'close' : 'check'} size={16} color="#fff" stroke={3} /></span>
       <span className="toast-t">{toast.text}</span>
-      {toast.action ? <button type="button" className="toast-a" onClick={() => { setToast(null); nav(toast.to); }}>{toast.action}</button> : null}
+      {toast.action ? <button type="button" className="toast-a" onClick={() => { setToast(null); if (toast.onAction) toast.onAction(); else nav(toast.to); }}>{toast.action}</button> : null}
     </div>
   );
 }
@@ -364,9 +364,26 @@ export function ActionBar({ actions, onAction }) {
 }
 function MoreDots() { return <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style={{ position: 'absolute' }}><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>; }
 
+// File-type icon: a page with a folded corner and a coloured type label, as in common file apps. No preview is
+// downloaded for it, so lists stay fast.
+const FILE_TYPES = [
+  [/^PDF$/, '#D23B3B'], [/^(DOCX?|RTF|ODT|DOTX?)$/, '#2F6FDB'], [/^(XLSX?|XLSM|CSV|ODS)$/, '#1F8A4C'], [/^(PPTX?|ODP)$/, '#D9622B'],
+  [/^(JPE?G|PNG|GIF|TIFF?|HEIC|WEBP|BMP|SVG)$/, '#8A3FD1'], [/^(EML|MSG)$/, '#0A7C89'], [/^(ZIP|RAR|7Z)$/, '#8A6A2E'],
+];
 export function FileThumb({ ext }) {
-  const c = ext === 'PDF' ? '#A61E3F' : ext === 'DOC' ? '#0A6E7A' : '#643094';
-  return <span className="thumb" style={{ color: c }}>{ext}</span>;
+  const e = String(ext || '').replace(/^\./, '').toUpperCase().slice(0, 4) || 'FILE';
+  const hit = FILE_TYPES.find(([re]) => re.test(e));
+  const c = hit ? hit[1] : '#6B6680';
+  return (
+    <span className="thumb" role="img" aria-label={e === 'FILE' ? 'File' : e + ' file'}>
+      <svg viewBox="0 0 40 48" aria-hidden="true">
+        <path d="M7 1.5h19.5L38 13v29.5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4v-37a4 4 0 0 1 4-4z" fill="#fff" stroke="#DCD6E6" strokeWidth="1.5" />
+        <path d="M26.5 1.5V9a4 4 0 0 0 4 4H38" fill={c} fillOpacity=".14" stroke="#DCD6E6" strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M10 18h14M10 23h18" stroke={c} strokeOpacity=".28" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+      <span className="thumb-l" style={{ background: c }}>{e}</span>
+    </span>
+  );
 }
 
 export function Progress({ steps, current }) {

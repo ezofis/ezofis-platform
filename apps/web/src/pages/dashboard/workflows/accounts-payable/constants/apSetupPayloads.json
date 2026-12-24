@@ -28042,7 +28042,7 @@
         "type": "AP_AGENT",
         "width": 362,
         "settings": {
-          "label": "AP AGENT 1",
+          "label": "AP Agent",
           "conditions": {
             "groupLogic": "ALL",
             "condition": []
@@ -28680,7 +28680,7 @@
           "required": false
         },
         "previewValues": [],
-        "processNumberPrefix": "[{\"id\":\"dVpL7d6rUoCRcMPXNGAH7\",\"key\":\"seperator\",\"value\":\"-\"},{\"id\":\"TNycKqn959zg9lNKbSEBD\",\"key\":\"reset\",\"value\":\"year\"},{\"id\":\"aMgmrPwZDVc_eNu47EiyX\",\"key\":\"prefix\",\"value\":\"REQ\"},{\"id\":\"3lvbuL5DGV9JxaHj9QUb6\",\"key\":\"autoIncrement\",\"value\":1}]",
+        "processNumberPrefix": "[{\"id\":\"dVpL7d6rUoCRcMPXNGAH7\",\"key\":\"seperator\",\"value\":\"-\"},{\"id\":\"Hn6wPz3FgT8uJkE5rDqS0\",\"key\":\"formColumn\",\"value\":\"Invoice No\"}]",
         "requestTabs": [],
         "requestTitleField": null,
         "scheduleReport": {},

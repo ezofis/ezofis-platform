@@ -83,6 +83,38 @@ export function getWorkflows() {
 }
 
 // Workflow design → what the mobile app needs: block labels, rules (action buttons), preview fields, form id.
+// Request title (workflow settings > General, as the web): the configured fields in order; the first with a value is the
+// title, or all of them joined with " - " (requestTitleMode JOIN). None configured, or none filled: the request number.
+export function requestTitleOf(...generals) {
+  for (const g of generals) {
+    if (!g || typeof g !== 'object') continue;
+    const list = Array.isArray(g.requestTitleFields) ? [...new Set(g.requestTitleFields.map((f) => String(f == null ? '' : f).trim()).filter(Boolean))] : [];
+    const one = String(g.requestTitleField == null ? '' : g.requestTitleField).trim();
+    const titleFields = list.length ? list : one ? [one] : [];
+    if (titleFields.length) return { titleFields, titleMode: titleFields.length > 1 && g.requestTitleMode === 'JOIN' ? 'JOIN' : 'FIRST' };
+  }
+  return { titleFields: [], titleMode: 'FIRST' };
+}
+
+export function requestTitle(row, meta, form) {
+  if (!meta) return '';
+  const fd = row.formData || {};
+  const repo = (row.repositoryItem && row.repositoryItem.fields) || {};
+  // AP without a title setting: the invoice number, as the web list
+  const apNo = () => (meta.isAP ? String(repo.InvoiceNo || repo.InvoiceNumber || row.invoiceNo || row.invoiceNumber || '').trim() : '');
+  if (!meta.titleFields || !meta.titleFields.length) return apNo();
+  const nested = (fd.fields && typeof fd.fields === 'object') ? fd.fields : {};
+  const vals = meta.titleFields.map((name) => {
+    const f = form && (form.byLabel[name.toLowerCase()] || form.fields.find((x) => x.id === name));
+    // requestTitleField is normally the form field's id; older workflows name the field by its label
+    const raw = (f && (fd[f.id] ?? nested[f.id])) ?? fd[name] ?? nested[name] ?? repo[name];
+    if (raw == null || typeof raw === 'object') return '';
+    return String(f ? fmtValue(raw, f.type) : raw).trim();
+  }).filter(Boolean);
+  if (!vals.length) return apNo();
+  return meta.titleMode === 'JOIN' ? vals.join(' - ') : vals[0];
+}
+
 export function getMeta(workflowId) {
   return cached(metaCache, workflowId, async () => {
     const w = await wfApi.get(workflowId);
@@ -94,6 +126,7 @@ export function getMeta(workflowId) {
     return {
       id: w.id, name: w.name, formId: w.formId, repositoryId: w.repositoryId,
       blocks, rules: wj.rules || [], previewValues: general.previewValues || [], shortName: general.shortName || '',
+      ...requestTitleOf(general, w.settings && w.settings.general),
       requestTabs: (() => { let t = general.requestTabs; if (typeof t === 'string') { try { t = JSON.parse(t); } catch (e) { t = []; } } return (Array.isArray(t) ? t : []).map((x, i) => ({ id: String((x && x.id) || `tab-${i + 1}`), label: String((x && x.label) || '').trim(), nodeIds: Array.isArray(x && x.nodeIds) ? x.nodeIds.map(String).filter(Boolean) : [] })).filter((x) => x.label); })(),
       isStageBased: general.isStageBased === 1 || general.isStageBased === true,
       // AP: the old AP Agent step, or an agent step that writes the AP result (AP Invoice).
@@ -267,14 +300,15 @@ export function toCard(row, meta, form) {
     form.fields.filter((f) => !NO_VALUE_TYPES.has(f.type) && f.type !== 'TABLE').some((f) => { const v = fmtValue(fd[f.id], f.type); if (v) preview.push([f.label, v]); return preview.length >= 3; });
   }
   const amountPair = preview.find(([l]) => AMOUNT_RX.test(l));
-  const textPairs = preview.filter((p) => p !== amountPair);
+  const rt = requestTitle(row, meta, form);
+  const textPairs = preview.filter((p) => p !== amountPair && !(rt && p[1] === rt)); // the title is not repeated under it
   const titlePair = textPairs.find(([, v]) => !/@/.test(v) && v.length > 2) || textPairs[0];
   const fileName = row.repositoryItem && row.repositoryItem.fileName;
   const ai = agentInsight(row);
   return {
     key: `${row.workflowId}~${row.workflowInstanceId}`,
     workflowId: row.workflowId, instanceId: row.workflowInstanceId,
-    ref: row.referenceNumber || 'Request', workflow: row.name || (meta && meta.name) || '',
+    ref: rt || row.referenceNumber || 'Request', reqNo: row.referenceNumber || '', workflow: row.name || (meta && meta.name) || '',
     stage: row.stage || row.lastActionStageName || '', stageType: row.stageType,
     title: titlePair ? titlePair[1] : fileName || (meta && meta.name) || row.name || '',
     sub: textPairs.filter((p) => p !== titlePair).slice(0, 2).map(([, v]) => v).join(' · '),
@@ -285,7 +319,7 @@ export function toCard(row, meta, form) {
     comments: row.commentsCount || 0, attachments: row.attachmentCount || 0,
     completed: !!row.completedAtUtc || row.stageType === 'END',
     color: row.stageType === 'END' ? 't' : 'p',
-    search: [row.referenceNumber, row.name, row.stage, fileName, ...preview.map((p) => p[1]), ai && ai.decision].filter(Boolean).join(' ').toLowerCase(),
+    search: [row.referenceNumber, rt, row.name, row.stage, fileName, ...preview.map((p) => p[1]), ai && ai.decision].filter(Boolean).join(' ').toLowerCase(),
   };
 }
 

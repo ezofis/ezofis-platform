@@ -22,7 +22,6 @@ import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
-import { isPortalOnlyStart } from '@/pages/portal/helpers/portalWorkflowAccess'
 import { invalidateRequestLists } from '@/pages/requests/hooks/useAllWorkflowsInbox'
 import useRefreshListsOnRequestClose from '@/pages/requests/hooks/useRefreshListsOnRequestClose'
 import useAuthUserStore from '@/stores/authUserStore'
@@ -42,6 +41,12 @@ import { transformProcess, useInboxData } from './hooks/useInboxData'
 import useInlineRequestOverview from './hooks/useInlineRequestOverview'
 import { useStableRequestKey } from './hooks/useStableRequestKey'
 import requestStore from './stores/useRequestStore'
+import {
+  inboxInstanceId,
+  type InboxQueueEntry,
+  queueNeighbours,
+} from './utils/inboxQueue'
+import { getNewRequestAccess } from './utils/newRequestAccess'
 import {
   findRequestRow,
   loadOverviewWorkflow,
@@ -662,12 +667,18 @@ const RequestsPage = () => {
       }),
   })
   const { open: openInlineOverview } = inlineOverview
+  // What My Inbox listed when a request was opened from it: previous and next
+  // walk this.
+  const [allInboxQueue, setAllInboxQueue] = useState<InboxQueueEntry[]>([])
   const openFromAllWorkflows = useCallback(
-    (workflowId: string, row: Record<string, any>) => {
-      const instanceId = String(
-        row.workflowInstanceId || row.processId || row.id || '',
-      )
+    (
+      workflowId: string,
+      row: Record<string, any>,
+      queue: InboxQueueEntry[],
+    ) => {
+      const instanceId = inboxInstanceId(row)
       if (!workflowId || !instanceId) return
+      setAllInboxQueue(queue)
       void openInlineOverview({ instanceId, workflowId: String(workflowId) })
     },
     [openInlineOverview],
@@ -1274,13 +1285,24 @@ const RequestsPage = () => {
     setPendingOpenNewRequest,
   ])
 
-  const isPortalOnlyWorkflow = useMemo(() => {
-    if (!selectedWorkflow || isAccountsPayable) return false
+  const user = useAuthUserStore((s) => s.user)
+  const session = useAuthUserStore((s) => s.session)
+
+  // Who can start a request here follows the Start step (see newRequestAccess).
+  const startAccess = useMemo(() => {
+    if (!selectedWorkflow) return 'new'
     const startBlock = extractBlocks(selectedWorkflow).find(
       (b: any) => String(b.type || '').toUpperCase() === 'START',
     )
-    return isPortalOnlyStart(startBlock?.settings)
-  }, [isAccountsPayable, selectedWorkflow])
+    return getNewRequestAccess(
+      startBlock?.settings,
+      session?.id ||
+        (session as any)?.userId ||
+        (typeof user?.id === 'string' ? user.id : null),
+    )
+  }, [selectedWorkflow, session, user])
+
+  const isPortalOnlyWorkflow = startAccess === 'portal'
 
   useEffect(() => {
     if (!pendingNewWorkflowId || showAllWorkflows) return
@@ -1334,11 +1356,19 @@ const RequestsPage = () => {
     })
   }, [flatRows, selectedItem])
 
-  const hasPrev = selectedIndex > 0
-  const hasNext = selectedIndex >= 0 && selectedIndex < flatRows.length - 1
+  const allInbox = queueNeighbours(
+    allInboxQueue,
+    selectedItem ? inboxInstanceId(selectedItem) : '',
+  )
+  const hasPrev = showAllWorkflows ? Boolean(allInbox.prev) : selectedIndex > 0
+  const hasNext = showAllWorkflows
+    ? Boolean(allInbox.next)
+    : selectedIndex >= 0 && selectedIndex < flatRows.length - 1
 
   const onPrev = () => {
-    if (hasPrev) {
+    if (showAllWorkflows) {
+      if (allInbox.prev) void openInlineOverview(allInbox.prev)
+    } else if (hasPrev) {
       const prevItem = flatRows[selectedIndex - 1]
       if (selectedWorkflow) {
         syncListTabFromItem(prevItem)
@@ -1348,7 +1378,9 @@ const RequestsPage = () => {
   }
 
   const onNext = () => {
-    if (hasNext) {
+    if (showAllWorkflows) {
+      if (allInbox.next) void openInlineOverview(allInbox.next)
+    } else if (hasNext) {
       const nextItem = flatRows[selectedIndex + 1]
       if (selectedWorkflow) {
         syncListTabFromItem(nextItem)
@@ -1365,9 +1397,6 @@ const RequestsPage = () => {
   onNextRef.current = onNext
   const stableOnPrev = useCallback(() => onPrevRef.current(), [])
   const stableOnNext = useCallback(() => onNextRef.current(), [])
-
-  const user = useAuthUserStore((s) => s.user)
-  const session = useAuthUserStore((s) => s.session)
 
   const currentUserId = useMemo(() => {
     return String(
@@ -1403,47 +1432,12 @@ const RequestsPage = () => {
       'document approval'
     )
       return false
-    // AP workflows always allow "+ New"
-    if (isAccountsPayable) return true
 
-    if (!selectedWorkflow) return true
-
-    const blocks = extractBlocks(selectedWorkflow)
-    const startBlock = blocks.find(
-      (b: any) => String(b.type || '').toUpperCase() === 'START',
-    )
-
-    if (!startBlock || !startBlock.settings) return true
-
-    const settings = startBlock.settings
-    // Portal-only workflows are started from the portal, not here.
-    if (isPortalOnlyStart(settings)) return false
-    const allowedUsers: string[] = Array.isArray(settings.users)
-      ? settings.users
-      : []
-
-    // If users array exists and has entries, validate logged-in user ID
-    if (allowedUsers.length > 0) {
-      const currentUserId =
-        session?.id ||
-        (session as any)?.userId ||
-        (typeof user?.id === 'string' ? user.id : null)
-
-      if (!currentUserId) return false
-
-      return allowedUsers.some(
-        (u: any) =>
-          String(u).toLowerCase() === String(currentUserId).toLowerCase(),
-      )
-    }
-
-    return true
+    return startAccess === 'new'
   }, [
-    isAccountsPayable,
     isGuestShare,
     selectedWorkflow,
-    session,
-    user,
+    startAccess,
     workflow?.id,
     workflow?.name,
   ])
@@ -2296,8 +2290,8 @@ const RequestsPage = () => {
               key={selectedRequestKey}
               workflowId={selectedWorkflow?.id}
               onBack={closeRequest}
-              onNext={hasNext && !showAllWorkflows ? stableOnNext : undefined}
-              onPrev={hasPrev && !showAllWorkflows ? stableOnPrev : undefined}
+              onNext={hasNext ? stableOnNext : undefined}
+              onPrev={hasPrev ? stableOnPrev : undefined}
             />
           )}
           {!selectedItem &&

@@ -149,8 +149,7 @@ async function open(d = data()) {
 describe('connected-system tools in the Tools section', () => {
   it('lists a saved tool with its system icon, kind and the connection it reads from', async () => {
     await open(data({ connected: [SAVED] }))
-    const row = screen.getByTestId('agent-connected-quickbooks_po_master')
-    expect(row.textContent).toContain('QuickBooks purchase orders')
+    const row = screen.getByTestId('agent-connected-quickbooks')
     expect(row.textContent).toContain('Connected system')
     expect(row.textContent).toContain('Find purchase order in QuickBooks')
     expect(row.textContent).toContain(
@@ -213,7 +212,7 @@ describe('connected-system tools in the Tools section', () => {
     fireEvent.change(screen.getByPlaceholderText('For example 1001'), {
       target: { value: ' 1001 ' },
     })
-    fireEvent.click(screen.getByTestId('agent-connected-test'))
+    fireEvent.click(screen.getByTestId('agent-connected-test-po_master'))
     const out = await screen.findByTestId('agent-connected-result')
     expect(connected.test.mock.calls[0][2]).toBe('1001')
     expect(out.textContent).toContain('Found')
@@ -242,7 +241,7 @@ describe('connected-system tools in the Tools section', () => {
       fireEvent.change(screen.getByPlaceholderText('For example 1001'), {
         target: { value: '9999' },
       })
-      fireEvent.click(screen.getByTestId('agent-connected-test'))
+      fireEvent.click(screen.getByTestId('agent-connected-test-po_master'))
       expect(
         (await screen.findByTestId('agent-connected-result')).textContent,
       ).toContain(says)
@@ -282,6 +281,9 @@ describe('connected-system tools in the Tools section', () => {
     })
     signIn.send.mockReturnValue(true)
     fireEvent.click(screen.getByTestId('agent-connected-add-connection'))
+    // The name is asked first (pre-filled with the system's name); Continue opens the sign-in tab.
+    expect(signIn.open).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('agent-connected-continue-sign-in'))
     await waitFor(() =>
       expect(signIn.send).toHaveBeenCalledWith(
         tab,
@@ -295,10 +297,42 @@ describe('connected-system tools in the Tools section', () => {
     })
   })
 
+  it('ticks the vendor master too and saves one tool per master on the same connection', async () => {
+    const d = data()
+    d.editor.systems![0].actions[0].masters = ['po_master']
+    d.editor.systems![0].actions.push({
+      action: 'find_vendor',
+      entity: 'vendor',
+      key_fields: ['Vendor Name', 'Vendor Code'],
+      label: 'Find vendor',
+      masters: ['vendor_master'],
+    })
+    await open(d)
+    fireEvent.click(screen.getByTestId('agent-connected-add'))
+    const form = await screen.findByTestId('agent-connected-form')
+    expect(form.textContent).toContain('Read from QuickBooks')
+    expect(form.textContent).toContain(
+      'Find vendor, by Vendor Name or Vendor Code',
+    )
+    fireEvent.click(screen.getByLabelText('Vendor master'))
+    expect(
+      screen.getByPlaceholderText('For example Hicks Hardware'),
+    ).toBeTruthy()
+    connected.save.mockResolvedValue(saved)
+    fireEvent.click(screen.getByTestId('agent-connected-save'))
+    await waitFor(() => expect(connected.save).toHaveBeenCalledTimes(2))
+    expect(
+      connected.save.mock.calls.map((c) => [c[1], c[2], c[3].action]),
+    ).toEqual([
+      ['quickbooks_po_master', 'v3-aa', 'find_purchase_order'],
+      ['quickbooks_vendor_master', 'v4-bb', 'find_vendor'],
+    ])
+  })
+
   it('deletes a tool after the confirmation', async () => {
     await open(data({ connected: [SAVED] }))
     connected.remove.mockResolvedValue(saved)
-    const row = screen.getByTestId('agent-connected-quickbooks_po_master')
+    const row = screen.getByTestId('agent-connected-quickbooks')
     fireEvent.click(row.querySelector('button[aria-label="Delete tool"]')!)
     fireEvent.click(await screen.findByText('Delete'))
     await waitFor(() =>
@@ -308,6 +342,27 @@ describe('connected-system tools in the Tools section', () => {
         'v3-aa',
       ),
     )
+  })
+
+  it('shows one row for the system when it reads two masters, and deletes both', async () => {
+    const vendor = {
+      ...SAVED,
+      action: 'find_vendor',
+      master: 'vendor_master',
+      name: 'quickbooks_vendor_master',
+    }
+    await open(data({ connected: [SAVED, vendor] }))
+    const rows = screen.getAllByTestId(/^agent-connected-quickbooks/)
+    expect(rows).toHaveLength(1)
+    expect(rows[0].textContent).toContain('PO master, Vendor master')
+    connected.remove.mockResolvedValue(saved)
+    fireEvent.click(rows[0].querySelector('button[aria-label="Delete tool"]')!)
+    fireEvent.click(await screen.findByText('Delete'))
+    await waitFor(() => expect(connected.remove).toHaveBeenCalledTimes(2))
+    expect(connected.remove.mock.calls.map((c) => [c[1], c[2]])).toEqual([
+      ['quickbooks_po_master', 'v3-aa'],
+      ['quickbooks_vendor_master', 'v4-bb'],
+    ])
   })
 
   it('has no button on an older server that sends no connected tools', async () => {

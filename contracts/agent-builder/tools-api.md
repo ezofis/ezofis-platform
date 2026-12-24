@@ -111,7 +111,9 @@ hash):
 ```
 
 - `system`: the API connector's `ProviderCode` that has a record provider (today `QUICKBOOKS`). `action`: what it may do (today
-  `find_purchase_order`: entity `purchase_order`, searched only by `PO Number`). `master`: an entry of `records`, at most one tool per master.
+  `find_purchase_order`: entity `purchase_order`, searched only by `PO Number`, fills only `po_master`; `find_vendor`: entity `vendor`,
+  searched by `Vendor Name` or `Vendor Code` (QuickBooks: the vendor's Id), fills only `vendor_master`). `master`: an entry of `records`, at
+  most one tool per master. The web form ticks several masters of one system and saves one tool per ticked master, on the same connection.
   `connection_id`: empty = not chosen yet (the master keeps its own form or table).
 - Not offered to the model as a function: at run time the master is read through `find_record` from the connection
   (`POST /api/connector/{id}/records/lookup`, the run's tenant, the agents service token). Read only; never adds or changes anything in the
@@ -124,9 +126,9 @@ Routes (agents service `/internal/agent-builder/tenants/{tenant}/agents/{slug}/d
 |---|---|
 | `PUT .../tools/connected/{name}` | create or replace one tool (`{tool, etag, note?}`; `required` is ignored: it is not a function of the model). 422 `invalid` when the system or action is unknown, the master is not in `records`, or `connection_id` is not one of the tenant's connections of that system (checked at save, not at publish, so a released copy can pick its own connection later) |
 | `DELETE .../tools/connected/{name}` | delete one (ETag in `If-Match` or `?etag=`); 404 when there is no such tool |
-| `POST .../tools/connected/test` | always 200 for a bad tool: `{valid, ran, ok, issues, error}`. Without `value` it only validates. With `value` (a PO number, at most 200 characters) it looks that record up through the connection, exactly as `find_record` in a run: `{found, record: {PO Number, Supplier, Vendor Code, PO Date, PO Amount, Currency, PO Status, lines}, ms, explanation}`. Read only, no model tokens, nothing stored |
+| `POST .../tools/connected/test` | always 200 for a bad tool: `{valid, ran, ok, issues, error}`. Without `value` it only validates. With `value` (the action's first key field: a PO number or a vendor name, at most 200 characters) it looks that record up through the connection, exactly as `find_record` in a run: `{found, record: {PO Number, Supplier, Vendor Code, PO Date, PO Amount, Currency, PO Status, lines}, ms, explanation}`. Read only, no model tokens, nothing stored |
 
-`GET .../tools` adds `connected` (the stored tools) and, under `editor`: `systems` (`[{code, name, actions: [{action, label, entity, key_fields}]}]`),
+`GET .../tools` adds `connected` (the stored tools) and, under `editor`: `systems` (`[{code, name, actions: [{action, label, entity, key_fields, masters}]}]`; `masters` = the only masters the action can fill, e.g. `["po_master"]`; saving another master is refused with 422),
 `connections` (the tenant's connections of those systems: `[{id, name, system, connected}]`, no configuration or token), `masters`
 (`[{name, description}]`) and `limits.connector_tools`. The "Connected system" entry of `other_kinds` comes with the web form.
 

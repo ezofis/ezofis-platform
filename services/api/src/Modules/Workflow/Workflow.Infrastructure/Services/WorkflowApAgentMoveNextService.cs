@@ -104,14 +104,17 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
     private readonly IRepositoryItemQueryService _repositoryItems;
     private readonly ILogger<WorkflowApAgentMoveNextService> _logger;
     private readonly IRepositoryItemRefileService? _refile;
+    private readonly IWorkflowRequestRenumberService? _renumber;
 
     public WorkflowApAgentMoveNextService(
         ITenantContext tenantContext,
         IWorkflowTableCreator tableCreator,
         IRepositoryItemQueryService repositoryItems,
         ILogger<WorkflowApAgentMoveNextService> logger,
-        IRepositoryItemRefileService? refile = null)
+        IRepositoryItemRefileService? refile = null,
+        IWorkflowRequestRenumberService? renumber = null)
     {
+        _renumber = renumber;
         _tenantContext = tenantContext;
         _tableCreator = tableCreator;
         _repositoryItems = repositoryItems;
@@ -206,7 +209,10 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
     {
         try
         {
-            return await ApplyMetadataCoreAsync(tenantId, request, userId, cancellationToken);
+            var result = await ApplyMetadataCoreAsync(tenantId, request, userId, cancellationToken);
+            // Also covers the values the agent service wrote to the form itself before calling.
+            await RenumberAsync(request.FormEntryId, cancellationToken);
+            return result;
         }
         catch (Exception ex) when (ex is not ArgumentException and not InvalidOperationException)
         {
@@ -386,8 +392,13 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
             }
         }
 
+        if (updated > 0)
+            await RenumberAsync(formEntryId, cancellationToken);
         return updated;
     }
+
+    private Task RenumberAsync(Guid formEntryId, CancellationToken cancellationToken) =>
+        _renumber?.RenumberForEntryAsync(formEntryId, cancellationToken) ?? Task.CompletedTask;
 
     public async Task<bool> MergeFileItemIntoTableCellAsync(
         string formId,
@@ -2212,13 +2223,13 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
             // let the extracted value replace it, so the file is named and versioned by it.
             var referenceNumber = await LoadInstanceReferenceNumberAsync(
                 connection, workflowId, workflowInstanceId, cancellationToken);
+            var placeholders = await LoadPreviousStandInNumbersAsync(connection, workflowInstanceId, cancellationToken);
             if (!string.IsNullOrWhiteSpace(referenceNumber))
+                placeholders.Add(referenceNumber.Trim());
+            foreach (var key in currentValues.Keys.ToList())
             {
-                foreach (var key in currentValues.Keys.ToList())
-                {
-                    if (string.Equals(currentValues[key]?.Trim(), referenceNumber.Trim(), StringComparison.OrdinalIgnoreCase))
-                        currentValues[key] = null;
-                }
+                if (currentValues[key] is { } value && placeholders.Contains(value.Trim()))
+                    currentValues[key] = null;
             }
 
             // Fill-only: same rule as ezfb — do not overwrite repository columns that already have data.
@@ -2940,6 +2951,29 @@ public sealed class WorkflowApAgentMoveNextService : IWorkflowApAgentMoveNextSer
     /// <summary>
     /// Keeps only agent fields whose matching repository column is blank (fill-only).
     /// </summary>
+    /// <summary>The <c>REQ-n</c> numbers this request had before it was renumbered from its form.</summary>
+    private static async Task<HashSet<string>> LoadPreviousStandInNumbersAsync(
+        NpgsqlConnection connection,
+        Guid workflowInstanceId,
+        CancellationToken cancellationToken)
+    {
+        var numbers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var exists = new NpgsqlCommand("SELECT to_regclass('workflow.request_number_history') IS NOT NULL;", connection))
+        {
+            if (await exists.ExecuteScalarAsync(cancellationToken) is not true)
+                return numbers;
+        }
+
+        await using var cmd = new NpgsqlCommand(
+            "SELECT reference_number FROM workflow.request_number_history WHERE workflow_instance_id = @InstanceId AND reference_number LIKE 'REQ-%';",
+            connection);
+        cmd.Parameters.AddWithValue("@InstanceId", workflowInstanceId);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            numbers.Add(reader.GetString(0));
+        return numbers;
+    }
+
     private static async Task<string?> LoadInstanceReferenceNumberAsync(
         NpgsqlConnection connection,
         Guid workflowId,

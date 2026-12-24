@@ -383,7 +383,7 @@ export default function AskAiChat() {
           ) : agents.list.length ? (
             <button type="button" className="ask-attach" aria-label={t('Try an agent')} onClick={() => setPicking(true)} data-testid="chat-agent-pick"><Icon name="agent" size={20} /></button>
           ) : null}
-          <textarea ref={box} rows={1} className="ask-input" placeholder={busy ? (c.agent ? t('The agent is working on it') : 'Ask AI is answering…') : c.agent ? t('Message {name}…', { name: c.agent.name }) : 'Search or ask a question…'} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} aria-label="Your question" enterKeyHint="send" maxLength={2000} />
+          <textarea ref={box} rows={1} className={"ask-input" + (text ? "" : " empty")} placeholder={busy ? (c.agent ? t('The agent is working on it') : 'Ask AI is answering…') : c.agent ? t('Message {name}…', { name: c.agent.name }) : 'Search or ask a question…'} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} aria-label="Your question" enterKeyHint="send" maxLength={2000} />
           <button type="submit" className="ask-send" aria-label="Send question" disabled={(!text.trim() && !(c.agent && files.length)) || busy}><Icon name="send" size={18} /></button>
         </form>
         <p className="ask-foot">{c.agent ? t('A test on the published version: no request is created and nothing live changes.') : 'AI answers can be wrong. Open the document to check before you act.'}</p>
