@@ -22,7 +22,6 @@ export const systemIcon = (code: string): string =>
 /** Systems that are planned but cannot be read yet: shown greyed out so people know they are coming. */
 export const COMING_SYSTEMS: Array<{ code: string; name: string }> = [
   { code: 'SAP', name: 'SAP' },
-  { code: 'XERO', name: 'Xero' },
   { code: 'ORACLE', name: 'Oracle' },
 ]
 

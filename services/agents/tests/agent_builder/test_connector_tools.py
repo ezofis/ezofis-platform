@@ -86,7 +86,7 @@ def test_an_agent_without_the_tools_keeps_its_stored_form():
 
 
 @pytest.mark.parametrize("change, says", [
-    ({"system": "XERO"}, "system must be one of"),
+    ({"system": "ORACLE"}, "system must be one of"),
     ({"action": "create_bill"}, "QuickBooks supplies only"),
     ({"master": "vendor_master"}, "is not an entry of 'records'"),
     ({"connection_id": "not-a-guid"}, "connection_id must be the id"),
