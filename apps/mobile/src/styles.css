@@ -1226,3 +1226,17 @@ input { text-overflow: ellipsis; }
   .home-name { font-size: 13px; }
 }
 @media (max-width: 350px) { .home-av { display: none; } }
+/* A pill keeps one line while it fits; a long one (translations: "Désactivé pour votre organisation") wraps
+   inside the pill instead of being cut off. Single words never break. */
+.pill { max-width: 100%; white-space: normal; overflow-wrap: break-word; line-height: 1.3; text-align: center; }
+.row-between > .pill { flex: 0 1 auto; }
+/* Narrow phones: the top bar keeps room for its title next to several icons (Inbox: ✨, +, refresh, search). */
+@media (max-width: 380px) {
+  .topbar { padding-left: 12px; padding-right: 12px; gap: 6px; }
+  .topbar-right .icon-btn { width: 36px; height: 36px; }
+  .topbar .asst-btn { width: 36px; height: 36px; margin-right: 2px; }
+  .topbar-title .t { font-size: 17px; }
+}
+@media (max-width: 380px) {
+  .topbar-right .text-btn { max-width: 76px; white-space: normal; line-height: 1.15; text-align: end; font-size: 13px; height: auto; min-height: 36px; }
+}

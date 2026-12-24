@@ -17,7 +17,7 @@ tests/e2e/run_all.sh              # mock end-to-end checks (Playwright + Python)
 python3 apk-shell/build_apk.py dist-single/index.html apk-shell/ic_launcher.png /tmp/u.apk && \
 python3 apk-shell/sign_v2.py /tmp/u.apk EZOFIS-Mobile-test.apk apk-shell     # SDK-free test APK
 ```
-Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 45 / 6.3.3 (Android) and 6.3.3 (iOS, build number from the TestFlight workflow; minimum iOS 15.0).
+Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 46 / 6.3.4 (Android) and 6.3.4 (iOS, build number from the TestFlight workflow; minimum iOS 15.0).
 
 ## Code map
 - `src/api.js`: `API_BASE` (`https://dev.ezofis.com/api` for every build, store releases included, since 6.2.1, unless `VITE_API_BASE` is set; local dev uses `/api` through the Vite proxy; `WEB_HOST` is the matching web address shown in messages), sign-in (`loggedFrom: "MOBILE"`, 2FA, tenants), session storage, `authed()` (Bearer + `X-Tenant-Id`). Refresh tokens (API `EzofisAuth:RefreshTokens`): a mobile sign-in may return one; `refreshSession()` swaps it for a new pair shortly before the access token ends or on a 401 (one at a time; the request is retried once), and Sign out revokes it. Without one the session ends with the 1-day access token. A refused refresh or a 401 that can't be refreshed dispatches `SESSION_EXPIRED` (→ Welcome back).
@@ -82,4 +82,5 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
 - **Text:** user-facing app text goes through `t()` (`src/i18n.js`) with an entry in all three locale files. Arabic is right to left: prefer layouts that mirror on their own (flex, gap); fixed left/right positions need a `[dir="rtl"]` rule (end of `styles.css`); arrows that point forward/back are flipped by `Icon`.
 - **Platform styles:** iOS and Android differ via `document.documentElement.dataset.platform`.
 - **Refresh buttons:** use `RefreshBtn` (`ui.jsx`). It spins from the tap until the API calls it started have answered (`apiBusy()` in `api.js`).
+- **Text must fit:** no text outside its button or pill, nothing past the screen edge, one-line text ends with "…" (`.clip`), long words wrap (`overflow-wrap`), flex children get `min-width: 0`. `tests/e2e/test_flow32.py` checks every screen with `fit_check.js` (320, 390, 1024 px, French and Arabic at 320); add new screens to its list.
 - **Long text:** workflow action labels wrap (long ones get a wider column and up to three lines), then end with "…". Search text echoed on screen goes through `clip()` (50 characters, then "…").
