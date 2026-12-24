@@ -384,7 +384,8 @@ CONNECTOR_ACTIONS: dict[str, ConnectorAction] = {
     "find_purchase_order": ConnectorAction(
         label="Find purchase order", entity="purchase_order", key_fields=("PO Number",), masters=("po_master",),
     ),
-    # A vendor by its name (as printed on the invoice) or its vendor code (QuickBooks: the vendor's Id, the code a PO gives).
+    # A vendor by its name (as printed on the invoice) or its vendor code (QuickBooks: the vendor's Id, the code a PO gives;
+    # Xero: the contact's Account Number).
     "find_vendor": ConnectorAction(
         label="Find vendor", entity="vendor", key_fields=("Vendor Name", "Vendor Code"), masters=("vendor_master",),
     ),
@@ -394,6 +395,7 @@ CONNECTOR_ACTIONS: dict[str, ConnectorAction] = {
 # record provider (services/api/.../Services/RecordSources/).
 CONNECTED_SYSTEMS: dict[str, tuple[str, frozenset[str]]] = {
     "QUICKBOOKS": ("QuickBooks", frozenset({"find_purchase_order", "find_vendor"})),
+    "XERO": ("Xero", frozenset({"find_purchase_order", "find_vendor"})),
 }
 
 

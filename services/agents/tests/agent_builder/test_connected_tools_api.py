@@ -68,18 +68,20 @@ def test_the_registry_offers_the_systems_the_connections_and_the_masters(qb):
     v = qb.get(BASE + "/tools", headers=H).json()
     assert v["connected"] == []
     ed = v["editor"]
-    assert ed["systems"] == [{"code": "QUICKBOOKS", "name": "QuickBooks", "actions": [
+    actions = [
         {"action": "find_purchase_order", "label": "Find purchase order", "entity": "purchase_order", "key_fields": ["PO Number"],
          "masters": ["po_master"]},
         {"action": "find_vendor", "label": "Find vendor", "entity": "vendor", "key_fields": ["Vendor Name", "Vendor Code"],
-         "masters": ["vendor_master"]}]}]
+         "masters": ["vendor_master"]}]
+    assert ed["systems"] == [{"code": "QUICKBOOKS", "name": "QuickBooks", "actions": actions},
+                             {"code": "XERO", "name": "Xero", "actions": actions}]
     assert ed["connections"] == [{"id": CONN, "name": "QuickBooks sandbox", "system": "QUICKBOOKS", "connected": True}]  # QuickBooks only
     assert ed["masters"] == [{"name": "po_master", "description": ""}] and ed["limits"]["connector_tools"] == 5
     assert "connected" not in {o["kind"] for o in v["other_kinds"]}  # the button comes with the web form
 
 
 def test_save_checks_the_tool_the_master_and_the_connection_and_stores_nothing_when_wrong(qb):
-    for tool, says in [({**QB, "system": "XERO"}, "system must be one of"),
+    for tool, says in [({**QB, "system": "ORACLE"}, "system must be one of"),
                        ({**QB, "action": "create_bill"}, "QuickBooks supplies only"),
                        ({**QB, "master": "vendor_master"}, "can only fill po_master"),
                        ({**QB, "connection_id": SAP}, "no QuickBooks connection with this id"),
