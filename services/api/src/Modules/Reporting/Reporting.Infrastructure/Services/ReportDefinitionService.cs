@@ -93,11 +93,7 @@ public sealed class ReportDefinitionService : IReportDefinitionService
                 && row.Domain.IndexOf(query.Search.Trim(), StringComparison.OrdinalIgnoreCase) < 0)
                 continue;
 
-            var ownerName = row.OwnerUserId == userId
-                ? "You"
-                : profiles.TryGetValue(row.OwnerUserId, out var profile)
-                    ? profile.DisplayName
-                    : "Unknown";
+            var ownerName = OwnerName(profiles, row.OwnerUserId);
 
             var canEdit = CanManage(isAdmin, userId, row.OwnerUserId);
             items.Add(new ReportListItemDto(
@@ -121,6 +117,13 @@ public sealed class ReportDefinitionService : IReportDefinitionService
         return items;
     }
 
+    private static string OwnerName(IReadOnlyDictionary<Guid, UserProfileLookupDto> profiles, Guid ownerUserId)
+    {
+        if (!profiles.TryGetValue(ownerUserId, out var profile))
+            return "Unknown";
+        return string.IsNullOrWhiteSpace(profile.DisplayName) ? profile.Email : profile.DisplayName;
+    }
+
     public async Task<ReportBuilderConfig?> GetAsync(
         Guid tenantId,
         Guid userId,
@@ -136,20 +139,8 @@ public sealed class ReportDefinitionService : IReportDefinitionService
         if (!CanSee(isAdmin, userId, row.OwnerUserId, row.Config, groupIds))
             return null;
 
-        var ownerName = "Unknown";
-        if (row.OwnerUserId == userId)
-        {
-            ownerName = "You";
-        }
-        else
-        {
-            var profiles = await _userEmails.GetProfilesAsync([row.OwnerUserId], cancellationToken);
-            if (profiles.TryGetValue(row.OwnerUserId, out var profile)
-                && !string.IsNullOrWhiteSpace(profile.DisplayName))
-                ownerName = profile.DisplayName;
-        }
-
-        row.Config.Owner = ownerName;
+        var profiles = await _userEmails.GetProfilesAsync([row.OwnerUserId], cancellationToken);
+        row.Config.Owner = OwnerName(profiles, row.OwnerUserId);
         row.Config.OwnerUserId = row.OwnerUserId;
         row.Config.Runs = row.Runs;
         row.Config.Scheduled = row.Scheduled;
@@ -195,7 +186,8 @@ public sealed class ReportDefinitionService : IReportDefinitionService
         config.Access = existing is not null && existing.OwnerUserId != userId && isAdmin
             ? "admin"
             : "owner";
-        config.Owner = existing is not null && existing.OwnerUserId != userId ? config.Owner : "You";
+        var ownerProfiles = await _userEmails.GetProfilesAsync([config.OwnerUserId.Value], cancellationToken);
+        config.Owner = OwnerName(ownerProfiles, config.OwnerUserId.Value);
 
         var hangfireJobId = _schedule.JobId(tenantId, config.Id);
         var connectionString = RequireConnection();

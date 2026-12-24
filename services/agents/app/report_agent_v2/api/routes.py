@@ -525,6 +525,7 @@ async def list_reports(
                 "visibility": row["Visibility"] or "Private",
                 "canEdit": access.can_manage,
                 "access": access.label,
+                "ownerUserId": str(row["OwnerUserId"]),
             }
             for row, access in visible[start:start + page_size]
         ],

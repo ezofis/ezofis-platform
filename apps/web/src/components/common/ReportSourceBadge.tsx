@@ -14,7 +14,9 @@ const ReportSourceBadge = ({ sourceType }: Props) => {
     switch (normalized) {
       case 'WORKFLOW':
         return { color: 'cyan', label: 'Workflow' }
+      // Some saved reports call a folder "repository".
       case 'FOLDER':
+      case 'REPOSITORY':
         return { color: 'orange', label: 'Folder' }
       case 'FORM':
         return { color: 'green', label: 'Form' }
