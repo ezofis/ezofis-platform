@@ -33,7 +33,7 @@ export default function SettingsSection({
     return (
       <section
         className={cn(
-          'animate-in fade-in mx-3.5 flex shrink-0 flex-col gap-3 rounded-xl border border-gray-3 bg-surface px-3.5 py-3 duration-200',
+          'animate-in fade-in mx-3 flex shrink-0 flex-col gap-2.5 rounded-[10px] border border-gray-3 bg-surface px-3.5 py-3 duration-200',
           className,
         )}
       >
@@ -41,7 +41,7 @@ export default function SettingsSection({
           <Icon className='size-4 text-primary-9' name={icon} />
           {title}
         </h3>
-        <div className='flex flex-col gap-3'>{children}</div>
+        <div className='flex flex-col gap-2.5'>{children}</div>
       </section>
     )
   }

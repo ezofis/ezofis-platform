@@ -1603,6 +1603,17 @@ const QuestionSettings = ({
   // The open tab in the new UI, or null in the classic panel.
   const fieldTab: FieldSettingsTab | null = layout === 'tabs' ? shownTab : null
 
+  // How many choices are typed in a custom list (shown under the list).
+  const typedChoiceCount = String(
+    activeQuestion.settings.specific.customOptions || '',
+  )
+    .split(
+      activeQuestion.settings.specific.separateOptionsUsing === 'COMMA'
+        ? ','
+        : '\n',
+    )
+    .filter((x) => x.trim()).length
+
   const sourceGroupNames = {
     auto: 'Filled in automatically',
     elsewhere: 'From somewhere else',
@@ -2028,7 +2039,7 @@ const QuestionSettings = ({
       className={cn(
         'custom-scrollbar content-scrollbar animate-in fade-in flex-1 space-y-1 overflow-y-auto bg-surface p-4 duration-500',
         fieldTab !== null &&
-          'flex flex-col gap-3 space-y-0 bg-surface-muted p-0 pb-4',
+          'fb-compact flex flex-col gap-2.5 space-y-0 bg-surface-muted p-0 pb-4',
       )}
     >
       {fieldTab !== null && (
@@ -2370,7 +2381,7 @@ const QuestionSettings = ({
           openTab={fieldTab}
           // Date and time options are all fill settings, on Fill data.
           tab={isDate || isDateTime || isTime ? [] : undefined}
-          title='Field options'
+          title={fieldTab !== null && isSelect ? 'Choices' : 'Field options'}
           variant='premium'
           icon={
             isDate
@@ -3446,6 +3457,13 @@ const QuestionSettings = ({
                         })
                       }
                     />
+                    {fieldTab !== null && (
+                      <div className='text-11 text-gray-9'>
+                        {typedChoiceCount === 1
+                          ? '1 choice'
+                          : `${typedChoiceCount} choices`}
+                      </div>
+                    )}
 
                     {/* Custom Default Value Picker */}
                     <SettingRow

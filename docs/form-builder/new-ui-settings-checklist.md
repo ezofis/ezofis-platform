@@ -54,7 +54,8 @@ The new panel follows the design (artifact "EZOFIS Form Builder design"): a head
 |---|---|
 | Fill data › Value comes from | Done |
 | Header, tab order, Basics / Display cards, Rules list | Done |
-| Compact spacing and per-type cards (Choices, Rows) as in the design | Not yet |
+| Compact spacing and the Choices card as in the design | Done |
+| Rows card for tables as in the design | Not yet |
 | Share link, embed and Entries | Not yet |
 | Editable Build with code | Not yet |
 | Open-and-save test (saved form identical in both UIs) | Not yet |

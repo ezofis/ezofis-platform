@@ -99,7 +99,7 @@ export default function FieldRulesList({
     })
 
   return (
-    <div className='mx-3.5 flex flex-col gap-3'>
+    <div className='mx-3 flex flex-col gap-2.5'>
       <p className='text-12 text-gray-10'>
         When people answer {fieldLabel || 'this field'}, change other fields.
         Try it in Preview.

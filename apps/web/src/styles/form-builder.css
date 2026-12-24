@@ -1,0 +1,71 @@
+/*
+ * Form builder, new field panel: the compact spacing from the design
+ * (artifact "EZOFIS Form Builder design"). Scoped to `.fb-compact`, set on
+ * the new panel only, so the old panel and the rest of the app keep theirs.
+ * Hooks: Mantine's static class names and the data-setting-* attributes on
+ * SettingRow and SettingSwitchRow.
+ */
+
+/* Labels: 12px, 4px above the control. */
+.fb-compact .mantine-InputWrapper-label,
+.fb-compact [data-setting-label] > * {
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+/* Help sentences: small and close to their control. */
+.fb-compact .mantine-InputWrapper-description,
+.fb-compact [data-setting-note] {
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+/* Boxes: 34px high (text areas keep their own height). */
+.fb-compact .mantine-Input-input:not(textarea) {
+  height: 34px;
+  min-height: 34px;
+}
+
+/* On/off rows: a plain row with the switch, no box around it. */
+.fb-compact [data-setting-switch] {
+  min-height: 40px;
+  padding: 2px 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.fb-compact [data-setting-switch]:hover {
+  border-color: transparent;
+}
+
+/* Settings stacked inside a card: 10px apart, not 12 to 16px. */
+.fb-compact section .space-y-4 > :not(:last-child) {
+  margin-block-end: 10px;
+}
+.fb-compact section .space-y-3 > :not(:last-child) {
+  margin-block-end: 8px;
+}
+
+/* On/off rows built by hand inside a card: the same plain row. */
+.fb-compact section .rounded-lg.border.shadow-xs.px-3 {
+  padding: 2px 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+/*
+ * A box inside a card (for example a master table's settings): the design
+ * has no boxes in cards, so it becomes a group under a thin line.
+ */
+.fb-compact section .rounded-lg.border.p-3,
+.fb-compact section .rounded-lg.border.p-3\.5,
+.fb-compact section .rounded-lg.border.p-2\.5 {
+  padding: 10px 0 0;
+  border-width: 1px 0 0;
+  border-color: var(--gray-3);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
