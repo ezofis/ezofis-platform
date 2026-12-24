@@ -79,6 +79,7 @@ export type GatewayStats = {
   calls: number
   failed?: number
   fell_back?: number
+  own_model_calls?: number
   p50_ms?: number
   p95_ms?: number
   pinned?: number
@@ -382,3 +383,277 @@ export const deleteTenants = async (body: {
 }): Promise<TenantDeletionReport> =>
   (await axiosV6.post<TenantDeletionReport>(`${deletionBase}/delete`, body))
     .data
+
+// ---- Tenants → every customer tenant, with filters; suspend / resume ----
+
+export type StaffTenantPage = {
+  items: StaffTenantRow[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+export type StaffTenantRow = {
+  active: boolean
+  createdAtUtc: string
+  environment: string
+  id: string
+  name: string
+  owner: null | string
+  protected: boolean
+  /** trial | paid | expired */
+  subscription: string
+  users: number
+}
+
+const staffTenantsBase = '/admin/staff/tenants'
+
+export const listStaffTenants = async (params: {
+  environment?: string
+  page: number
+  pageSize: number
+  search?: string
+  status?: string
+}): Promise<StaffTenantPage> =>
+  (await axiosV6.get<StaffTenantPage>(staffTenantsBase, { params })).data
+
+export const setStaffTenantActive = async (
+  id: string,
+  active: boolean,
+): Promise<StaffTenantRow> =>
+  (
+    await axiosV6.post<StaffTenantRow>(
+      `${staffTenantsBase}/${seg(id)}/${active ? 'resume' : 'suspend'}`,
+    )
+  ).data
+
+export type NewStaffTenantBody = {
+  createSandbox: boolean
+  firstName?: string
+  lastName?: string
+  licenseType: number
+  name: string
+  ownerEmail: string
+  /** The owner's first password: sent once, never returned. */
+  password: string
+}
+
+export type StaffTenantCreated = {
+  environment: string
+  id: string
+  name: string
+  owner: string
+  sandboxNote: null | string
+  sandboxStarted: boolean
+}
+
+export const createStaffTenant = async (
+  body: NewStaffTenantBody,
+): Promise<StaffTenantCreated> =>
+  (await axiosV6.post<StaffTenantCreated>(staffTenantsBase, body)).data
+
+// ---- Master models: the model catalog, provider keys (stored encrypted, never returned) and a connection test ----
+
+export type GatewayModel = {
+  api_base: string
+  api_key_last4: null | string
+  api_style: string
+  capabilities: string[]
+  enabled: boolean
+  has_api_key: boolean
+  id: string
+  key_encrypted: boolean
+  label: string
+  model: string
+  provider: string
+  slug: string
+}
+
+export type GatewayModelBody = {
+  api_base?: string
+  /** Sent once; an empty value keeps the saved key. Never returned. */
+  api_key?: string
+  capabilities?: string[]
+  enabled?: boolean
+  label?: string
+  model?: string
+  slug?: string
+}
+
+export type GatewayModels = {
+  keys: { can_encrypt: boolean; keys: number; plain: number }
+  models: GatewayModel[]
+  providers: { models: number; provider: string; with_key: number }[]
+}
+
+export type GatewayTestResult = {
+  kind: string
+  message: string
+  ms: number
+  ok: boolean
+}
+
+const modelsBase = `${base}/models`
+
+export const listGatewayModels = async (): Promise<GatewayModels> =>
+  (await axiosV6.get<GatewayModels>(modelsBase)).data
+
+export const addGatewayModel = async (
+  body: GatewayModelBody,
+): Promise<{ model: GatewayModel }> =>
+  (await axiosV6.post<{ model: GatewayModel }>(modelsBase, body)).data
+
+export const editGatewayModel = async (
+  id: string,
+  body: GatewayModelBody,
+): Promise<{ model: GatewayModel }> =>
+  (
+    await axiosV6.patch<{ model: GatewayModel }>(
+      `${modelsBase}/${encodeURIComponent(id)}`,
+      body,
+    )
+  ).data
+
+export const removeGatewayModel = async (id: string): Promise<void> => {
+  await axiosV6.delete(`${modelsBase}/${encodeURIComponent(id)}`)
+}
+
+export const setGatewayProviderKey = async (
+  provider: string,
+  apiKey: string,
+): Promise<{ models: number; provider: string }> =>
+  (
+    await axiosV6.put<{ models: number; provider: string }>(
+      `${modelsBase}/providers/${encodeURIComponent(provider)}/key`,
+      { api_key: apiKey },
+    )
+  ).data
+
+export const encryptGatewayKeys = async (): Promise<{ encrypted: number }> =>
+  (await axiosV6.post<{ encrypted: number }>(`${modelsBase}/keys/encrypt`, {}))
+    .data
+
+export const testGatewayModel = async (
+  id: string,
+): Promise<GatewayTestResult> =>
+  (
+    await axiosV6.post<GatewayTestResult>(
+      `${modelsBase}/${encodeURIComponent(id)}/test`,
+      {},
+    )
+  ).data
+
+// ---- System defaults: the model and two fallbacks of each inference point when a customer sets nothing ----
+
+export type SystemDefaultBody = {
+  fallback2_model_id: null | string
+  fallback_model_id: null | string
+  model_id: null | string
+}
+
+export type SystemDefaultPoint = {
+  configured: boolean
+  description: null | string
+  fallback2_model_id: null | string
+  fallback_model_id: null | string
+  model_id: null | string
+  name: null | string
+  settings_default: string
+  slug: string
+}
+
+export type SystemDefaults = {
+  models: {
+    enabled: boolean
+    has_api_key: boolean
+    id: string
+    label: string
+    model: string
+  }[]
+  points: SystemDefaultPoint[]
+}
+
+const defaultsBase = `${base}/system-defaults`
+
+export const getSystemDefaults = async (): Promise<SystemDefaults> =>
+  (await axiosV6.get<SystemDefaults>(defaultsBase)).data
+
+export const setSystemDefault = async (
+  slug: string,
+  body: SystemDefaultBody,
+): Promise<void> => {
+  await axiosV6.put(`${defaultsBase}/${encodeURIComponent(slug)}`, body)
+}
+
+export const setGatewayModelOrder = async (ids: string[]): Promise<void> => {
+  await axiosV6.put(`${modelsBase}/order`, { ids })
+}
+
+// ---- Our own models: the models we host ourselves ----
+
+export type OwnModel = {
+  address: string
+  api_base: string
+  custom: boolean
+  enabled: boolean
+  entry: string
+  has_key: boolean
+  id: string
+  model: string
+}
+
+export type OwnModelBody = {
+  api_base?: string
+  api_key?: string
+  enabled?: boolean
+  model?: string
+  name?: string
+}
+
+const ownBase = `${base}/own-models`
+
+export const listOwnModels = async (): Promise<{
+  can_store_key: boolean
+  models: OwnModel[]
+}> =>
+  (await axiosV6.get<{ can_store_key: boolean; models: OwnModel[] }>(ownBase))
+    .data
+
+export const addOwnModel = async (body: OwnModelBody): Promise<void> => {
+  await axiosV6.post(ownBase, body)
+}
+
+export const editOwnModel = async (
+  id: string,
+  body: OwnModelBody,
+): Promise<void> => {
+  await axiosV6.patch(`${ownBase}/${encodeURIComponent(id)}`, body)
+}
+
+export const removeOwnModel = async (id: string): Promise<void> => {
+  await axiosV6.delete(`${ownBase}/${encodeURIComponent(id)}`)
+}
+
+export const testOwnModel = async (id: string): Promise<GatewayTestResult> =>
+  (
+    await axiosV6.post<GatewayTestResult>(
+      `${ownBase}/${encodeURIComponent(id)}/test`,
+      {},
+    )
+  ).data
+
+export type TenantAgent = {
+  name: string
+  slug: string
+  status: string
+  updated_at: null | string
+}
+
+export const listTenantAgents = async (
+  tenantId: string,
+): Promise<{ agents: TenantAgent[] }> =>
+  (
+    await axiosV6.get<{ agents: TenantAgent[] }>(
+      `${tenantBase}/${seg(tenantId)}/agent-builder/agents`,
+    )
+  ).data

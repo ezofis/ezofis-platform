@@ -122,6 +122,7 @@ async def tenant_detail(tenant_id: str, request: Request) -> dict[str, Any]:
         models = await store.list_models()
         tenant_default = await store.get_tenant_models(tenant_id)
         per_agent = {row["agent_slug"]: row for row in await store.list_tenant_agent_models(tenant_id)}
+        system_rows = {row["agent_slug"]: row for row in await store.list_system_defaults()}
     except Exception as exc:
         logger.warning("gateway_tenant_detail_failed", extra={"error_type": type(exc).__name__})
         raise HTTPException(status_code=502, detail="Could not read this tenant's models.") from exc
@@ -142,6 +143,12 @@ async def tenant_detail(tenant_id: str, request: Request) -> dict[str, Any]:
             model = _ref(tenant_default.get("default_slug"), tenant_default.get("default_label"))
             fallbacks = [_ref(tenant_default.get("fallback_slug"), tenant_default.get("fallback_label")),
                          _ref(tenant_default.get("fallback2_slug"), tenant_default.get("fallback2_label"))]
+        elif system_rows.get(slug) and system_rows[slug].get("model_slug"):
+            source = "system"
+            sys_row = system_rows[slug]
+            by_slug = {m.get("slug"): m for m in models}
+            model = _ref(sys_row["model_slug"], (by_slug.get(sys_row["model_slug"]) or {}).get("label"))
+            fallbacks = [_ref(sys_row.get(k), (by_slug.get(sys_row.get(k)) or {}).get("label")) for k in ("fallback_slug", "fallback2_slug")]
         else:
             source = "system"
             model = {"slug": None, "label": system_default(str(slug), settings)}

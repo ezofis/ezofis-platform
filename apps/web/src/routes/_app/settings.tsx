@@ -7,6 +7,8 @@ const settingsSearchSchema = z.object({
   agent: z.string().optional(),
   /** Apply license key box open on arrival (with page=license): the link in the license email. */
   apply: z.string().optional(),
+  /** With page=folder-configuration: open the manual or AI folder builder straight away. */
+  builder: z.string().optional(),
   /** Settings page to open, e.g. "license". */
   page: z.string().optional(),
   step: z.string().optional(),

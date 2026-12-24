@@ -1,31 +1,61 @@
 import { useLingui } from '@lingui/react/macro'
 import { useState } from 'react'
-import Tab from '@/components/base/tabs/Tab'
-import Tabs from '@/components/base/tabs/Tabs'
-import Title from '@/components/base/Title'
+import cn from '@/utils/cn'
 import DecisionsTab from './DecisionsTab'
+import DefaultsTab from './DefaultsTab'
+import ModelsTab from './ModelsTab'
 import OverviewTab from './OverviewTab'
-import SettingsTab from './SettingsTab'
+import OwnModelsTab from './OwnModelsTab'
+import RoutingTab from './RoutingTab'
 
 const AiGatewaySection = () => {
   const { t } = useLingui()
-  const [tab, setTab] = useState<null | string>('overview')
+  const [tab, setTab] = useState('overview')
+
+  const items: { id: string; label: string }[] = [
+    { id: 'overview', label: t`Overview` },
+    { id: 'models', label: t`Models` },
+    { id: 'defaults', label: t`System defaults` },
+    { id: 'own', label: t`Our own models` },
+    { id: 'routing', label: t`Routing` },
+    { id: 'decisions', label: t`Decisions` },
+  ]
 
   return (
-    <div className='space-y-4'>
-      <Title
-        description={t`How AI requests are routed: which model answers, what happens when one fails, and what each customer allows.`}
-        level={3}
-        title={t`AI gateway`}
-      />
-      <Tabs value={tab} onChange={setTab}>
-        <Tab label={t`Overview`} value='overview' />
-        <Tab label={t`Settings`} value='settings' />
-        <Tab label={t`Decisions`} value='decisions' />
-      </Tabs>
-      {tab === 'overview' && <OverviewTab />}
-      {tab === 'settings' && <SettingsTab />}
-      {tab === 'decisions' && <DecisionsTab />}
+    <div className='flex h-full min-h-0 flex-col'>
+      <div className='flex min-h-0 flex-1'>
+        <ul
+          aria-label={t`AI gateway`}
+          className='w-56 shrink-0 space-y-1 overflow-auto border-r border-gray-4 bg-surface p-3'
+        >
+          {items.map((item) => (
+            <li key={item.id}>
+              <button
+                type='button'
+                className={cn(
+                  'w-full rounded-md px-3 py-2 text-left text-14 transition-colors',
+                  tab === item.id
+                    ? 'bg-primary-2 font-semibold text-primary-11'
+                    : 'text-gray-11 hover:bg-gray-2 hover:text-gray-13',
+                )}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className='min-h-0 min-w-0 flex-1 overflow-y-auto p-6'>
+          {tab === 'overview' && (
+            <OverviewTab onOpenDecisions={() => setTab('decisions')} />
+          )}
+          {tab === 'models' && <ModelsTab />}
+          {tab === 'defaults' && <DefaultsTab />}
+          {tab === 'own' && <OwnModelsTab />}
+          {tab === 'routing' && <RoutingTab />}
+          {tab === 'decisions' && <DecisionsTab />}
+        </div>
+      </div>
     </div>
   )
 }

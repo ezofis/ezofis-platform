@@ -1,138 +1,156 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { getGatewayDecisions } from '@/api/v6/staff'
+import { type GatewayDecision, getGatewayDecisions } from '@/api/v6/staff'
 import Alert from '@/components/base/Alert'
 import Badge, { type BadgeColor } from '@/components/base/Badge'
-import InputSwitch from '@/components/base/inputs/InputSwitch'
-import InputText from '@/components/base/inputs/InputText'
-import { type DecisionResult, decisionResult, formatMs } from './helpers'
+import cn from '@/utils/cn'
+import { type DecisionResult, decisionResult } from './helpers'
+import { card, h2, muted, td, th } from './styles'
+import TabLoading from './TabLoading'
+
+type Filter = 'all' | 'failed' | 'fallbacks' | 'pins'
 
 const resultColor: Record<DecisionResult, BadgeColor> = {
   'failed': 'red',
-  'fell back': 'orange',
+  'fell back': 'gold',
   'ok': 'green',
-  'retried': 'yellow',
+  'retried': 'gold',
 }
 
+const keep = (d: GatewayDecision, filter: Filter) =>
+  filter === 'all' ||
+  (filter === 'fallbacks' && d.fell_back) ||
+  (filter === 'failed' && !d.ok) ||
+  (filter === 'pins' && Boolean(d.burgr_pinned))
+
+/** Staff console → AI gateway → Decisions: which model was picked for each recent call, who decided, and how it went. */
 const DecisionsTab = () => {
   const { t } = useLingui()
-  const [tenant, setTenant] = useState('')
-  const [onlyProblems, setOnlyProblems] = useState(false)
+  const [filter, setFilter] = useState<Filter>('all')
   const { data, error, isLoading } = useQuery({
-    queryKey: ['staff', 'ai-gateway', 'decisions', tenant.trim(), onlyProblems],
+    queryKey: ['staff', 'ai-gateway', 'decisions'],
     refetchInterval: 15_000,
     retry: false,
-    queryFn: () =>
-      getGatewayDecisions({
-        limit: 200,
-        tenant: tenant.trim() || undefined,
-        onlyProblems,
-      }),
+    queryFn: () => getGatewayDecisions({ limit: 200 }),
   })
 
-  const shown = data?.decisions.length ?? 0
-  const kept = data?.kept ?? 0
-  const capacity = data?.capacity ?? 0
+  const filters: { id: Filter; label: string }[] = [
+    { id: 'all', label: t`All` },
+    { id: 'fallbacks', label: t`Fallbacks` },
+    { id: 'failed', label: t`Failed` },
+    { id: 'pins', label: t`Pins` },
+  ]
+  const rows = (data?.decisions ?? []).filter((d) => keep(d, filter))
+
+  const decidedBy = (d: GatewayDecision) =>
+    d.burgr_pinned
+      ? t`Pinned choice`
+      : d.burgr_status === 'ok'
+        ? t`Router`
+        : t`Catalog order`
+  const resultLabel: Record<DecisionResult, string> = {
+    'failed': t`Failed`,
+    'fell back': t`Used fallback`,
+    'ok': t`Answered`,
+    'retried': t`Retried`,
+  }
+
+  if (error)
+    return <Alert text={t`The AI service did not answer.`} variant='red' />
+  if (isLoading) return <TabLoading />
 
   return (
-    <div className='space-y-4'>
-      <div className='flex flex-wrap items-end gap-4'>
-        <div className='w-72'>
-          <InputText
-            label={t`Customer (tenant id)`}
-            placeholder={t`All customers`}
-            value={tenant}
-            onChange={setTenant}
-          />
-        </div>
-        <InputSwitch
-          checked={onlyProblems}
-          label={t`Only problems (failed, fell back or retried)`}
-          onChange={setOnlyProblems}
-        />
-      </div>
-      {error && (
-        <Alert text={t`The AI service did not answer.`} variant='red' />
-      )}
-      {!isLoading && !error && (
-        <>
-          <p className='text-12 text-gray-10'>
-            {t`Showing ${shown} of the last ${kept} calls (up to ${capacity} are kept since the AI service started). No prompts or answers are stored.`}
+    <section className={cn(card, 'overflow-hidden')}>
+      <div className='flex flex-wrap items-center justify-between gap-3 px-5 py-4'>
+        <div>
+          <h2 className={h2}>{t`Recent routing decisions`}</h2>
+          <p className={muted}>
+            {t`Which model was picked for each call and why. Prompts and answers are never stored.`}
           </p>
-          <div className='overflow-auto rounded-lg border border-gray-3 bg-surface'>
-            <table className='w-full text-left text-13'>
-              <thead className='bg-gray-2 text-12 text-gray-10'>
-                <tr>
-                  <th className='px-3 py-2 font-medium'>{t`Time`}</th>
-                  <th className='px-3 py-2 font-medium'>{t`Customer`}</th>
-                  <th className='px-3 py-2 font-medium'>{t`Task`}</th>
-                  <th className='px-3 py-2 font-medium'>{t`Result`}</th>
-                  <th className='px-3 py-2 font-medium'>{t`Model used`}</th>
-                  <th className='px-3 py-2 font-medium'>{t`Tried`}</th>
-                  <th className='px-3 py-2 font-medium'>{t`Burgr`}</th>
-                  <th className='px-3 py-2 font-medium'>{t`Took`}</th>
+        </div>
+        <div
+          aria-label={t`Filter`}
+          className='inline-flex overflow-hidden rounded-lg border border-gray-5 bg-surface'
+          role='group'
+        >
+          {filters.map((f) => (
+            <button
+              aria-pressed={filter === f.id}
+              key={f.id}
+              type='button'
+              className={cn(
+                'h-[34px] border-r border-gray-4 px-3.5 text-13 font-medium last:border-r-0',
+                filter === f.id
+                  ? 'bg-primary-9 text-white'
+                  : 'text-gray-12 hover:bg-gray-2',
+              )}
+              onClick={() => setFilter(f.id)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className='overflow-x-auto border-t border-gray-4'>
+        <table className='w-full min-w-[760px]'>
+          <thead>
+            <tr>
+              <th className={th}>{t`Time`}</th>
+              <th className={th}>{t`Inference point`}</th>
+              <th className={th}>{t`Customer`}</th>
+              <th className={th}>{t`Chosen model`}</th>
+              <th className={th}>{t`Decided by`}</th>
+              <th className={th}>{t`Result`}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((d, i) => {
+              const result = decisionResult(d)
+              return (
+                <tr key={`${d.ts}-${i}`}>
+                  <td className={`${td} whitespace-nowrap text-gray-11`}>
+                    {new Date(d.ts * 1000).toLocaleTimeString()}
+                  </td>
+                  <td className={`${td} font-semibold text-gray-13`}>
+                    {d.intent ?? '-'}
+                  </td>
+                  <td className={td}>{d.tenant_id ?? '-'}</td>
+                  <td className={td}>
+                    {d.models_tried.length > 1
+                      ? d.models_tried.join(' → ')
+                      : (d.model_used ?? d.models_tried[0] ?? '-')}
+                  </td>
+                  <td className={`${td} text-gray-11`}>{decidedBy(d)}</td>
+                  <td className={td}>
+                    <Badge
+                      color={
+                        d.burgr_pinned && result === 'ok'
+                          ? 'blue'
+                          : resultColor[result]
+                      }
+                      label={
+                        d.burgr_pinned && result === 'ok'
+                          ? t`Used a pin`
+                          : resultLabel[result]
+                      }
+                    />
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {(data?.decisions ?? []).map((d, index) => {
-                  const result = decisionResult(d)
-                  return (
-                    <tr
-                      className='border-t border-gray-3 align-top'
-                      key={`${d.ts}-${index}`}
-                    >
-                      <td className='px-3 py-2 whitespace-nowrap text-gray-10'>
-                        {new Date(d.ts * 1000).toLocaleTimeString()}
-                      </td>
-                      <td className='px-3 py-2'>{d.tenant_id ?? '-'}</td>
-                      <td className='px-3 py-2'>{d.intent ?? '-'}</td>
-                      <td className='px-3 py-2'>
-                        <Badge color={resultColor[result]} label={result} />
-                        {d.error_types && d.error_types.length > 0 && (
-                          <div className='mt-1 text-12 text-gray-10'>
-                            {[...new Set(d.error_types)].join(', ')}
-                          </div>
-                        )}
-                      </td>
-                      <td className='px-3 py-2'>{d.model_used ?? '-'}</td>
-                      <td className='px-3 py-2 text-12'>
-                        {d.models_tried.join(' → ')}
-                        {d.attempts > d.models_tried.length &&
-                          ` (${d.attempts} tries)`}
-                      </td>
-                      <td
-                        className='px-3 py-2 text-12'
-                        title={(d.burgr_why ?? []).join('\n')}
-                      >
-                        {d.burgr_status ?? '-'}
-                        {d.burgr_pinned ? ' · pinned' : ''}
-                        {d.private_mode && d.private_mode !== 'off'
-                          ? ` · own: ${d.private_mode}`
-                          : ''}
-                      </td>
-                      <td className='px-3 py-2 whitespace-nowrap'>
-                        {formatMs(d.total_ms)}
-                      </td>
-                    </tr>
-                  )
-                })}
-                {(data?.decisions.length ?? 0) === 0 && (
-                  <tr>
-                    <td
-                      className='px-3 py-6 text-center text-gray-10'
-                      colSpan={8}
-                    >
-                      {t`No calls to show yet.`}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+              )
+            })}
+          </tbody>
+        </table>
+        {rows.length === 0 && (
+          <div className='border-t border-gray-3 px-5 py-12 text-center'>
+            <p className='text-14 font-medium text-gray-12'>{t`No calls to show yet`}</p>
+            <p className={muted}>
+              {t`Calls appear here after the AI service handles them. The list starts empty each time the service restarts.`}
+            </p>
           </div>
-        </>
-      )}
-    </div>
+        )}
+      </div>
+    </section>
   )
 }
 

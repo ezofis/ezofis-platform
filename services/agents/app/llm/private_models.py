@@ -18,8 +18,31 @@ _FILE = Path(__file__).with_name("private_models.json")
 VALID_MODES = ("off", "allow", "only")
 
 
-@lru_cache
+# Staff changes (catalog_own_models), loaded at start-up and after each change: {entry_key: row}. Empty means the file and settings only.
+_db_rows: dict[str, dict[str, Any]] = {}
+
+
+def set_db_rows(rows: list[dict[str, Any]]) -> None:
+    _db_rows.clear()
+    for row in rows or []:
+        _db_rows[str(row["entry_key"])] = row
+
+
+def db_row(key: str) -> Optional[dict[str, Any]]:
+    return _db_rows.get(key)
+
+
 def registry() -> dict[str, dict[str, Any]]:
+    """The models Burgr may route to: the file, plus models staff added, minus the ones staff switched off."""
+    out = {k: dict(v) for k, v in file_registry().items()}
+    for key, row in _db_rows.items():
+        if row.get("custom") and row.get("model") and row.get("api_base"):
+            out.setdefault(key, {"model": row["model"], "api_base": row["api_base"]})
+    return {k: v for k, v in out.items() if (_db_rows.get(k) or {}).get("enabled", True)}
+
+
+@lru_cache
+def file_registry() -> dict[str, dict[str, Any]]:
     try:
         data = json.loads(_FILE.read_text(encoding="utf-8"))
     except Exception as exc:
@@ -35,7 +58,8 @@ def resolve(item: dict[str, Any], settings: Any) -> Optional[dict[str, Any]]:
     entry = registry().get(key)
     if entry is None:
         return None
-    secret = str(getattr(settings, str(entry.get("api_key_setting") or ""), None) or "").strip()
+    saved = (db_row(key) or {}).get("api_key") or ""
+    secret = str(saved or getattr(settings, str(entry.get("api_key_setting") or ""), None) or "").strip()
     candidate: dict[str, Any] = {
         "model": entry["model"],
         "api_base": entry["api_base"],

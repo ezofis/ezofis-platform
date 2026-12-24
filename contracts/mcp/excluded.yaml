@@ -48,6 +48,54 @@ routes:
   - route: PUT /api/admin/ai-gateway/tenants/{tenantId}/policy
     include: false
     reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/ai-gateway/own-models
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: POST /api/admin/ai-gateway/own-models
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PATCH /api/admin/ai-gateway/own-models/{entryId}
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: DELETE /api/admin/ai-gateway/own-models/{entryId}
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: POST /api/admin/ai-gateway/own-models/{entryId}/test
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/ai-gateway/models
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: POST /api/admin/ai-gateway/models
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PATCH /api/admin/ai-gateway/models/{modelId}
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: DELETE /api/admin/ai-gateway/models/{modelId}
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PUT /api/admin/ai-gateway/models/providers/{provider}/key
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PUT /api/admin/ai-gateway/models/order
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: POST /api/admin/ai-gateway/models/keys/encrypt
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: POST /api/admin/ai-gateway/models/{modelId}/test
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/ai-gateway/system-defaults
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PUT /api/admin/ai-gateway/system-defaults/{agentSlug}
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/agents
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
   - route: POST /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/starter-agents/install
     include: false
     reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
@@ -122,6 +170,19 @@ routes:
   - route: POST /api/admin/staff/tenant-deletion/delete
     include: false
     reason: EZOFIS staff only (staff console, delete tenants); destructive; decision 12
+  # Admin/StaffTenantsController
+  - route: GET /api/admin/staff/tenants
+    include: false
+    reason: EZOFIS staff only (staff console, tenants); decision 12
+  - route: POST /api/admin/staff/tenants
+    include: false
+    reason: EZOFIS staff only (staff console, tenants); creates a customer tenant with a password staff type; decision 12
+  - route: POST /api/admin/staff/tenants/{id}/suspend
+    include: false
+    reason: EZOFIS staff only (staff console, tenants); switches a customer off; decision 12
+  - route: POST /api/admin/staff/tenants/{id}/resume
+    include: false
+    reason: EZOFIS staff only (staff console, tenants); decision 12
   # Admin/SignupsController
   - route: GET /api/admin/Signups
     include: false
@@ -523,3 +584,44 @@ routes:
   - route: GET /api/chat-forms/conversations/{conversationId}
     include: false
     reason: A person chatting to fill a request form in the web app; assistants start requests with request_start
+  # Templates/TemplatesController
+  - route: GET /api/templates/{module}
+    include: false
+    reason: The system template gallery of the web app; assistants create workflows, forms, tables and folders with their own tools
+  - route: POST /api/templates/{module}/{id}/use
+    include: false
+    reason: Makes a copy of a system template from the web app's template gallery; assistants create items with their own tools
+  # Admin/StaffTemplatesController
+  - route: GET /api/admin/templates
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: PUT /api/admin/templates/{module}/{key}
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: POST /api/admin/templates/{module}/{key}/capture
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: DELETE /api/admin/templates/{module}/{key}
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: PUT /api/admin/templates/{module}/{key}/definition
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: DELETE /api/admin/templates/{module}/{key}/definition
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: GET /api/admin/templates/{module}/{key}/definition
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: GET /api/admin/templates/{module}/item-json/{itemId}
+    include: false
+    reason: EZOFIS staff console only; customers' assistants never edit the system templates
+  - route: GET /api/templates/{module}/{id}/plan
+    include: false
+    reason: What using a system template will create, shown in the web app's template preview; assistants create items with their own tools
+  - route: GET /api/templates/workflows/{id}/agents
+    include: false
+    reason: Used by the web app when a customer copies a workflow template; not an assistant action
+  - route: GET /api/templates/agents/{id}/definition
+    include: false
+    reason: Used by the web app when a customer copies an agent template; not an assistant action

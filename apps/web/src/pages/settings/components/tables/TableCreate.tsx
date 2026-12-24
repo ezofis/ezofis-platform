@@ -6,17 +6,22 @@ import TableWizard from './TableWizard'
 
 /** New Table: the chat, or the step-by-step wizard (Build Manually) with what the chat made so far. */
 export default function TableCreate({
+  startManual,
   onBackToSettings,
   onCancel,
   onSaved,
 }: {
+  /** Open the manual wizard first (from the + menu) instead of the AI chat. */
+  startManual?: boolean
   onBackToSettings: () => void
   onCancel: () => void
   onSaved: () => void
 }) {
   const { t } = useLingui()
   const [session, setSession] = useState(emptySession)
-  const [manual, setManual] = useState<null | TableDraft>(null)
+  const [manual, setManual] = useState<null | TableDraft>(() =>
+    startManual ? toTableDraft(emptySession().table, '') : null,
+  )
 
   if (manual) {
     return (

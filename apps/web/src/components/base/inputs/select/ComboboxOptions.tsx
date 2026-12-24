@@ -123,6 +123,10 @@ const ComboboxOptions = ({
                   isSelected={isSelected(option.id)}
                   variant={variant}
                   wrapLabel={wrapOptions}
+                  iconAsIndicator={
+                    (option as Option & { iconAsIndicator?: boolean })
+                      .iconAsIndicator
+                  }
                   rightIconKey={
                     (option as Option & { rightIconKey?: string }).rightIconKey
                   }
@@ -137,11 +141,11 @@ const ComboboxOptions = ({
             <ComboboxOption
               icon='lucide:plus'
               id={0}
+              wrapLabel={wrapOptions}
               name={
                 createOptionLabel?.(trimmedSearch) ||
                 `Create "${trimmedSearch}"`
               }
-              wrapLabel={wrapOptions}
             />
           </div>
         )}

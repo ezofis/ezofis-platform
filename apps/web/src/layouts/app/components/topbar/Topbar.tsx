@@ -3,11 +3,13 @@ import { useLocation } from '@tanstack/react-router'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
+import TopbarModuleTabs from '@/components/common/templates/TopbarModuleTabs'
 import SandboxTip from '@/features/sandbox/SandboxTip'
 import { SandboxRight } from '@/features/sandbox/SandboxTopbar'
 import SetupGuide from '@/features/setup-guide/SetupGuide'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import useSettingsTopbarStore from '@/pages/settings/stores/useSettingsTopbarStore'
+import TemplateDraftBar from '@/pages/staff/templates/TemplateDraftBar'
 import cn from '@/utils/cn'
 import SidebarToggle from '../sidebar/SidebarToggle'
 import ExportActivity from './components/ExportActivity'
@@ -54,6 +56,8 @@ const Topbar = () => {
           </div>
         )}
         {!isAskAIMaximized && <PageTitle />}
+        {!isAskAIMaximized && <TopbarModuleTabs />}
+        <TemplateDraftBar />
       </div>
 
       <div className='flex items-center max-lg:shrink-0'>
