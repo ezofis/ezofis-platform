@@ -17,13 +17,13 @@ tests/e2e/run_all.sh              # mock end-to-end checks (Playwright + Python)
 python3 apk-shell/build_apk.py dist-single/index.html apk-shell/ic_launcher.png /tmp/u.apk && \
 python3 apk-shell/sign_v2.py /tmp/u.apk EZOFIS-Mobile-test.apk apk-shell     # SDK-free test APK
 ```
-Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 44 / 6.3.2 (Android) and 6.3.2 (iOS, build number from the TestFlight workflow; minimum iOS 15.0).
+Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 45 / 6.3.3 (Android) and 6.3.3 (iOS, build number from the TestFlight workflow; minimum iOS 15.0).
 
 ## Code map
 - `src/api.js`: `API_BASE` (`https://dev.ezofis.com/api` for every build, store releases included, since 6.2.1, unless `VITE_API_BASE` is set; local dev uses `/api` through the Vite proxy; `WEB_HOST` is the matching web address shown in messages), sign-in (`loggedFrom: "MOBILE"`, 2FA, tenants), session storage, `authed()` (Bearer + `X-Tenant-Id`). Refresh tokens (API `EzofisAuth:RefreshTokens`): a mobile sign-in may return one; `refreshSession()` swaps it for a new pair shortly before the access token ends or on a 401 (one at a time; the request is retried once), and Sign out revokes it. Without one the session ends with the 1-day access token. A refused refresh or a 401 that can't be refreshed dispatches `SESSION_EXPIRED` (→ Welcome back).
 - `src/wf.js`: Workflow API client `wfApi`. Also:
   - meta and form cache (`getMeta`, `getForm`);
-  - `toCard`, `formView`, `actionsFor` (rules: `proceedAction`, `buttonColor`);
+  - `toCard`, `formView`, `actionsFor` (rules: `proceedAction`, `buttonColor`), `requestTitle` (the card / request title from `settings.general.requestTitleField(s)`, a field id or label; AP falls back to the invoice number);
   - `tabsFor` (`settings.general.requestTabs`), line items, hidden technical fields, `canStart`.
 - `src/controls.jsx`: shared field controls (type → kind, value shapes as the web stores them, display, empty / format checks). Used by New request, the approver's Edit form and MetaForm; add new field types here first. Also the settings rules (`ruleError`, `limits`: content rule, length, number range / decimals, date and time limits), prefix / suffix, help text and tooltip, and the shared `SignaturePad` (also used for signing PDFs).
 - `src/scan.js`: QR / barcode from a camera photo (BarcodeDetector, else `@zxing/library` loaded on demand) and `forKind` to fit the scanned text to the field. `tests/e2e/fixtures/make_qr.cjs` writes test QR images.

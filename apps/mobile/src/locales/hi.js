@@ -503,4 +503,7 @@ export default {
   "Sharing isn't available here. Download the file to share it.": "यहाँ शेयर करना उपलब्ध नहीं है। शेयर करने के लिए फ़ाइल डाउनलोड करें।",
   "Couldn't share the file. Try again.": "फ़ाइल शेयर नहीं की जा सकी। फिर से कोशिश करें।",
   "Open": "खोलें",
+  "This account signs in with Microsoft (Office 365), not a password.": "यह खाता Microsoft (Office 365) से साइन इन करता है, पासवर्ड से नहीं।",
+  "This account signs in with Google, not a password.": "यह खाता Google से साइन इन करता है, पासवर्ड से नहीं।",
+  "This sign-in isn't available in the iPhone app yet. Sign in on the web at {host}.": "यह साइन-इन अभी iPhone ऐप में उपलब्ध नहीं है। वेब पर {host} पर साइन इन करें।",
 };

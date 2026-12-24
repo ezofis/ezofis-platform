@@ -75,6 +75,11 @@ def build_dex():
     ws_file = A.m(WS, 'setAllowFileAccess', 'V', ['Z']); ws_univ = A.m(WS, 'setAllowUniversalAccessFromFileURLs', 'V', ['Z'])
     wcc_init = A.m(WCC, '<init>', 'V')
     fcp_parse = A.m(FCP, 'parseResult', '[Landroid/net/Uri;', ['I', INTENT])
+    # the page's accept types: <input accept="image/*"> lists only photos, the Files button only documents
+    fcp_create = A.m(FCP, 'createIntent', INTENT); fcp_types = A.m(FCP, 'getAcceptTypes', '[Ljava/lang/String;')
+    int_put_strs = A.m(INTENT, 'putExtra', INTENT, [STR, '[Ljava/lang/String;'])
+    str_starts = A.m(STR, 'startsWith', 'Z', [STR])
+    S_MIMES = A.s('android.intent.extra.MIME_TYPES'); S_DOT = A.s('.')
     vcb_recv = A.m(VCB, 'onReceiveValue', 'V', [OBJ])
     int_init = A.m(INTENT, '<init>', 'V', [STR]); int_cat = A.m(INTENT, 'addCategory', INTENT, [STR]); int_type = A.m(INTENT, 'setType', INTENT, [STR])
     f_web = A.f(MAIN, 'web', WV); f_cb = A.f(MAIN, 'cb', VCB); f_act = A.f(CLIENT, 'act', MAIN)
@@ -189,11 +194,23 @@ def build_dex():
     c_cl_init = inv(DIRECT, wcc_init, 0) + iput_obj(1, 0, f_act) + ret_void
     # onShowFileChooser(WebView, ValueCallback, FileChooserParams): v0 act, v1 tmp, v2 tmp, v3 ret; p0=v4, p1=v5, p2=v6, p3=v7
     cancel_prev = const4(2, 0) + inv(IFACE, vcb_recv, 1, 2)                  # a previous chooser left open gets null
-    c_show = (iget_obj(0, 4, f_act) + iget_obj(1, 0, f_cb) + if_eqz(1, 2 + len(cancel_prev)) + cancel_prev
-              + iput_obj(6, 0, f_cb)
-              + new_inst(1, T_INTENT) + const_str(2, S_GET) + inv(DIRECT, int_init, 1, 2)
-              + const_str(2, S_OPEN) + inv(VIRT, int_cat, 1, 2) + const_str(2, S_ANY) + inv(VIRT, int_type, 1, 2)
-              + const4(2, 1) + inv(VIRT, act_sfr, 0, 1, 2) + const4(3, 1) + ret(3))
+    # createIntent() = GET_CONTENT + OPENABLE with the first accept type. Several MIME types go in EXTRA_MIME_TYPES
+    # (type */*); file extensions (".pdf") are not MIME types, so those fall back to */*. v4 (this) and v5 are scratch.
+    aget_obj = lambda a, arr, idx: [(a << 8) | 0x46, (idx << 8) | arr]
+    alen = lambda a, arr: [(arr << 12) | (a << 8) | 0x21]
+    c_show = assemble([
+        iget_obj(0, 4, f_act) + iget_obj(1, 0, f_cb) + if_eqz(1, 2 + len(cancel_prev)) + cancel_prev + iput_obj(6, 0, f_cb),
+        inv(VIRT, fcp_create, 7) + mres_obj(1),
+        inv(VIRT, fcp_types, 7) + mres_obj(2), ('eqz', 2, 'GO'),
+        alen(3, 2) + const4(4, 1), ('lt', 3, 4, 'GO'),
+        const4(4, 0) + aget_obj(5, 2, 4), ('eqz', 5, 'GO'),
+        const_str(4, S_DOT) + inv(VIRT, str_starts, 5, 4) + mres(4), ('nez', 4, 'ANY'),
+        const4(4, 2), ('lt', 3, 4, 'GO'),
+        const_str(4, S_MIMES) + inv(VIRT, int_put_strs, 1, 4, 2),
+        ('L', 'ANY'),
+        const_str(4, S_ANY) + inv(VIRT, int_type, 1, 4),
+        ('L', 'GO'),
+        const4(2, 1) + inv(VIRT, act_sfr, 0, 1, 2) + const4(3, 1) + ret(3)])
 
     # onJsPrompt(view, url, message, default, result): locals v0-v9; p0=v10 this, v11 view, v12 url, v13 message, v14 default, v15 result
     done = lambda sref: const_str(1, sref) + inv(VIRT, jpr_ok, 15, 1) + const4(1, 1) + ret(1)
@@ -358,7 +375,7 @@ T_REF, T_STR, T_DEC, T_HEX, T_BOOL = 0x01, 0x03, 0x10, 0x11, 0x12
 
 def manifest_xml(icon_id):
     S, I, H, B, R = T_STR, T_DEC, T_HEX, T_BOOL, T_REF
-    tree = ('manifest', [(None, 'package', S, PKG), ('a', 'versionCode', I, 44), ('a', 'versionName', S, '6.3.2')], [
+    tree = ('manifest', [(None, 'package', S, PKG), ('a', 'versionCode', I, 45), ('a', 'versionName', S, '6.3.3')], [
         ('uses-sdk', [('a', 'minSdkVersion', I, 24), ('a', 'targetSdkVersion', I, 34)], []),
         ('uses-permission', [('a', 'name', S, 'android.permission.INTERNET')], []),
         ('uses-permission', [('a', 'name', S, 'android.permission.POST_NOTIFICATIONS')], []),

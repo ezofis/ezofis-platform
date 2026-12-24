@@ -1,7 +1,7 @@
 // In-app viewer for workflow files: GET /repositories/{repositoryId}/items/{itemId}/file?disposition=inline (§5.7).
 // PDFs render with pdf.js, images inline, e-mails (.eml / message/rfc822) as a readable message with their own
 // attachments, text files as text. Works inside the Android/iOS WebView (no external viewer needed).
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Icon, FileThumb, Sparkle } from '../ui.jsx';
 import { useStore } from '../store.jsx';
 import { saveFile, shareFile } from '../download.js';
@@ -172,9 +172,19 @@ function FileBody({ file, blob, url, onOpenChild, save }) {
 
 // ---------- shared layout: file on top (70%), then the AI summary and metadata below (scrolls). The floating
 // AI Summary button scrolls to the summary inside the page (overlays are only for the assistant chat). ----------
+// One AI Summary button: the floating one. It starts the summary and scrolls to it; it is hidden while the summary is
+// made and once there is one. AiSummaryBody reports its state through AiCtl ('idle' = can start, 'busy', 'done').
+const AiCtl = createContext(null);
+
 export function FileShell({ title, sub, onBack, backIcon = 'back', onDownload, canDownload = true, onShare, preview, meta, ai, page }) {
   const aiRef = useRef(null);
-  const toAi = () => { const el = aiRef.current; if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); const b = el.querySelector('button.btn.primary'); if (b) b.focus({ preventScroll: true }); } };
+  const startRef = useRef(null);
+  const [aiState, setAiState] = useState('done'); // content without AiSummaryBody (sample files) has nothing to start
+  const ctl = useRef({ register: (fn) => { startRef.current = fn; }, report: (st) => setAiState(st) }).current;
+  const toAi = () => {
+    if (startRef.current) startRef.current();
+    setTimeout(() => { const el = aiRef.current; if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  };
   return (
     <div className={'fv' + (page ? ' page' : '')} role={page ? undefined : 'dialog'} aria-modal={page ? undefined : 'true'} aria-label={title}>
       <header className="fv-bar">
@@ -187,11 +197,11 @@ export function FileShell({ title, sub, onBack, backIcon = 'back', onDownload, c
         <div className="fv-preview">{preview}</div>
         <section className="fv-meta" aria-label="Metadata">
           <span className="fv-grab" aria-hidden="true" />
-          {ai ? <section className="fv-ai-sec" ref={aiRef} aria-label="AI summary"><div className="fv-h"><span>AI summary</span></div>{typeof ai === 'function' ? ai(() => {}) : ai}</section> : null}
+          {ai ? <AiCtl.Provider value={ctl}><section className={'fv-ai-sec' + (aiState === 'empty' ? ' is-empty' : '')} ref={aiRef} aria-label="AI summary"><div className="fv-h"><span>AI summary</span></div>{typeof ai === 'function' ? ai(() => {}) : ai}</section></AiCtl.Provider> : null}
           {meta}
         </section>
       </div>
-      {ai ? <button type="button" className="fv-ai" onClick={toAi}><Sparkle size={18} color="#fff" />AI Summary</button> : null}
+      {ai && (aiState === 'idle' || aiState === 'empty') ? <button type="button" className="fv-ai" onClick={toAi} aria-label="AI Summary: summarise this document (uses 1 AI credit the first time)"><Sparkle size={18} color="#fff" />AI Summary</button> : null}
     </div>
   );
 }
@@ -232,6 +242,11 @@ function AiSummaryBody({ file, saved }) {
     try { const s = parseSummary(await docApi.summary(file.repositoryId, toGuid(file.itemId))); summaryCache.set(key, s); setState(s); } catch (e) { setErr(e && e.status === 400 ? "This document has no readable text to summarise." : e && (e.status === 502 || e.status === 504) ? 'The AI service is busy. Try again in a moment.' : apiErrorMessage(e, 'the AI summary')); } finally { setBusy(false); }
   };
   const a = file.ai;
+  const ctl = useContext(AiCtl);
+  const has = hasSummary(state);
+  // 'empty': nothing to show in the page yet (the section is hidden until the summary starts); 'idle': the agent card shows.
+  const st = !key ? 'done' : has ? 'done' : busy ? 'busy' : a || err ? 'idle' : 'empty';
+  useEffect(() => { if (ctl) { ctl.register(key && !has && !busy ? run : null); ctl.report(st); } }); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {a ? (
@@ -263,12 +278,13 @@ function AiSummaryBody({ file, saved }) {
       ) : null}
       {err ? <div className="notice bad" role="alert"><span className="grow">{err}</span></div> : null}
       {key && !hasSummary(state) && busy ? <SummaryBusy /> : null}
-      {key && !hasSummary(state) && !busy ? (
+      {key && !has && !busy && !ctl ? (
         <>
           <button type="button" className="btn primary" onClick={run}><Sparkle size={16} color="#fff" />Summarise this document</button>
           <p className="sum-hint">Uses 1 AI credit the first time.</p>
         </>
       ) : null}
+      {key && !has && !busy && ctl && a ? <p className="sum-hint" style={{ textAlign: 'left' }}>Tap AI Summary to summarise this document. Uses 1 AI credit the first time.</p> : null}
       {!key && !a ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>AI summary is available for files stored in EZOFIS.</p> : null}
     </div>
   );

@@ -30,7 +30,9 @@ async def main():
         await pg.click('.fv-bar button[aria-label="Close"]')
         # 1 intelligent upload
         await pg.goto(URL+'#/app/upload'); await pg.wait_for_timeout(800)
-        print('SMART default on:', await pg.get_attribute('button[aria-label="Intelligent upload"]', 'aria-checked'), await pg.locator('text=Upload to').count() == 0)
+        print('SMART default on:', await pg.get_attribute('button[aria-label="Intelligent upload"]', 'aria-checked'), 'AI picks the folder' in await pg.inner_text('[data-testid=up-dest]'))
+        acc_p=await pg.get_attribute('input[aria-label="Choose photos"]', 'accept'); acc_f=await pg.get_attribute('input[aria-label="Choose files"]', 'accept') or ''
+        print('PICKERS: photos only images:', acc_p == 'image/*', '| files only documents:', 'application/pdf' in acc_f and 'image/*' not in acc_f and 'image/jpeg' not in acc_f and 'image/png' not in acc_f)
         await pg.set_input_files('input[aria-label="Choose files"]', files=[{'name':'invoice-x.pdf','mimeType':'application/pdf','buffer':M.PDF},{'name':'mystery.pdf','mimeType':'application/pdf','buffer':M.PDF}])
         await pg.click('.bottombar .btn.primary:has-text("with AI")'); await pg.wait_for_timeout(900)
         t=await text(pg); print('CLASSIFY:', M.STATE['classify'][-1], 'AI suggests' in t.upper() or 'AI SUGGESTS' in t.upper(), 'Accounts Payable' in t, '92%' in t, 'Expense Claims' in t)
@@ -48,9 +50,25 @@ async def main():
         await pg.click('.smart button.input'); await pg.click('.sheet .opt:has-text("HR Letters")'); await pg.wait_for_timeout(200)
         print('MANUAL folder:', not await pg.is_disabled('.smart .btn.primary:has-text("Continue")'))
         await pg.click('.smart .text-btn:has-text("Stop")'); await pg.wait_for_timeout(300)
+        # a folder chosen first (or opened from a folder): no AI folder guess, OCR runs for that folder. A folder without
+        # detail fields saves without the empty fields call the API refuses ("fields is required").
+        keep=M.REPO_FIELDS['repo-hr']; M.REPO_FIELDS['repo-hr']=[]; M.STATE['ocrEmpty']=True; nc=len(M.STATE.get('classify', [])); ns=len(M.STATE.get('stageSaves', [])); ne=len(M.STATE.get('exports', []))
+        await pg.goto(URL+'#/app/upload?repo=repo-hr'); await pg.wait_for_timeout(900)
+        print('FOLDER from the link:', 'HR Letters' in await pg.inner_text('[data-testid=up-dest]'), 'Change' in await pg.inner_text('[data-testid=up-dest]'))
+        await pg.set_input_files('input[aria-label="Choose photos"]', files=[{'name':'letter-photo.png','mimeType':'image/png','buffer':M.PDF}])
+        await pg.click('.bottombar .btn.primary:has-text("with AI")'); await pg.wait_for_timeout(1200)
+        t=await text(pg); print('SMART into the folder:', len(M.STATE.get('classify', [])) == nc, M.STATE['smartStage'][-1]['repositoryId'] == 'repo-hr', 'has no details to fill in' in t, await pg.locator('[data-testid=smart-manual]').count() == 1, '| another folder:', await pg.locator('.smart .text-btn:has-text("Choose another folder")').count() == 1)
+        await pg.click('.smart .btn.primary:has-text("Save to folder")'); await pg.wait_for_timeout(1200)
+        t=await text(pg); print('NO-FIELDS save:', 'Saved to HR Letters' in t, 'fields is required' not in t, len(M.STATE.get('stageSaves', [])) == ns, len(M.STATE['exports']) == ne + 1)
+        await pg.set_viewport_size({'width': 320, 'height': 640}); await pg.wait_for_timeout(200)
+        print('DONE buttons fit at 320:', await pg.evaluate("[...document.querySelectorAll('.smart .btn, .smart-done *')].every(e => e.getBoundingClientRect().right <= innerWidth + 1 && e.scrollWidth <= e.clientWidth + 1)"))
+        await pg.screenshot(path=OUT+'smart-done-320.png'); await pg.set_viewport_size({'width': 390, 'height': 844})
+        await pg.click('.smart .btn.primary:has-text("Done")'); await pg.wait_for_timeout(900)
+        t=await text(pg); print('AFTER save, no leftover draft:', 'Drafts' not in t)
+        M.REPO_FIELDS['repo-hr']=keep; M.STATE['ocrEmpty']=False
         # 2 AI summary (structured, highlights, no HTML)
         await open_file(pg, 'repo-ap', 'INV-2026-4001')
-        await pg.click('.fv-ai'); await pg.wait_for_timeout(300); await pg.click('button:has-text("Summarise this document")'); await pg.wait_for_timeout(900)
+        await pg.click('.fv-ai'); await pg.wait_for_timeout(900)
         t=await pg.inner_text('.fv-ai-sec'); hl=await pg.locator('.sum-card b.hl').count()
         print('AI SUMMARY:', 'Industrial Supplies Invoice' in t, 'KEY FACTS' in t.upper(), hl >= 2, '<b>' not in t and await pg.locator('.sum-card script').count() == 0,'1 AI credit used' in t, '86%' in t)
         print('AI SUMMARY in the page (no overlay):', await pg.locator('.sheet').count() == 0, await pg.locator('.fv .fv-ai-sec .sum-card').count() == 1)

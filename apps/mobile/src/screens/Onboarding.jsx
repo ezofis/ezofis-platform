@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon, Sheet, Sparkle, TopBar } from '../ui.jsx';
-import { authApi, loginErrorMessage, saveSession, loadSession, clearSession, revokeRefreshToken, lastLogin, forgetLastLogin, IS_BROWSER_PREVIEW, WEB_HOST } from '../api.js';
+import { authApi, loginErrorMessage, providerFromError, saveSession, loadSession, clearSession, revokeRefreshToken, lastLogin, forgetLastLogin, IS_BROWSER_PREVIEW, WEB_HOST } from '../api.js';
 import { prettyName } from '../wf.js';
 import { t } from '../i18n.js';
 import { bgSession, bgAllowNotifications } from '../background.js';
@@ -102,14 +102,14 @@ function WelcomeNew() {
 
 function WelcomeBack({ last, onOther }) {
   const nav = useNavigate();
-  const name = (last.name || prettyName(last.email) || '').trim();
+  const name = (last.name && !last.name.includes('@') ? last.name : prettyName(last.email) || '').trim();
   const first = name.split(' ')[0];
   return (
     <div className="screen wl back">
       <div className="wl-hero">
         <span className="wl-av" aria-hidden="true">{(first || '?')[0].toUpperCase()}</span>
         <h1 className="wl-h">{first ? t('Welcome back, {name}', { name: first }) : t('Welcome back')}</h1>
-        <p className="wl-p wl-who"><span>{last.email}</span>{last.tenantName ? <span>{last.tenantName}</span> : null}</p>
+        <p className="wl-p wl-who"><span>{last.email}</span>{last.tenantName && last.tenantName.toLowerCase() !== String(last.email).toLowerCase() ? <span>{last.tenantName}</span> : null}</p>
       </div>
       <div className="wl-actions">
         <button type="button" className="btn wl-continue" onClick={() => nav('/login?continue=1')}>
@@ -171,6 +171,7 @@ export function Login() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [socialInfo, setSocialInfo] = useState(null);
+  const [needs, setNeeds] = useState(null);           // 'google' | 'microsoft' when the account can't use a password
   const socialIdToken = useRef('');
   const [params] = useSearchParams();
   const cont = useRef(params.get('continue') === '1');
@@ -198,8 +199,9 @@ export function Login() {
     setTenant(tn);
     if (mode === 'password') { setStep('password'); return; }
     try {
-      const login = await authApi.social(verifiedEmail, mode, t.tenantId, socialIdToken.current);
-      done(login, t, mode);
+      // tn, not t: t is the translation function, and t.tenantId sent no organization at all.
+      const login = await authApi.social(verifiedEmail, mode, tn.tenantId, socialIdToken.current);
+      done(login, tn, mode);
     } catch (e) { setErr(loginErrorMessage(e, 'social')); setStep('email'); }
   };
 
@@ -219,7 +221,12 @@ export function Login() {
         if (r.kind === 'success') done(r, tenant, 'password');
         else if (r.kind === '2fa') { setChallenge(r); setCode(''); setLeft(Number(r.expiresInSeconds) || 300); setStep('otp'); }
         else setStep('guest');
-      } catch (x) { setErr(loginErrorMessage(x, 'password')); }
+      } catch (x) {
+        // The server names the method an account must use ("You should login with Microsoft."): offer that button.
+        const p = providerFromError(x);
+        if (p) { setPw(''); setNeeds(p); setErr(''); return; }
+        setErr(loginErrorMessage(x, 'password'));
+      }
     });
   };
 
@@ -257,7 +264,7 @@ export function Login() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const back = () => {
-    setErr('');
+    setErr(''); setNeeds(null);
     if (step === 'otp' || step === 'guest') { setStep('password'); setChallenge(null); return; }
     if (step === 'password' && tenants.length > 1) { setStep('org'); return; }
     if (step === 'password' || step === 'org') { setStep('email'); setPw(''); return; }
@@ -308,7 +315,23 @@ export function Login() {
           </>
         ) : null}
 
-        {step === 'password' ? (
+        {step === 'password' && needs ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div className="id-card">
+              <span style={{ fontWeight: 600 }}><Icon name="user" size={20} color="#8300E6" /><span className="clip">{email}</span></span>
+              <span className="muted"><Icon name="building" size={20} color="#8300E6" /><span className="clip">{tenant && tenant.name}</span></span>
+            </div>
+            <div className="notice info" role="alert" data-testid="needs-provider"><span className="grow">{needs === 'microsoft' ? t('This account signs in with Microsoft (Office 365), not a password.') : t('This account signs in with Google, not a password.')}</span></div>
+            {socialShown()
+              ? (needs === 'microsoft'
+                ? <button type="button" className="sso ms" onClick={() => { setNeeds(null); social('microsoft'); }} disabled={busy}><MicrosoftLogo />{t('Sign in with Microsoft')}</button>
+                : <button type="button" className="sso" onClick={() => { setNeeds(null); social('google'); }} disabled={busy}><GoogleLogo />{t('Sign in with Google')}</button>)
+              : <p className="muted" style={{ margin: 0, fontSize: 13 }}>{t('This sign-in isn\'t available in the iPhone app yet. Sign in on the web at {host}.', { host: WEB_HOST })}</p>}
+            <button type="button" className="text-btn" style={{ alignSelf: 'center' }} onClick={() => { setNeeds(null); setStep('email'); }}>{t('Use a different account')}</button>
+          </div>
+        ) : null}
+
+        {step === 'password' && !needs ? (
           <form onSubmit={submitPassword} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="id-card">
               <span style={{ fontWeight: 600 }}><Icon name="user" size={20} color="#8300E6" />{email}</span>

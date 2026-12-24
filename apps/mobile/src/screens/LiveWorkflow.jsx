@@ -6,7 +6,7 @@ import { ActionBar, actionColor, FileThumb, Icon, IconBtn, Pill, Progress, Refre
 import { apiErrorMessage, WEB_HOST } from '../api.js';
 import FileViewer from './FileViewer.jsx';
 import {
-  lineItems, fmtNum, MAX_FILE_MB, tooBig, tabsFor, wfApi, getWorkflows, getMeta, getForm, toCard, formView, actionsFor, pathFromHistory, agentInsight, repoFields,
+  lineItems, fmtNum, MAX_FILE_MB, tooBig, tabsFor, wfApi, getWorkflows, getMeta, getForm, toCard, requestTitle, formView, actionsFor, pathFromHistory, agentInsight, repoFields,
   ago, fmtDate, initials, prettyName, MILESTONE_DOT, EDITABLE_TYPES, drafts, mapLimit, toneFor,
 } from '../wf.js';
 import { Control, kindOf, ruleError, isEmptyFor, displayValue, TipButton, HelpText, labelHidden } from '../controls.jsx';
@@ -293,7 +293,8 @@ function LiveDetail({ id, embedded }) {
   const ai = agentInsight(row);
   const repo = repoFields(row);
   const pendingEdits = drafts.get(id);
-  const ref = row.referenceNumber || hist.referenceNumber || 'Request';
+  const reqNo = row.referenceNumber || hist.referenceNumber || '';
+  const ref = requestTitle(row, t.meta, t.form) || reqNo || 'Request'; // the workflow's title fields (e.g. the invoice number), as the web
   const wfName = row.name || hist.workflowName || (t.meta && t.meta.name) || '';
   const act = pending ? acts.find((a) => a.label === pending) : null;
 
@@ -359,7 +360,7 @@ function LiveDetail({ id, embedded }) {
     <div className="screen">
       <header className="topbar white" style={{ gridTemplateColumns: embedded ? '1fr auto' : '44px 1fr auto' }}>
         {!embedded ? back : null}
-        <div className="topbar-title" style={{ textAlign: 'left' }}><div className="t">{ref}</div><div className="s">{wfName}</div></div>
+        <div className="topbar-title" style={{ textAlign: 'left' }}><div className="t">{ref}</div><div className="s">{[ref !== reqNo ? reqNo : '', wfName].filter(Boolean).join(' · ')}</div></div>
         <span style={{ display: 'flex', alignItems: 'center' }}>{!embedded ? <AssistantBtn /> : null}<RefreshBtn label="Refresh request" onClick={reload} /></span>
       </header>
       <div style={{ padding: '0 var(--gutter)', background: '#fff', display: 'flex', flexDirection: 'column', gap: 8, borderBottom: '1px solid var(--line)' }}>
