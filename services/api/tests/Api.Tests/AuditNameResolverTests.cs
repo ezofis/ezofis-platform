@@ -47,6 +47,32 @@ public sealed class AuditNameResolverTests
     }
 
     [Theory]
+    [InlineData("agent.run_finished", """{"Test":"evaluation"}""", "AP Invoice answered a test case")]
+    [InlineData("agent.run_finished", """{"Test":"try"}""", "AP Invoice answered in Try it")]
+    [InlineData("agent.run_review", """{"Test":"evaluation"}""", "AP Invoice test case sent for review")]
+    [InlineData("agent.run_failed", """{"Test":"try"}""", "AP Invoice Try it run failed")]
+    [InlineData("agent.run_finished", "{}", "AP Invoice completed")]
+    public void Test_runs_say_they_are_tests_not_tickets(string action, string refs, string expected) =>
+        Assert.Equal(expected, AuditNameResolver.AgentTitle(new AuditEventRow(
+            Guid.NewGuid(), DateTimeOffset.UtcNow, "agent", action, "AP Invoice finished", "info", "success",
+            "agent", "AP Invoice", null, null, null, null, "AP Invoice", "builder", null, Refs: refs)).Title);
+
+    [Fact]
+    public void A_test_run_is_known_by_its_trigger_or_correlation_id()
+    {
+        Assert.True(LogShipper.IsTestRun(new System.Text.Json.Nodes.JsonObject { ["trigger_type"] = "test" }));
+        Assert.True(LogShipper.IsTestRun(new System.Text.Json.Nodes.JsonObject
+        {
+            ["context"] = new System.Text.Json.Nodes.JsonObject { ["correlation_id"] = "eval-1f" },
+        }));
+        Assert.False(LogShipper.IsTestRun(new System.Text.Json.Nodes.JsonObject
+        {
+            ["trigger_type"] = "workflow",
+            ["context"] = new System.Text.Json.Nodes.JsonObject { ["correlation_id"] = "4400" },
+        }));
+    }
+
+    [Theory]
     [InlineData("""{"field":"GroupId","old":null,"new":null}""", true)]
     [InlineData("""{"field":"UserCategory","new":""}""", true)]
     [InlineData("""{"field":"Settings","large":true}""", false)]

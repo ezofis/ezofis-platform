@@ -783,7 +783,9 @@ class AgentBuilderRepository:
         tokens_out: int = 0,
         latency_ms: Optional[int] = None,
         resource_revisions: Optional[dict[str, Any]] = None,
+        credits: Optional[float] = None,
     ) -> dict[str, Any]:
+        """``credits``: what the run was charged (credits.py), for Audit & Logs and Live Monitoring; None when not charged here."""
         rec = await self._pool.fetchrow(
             "UPDATE agents.run SET status = $3, outcome = $4, output = $5::jsonb, error = $6, tokens_in = $7, tokens_out = $8, "
             "latency_ms = $9, resource_revisions = COALESCE($10::jsonb, resource_revisions), finished_at = now() "
@@ -794,7 +796,7 @@ class AgentBuilderRepository:
         if rec is None:
             raise NotFoundError(f"run {run_id} not found")
         run = _row(rec)
-        await self._audit_run_end(run)  # type: ignore[arg-type]
+        await self._audit_run_end(run, credits=credits)  # type: ignore[arg-type]
         return run  # type: ignore[return-value]
 
     # ------------------------------------------------------ Audit & Logs
@@ -814,6 +816,44 @@ class AgentBuilderRepository:
         if run.get("instance_id"):
             return "ticket", str(run["instance_id"])
         return None, None
+
+    @staticmethod
+    def _audit_test(run: dict[str, Any]) -> Optional[str]:
+        """'evaluation' (a test set run), 'try' (Try it) or 'test' for a run on sample data, not on a ticket; None for real work.
+        Test runs are kept out of Live Monitoring's numbers and named as tests in Audit & Logs."""
+        corr = str(run.get("correlation_id") or "")
+        if corr.startswith("eval-"):
+            return "evaluation"
+        if corr.startswith("try-"):
+            return "try"
+        refs = run.get("input_refs")
+        if isinstance(refs, str):
+            try:
+                refs = json.loads(refs)
+            except ValueError:
+                refs = None
+        source = refs.get("source") if isinstance(refs, dict) else None
+        if isinstance(source, dict) and source.get("kind") == "test":
+            return "try" if source.get("node") == "try" else "test"
+        return None
+
+    @classmethod
+    def _audit_trigger(cls, run: dict[str, Any]) -> str:
+        if cls._audit_test(run):
+            return "test"
+        return "workflow" if run.get("workflow_id") else "api"
+
+    @staticmethod
+    def _audit_title(agent: str, outcome: str, has_ticket: bool, ticket_no: Optional[str], test: Optional[str]) -> str:
+        """The line in Audit & Logs. A test run says so (it has no ticket); real work names its ticket."""
+        if test:
+            what = {"evaluation": "test case", "try": "Try it run"}.get(test, "test run")
+            done = f"{agent} answered in Try it" if test == "try" else f"{agent} answered a {what}"
+            return {"review": f"{agent} {what} sent for review", "failed": f"{agent} {what} failed"}.get(outcome, done)
+        if not has_ticket:
+            return {"review": f"{agent} sent the work for review", "failed": f"{agent} failed"}.get(outcome, f"{agent} finished")
+        on = f"ticket {ticket_no}" if ticket_no else "a ticket"
+        return {"review": f"{agent} sent {on} for review", "failed": f"{agent} failed on {on}"}.get(outcome, f"{agent} finished {on}")
 
     async def _audit_ticket(self, run: dict[str, Any]) -> tuple[Optional[str], Optional[dict[str, str]]]:
         """The ticket's request number (what people see, not its id) and where to open it, for Audit & Logs."""
@@ -852,7 +892,7 @@ class AgentBuilderRepository:
             subject_type, subject_id = self._audit_subject(run)
             await outbox.add(self._pool, outbox.run_start(
                 run_id=run["id"], agent=agent, agent_kind="builder", agent_version=version,
-                started_at=run.get("started_at"), trigger_type="workflow" if run.get("workflow_id") else "api",
+                started_at=run.get("started_at"), trigger_type=self._audit_trigger(run),
                 subject_type=subject_type, subject_id=subject_id, model=run.get("model_ref"),
                 context={"correlation_id": run.get("correlation_id")} if run.get("correlation_id") else None,
             ))
@@ -875,10 +915,10 @@ class AgentBuilderRepository:
                     else {"model_call": "AI call", "tool_call": "Tool call", "validator": "Check result",
                           "repair": "Fix result"}.get(kind, kind))
             seq = int(step.get("seq") or 0)
+            summary, status, evidence = self._audit_step_view(kind, str(tool or ""), response, request)
             await outbox.add(self._pool, outbox.step(
-                run_id=run_id, agent=agent, seq=seq, name=str(name)[:256],
-                summary=self._audit_step_summary(kind, response),
-                status="failed" if response.get("error") else "done", started_at=run.get("started_at"),
+                run_id=run_id, agent=agent, seq=seq, name=str(name)[:256], summary=summary, evidence=evidence,
+                status=status, started_at=run.get("started_at"),
                 duration_ms=step.get("ms"), input_tokens=step.get("tokens_in") or None,
                 output_tokens=step.get("tokens_out") or None,
                 step_id=uuid.uuid5(uuid.UUID(str(run_id)), f"step:{seq}"),
@@ -901,13 +941,103 @@ class AgentBuilderRepository:
             if isinstance(response.get(key), int):
                 n = response[key]
                 return f"{n} page" + ("" if n == 1 else "s")
+        if response.get("found") is False:
+            return "Nothing matching was found"
         for key, value in response.items():
-            if isinstance(value, list) and key not in ("issues", "warnings"):
+            if isinstance(value, list) and key not in ("issues", "warnings", "errors"):
                 words = key.replace("_", " ")
-                return f"{len(value)} {words[:-1] if len(value) == 1 and words.endswith('s') else words}"
+                if not value:
+                    return f"No {words} found"
+                return f"{len(value)} {words[:-1] if len(value) == 1 and words.endswith('s') else words} found"
         return None
 
-    async def _audit_run_end(self, run: dict[str, Any]) -> None:
+    @staticmethod
+    def _problems(items: Any) -> list[str]:
+        """The messages of validator issues / submit errors, as people read them."""
+        out: list[str] = []
+        for i in items if isinstance(items, list) else []:
+            text = str(i.get("message") or i.get("msg") or "").strip() if isinstance(i, dict) else str(i or "").strip()
+            if text:
+                out.append(text[:300])
+        return out
+
+    @staticmethod
+    def _audit_search_view(tool: str, args: dict[str, Any], response: dict[str, Any]) -> Optional[tuple[str, Any]]:
+        """What a ticket or master search looked for and what it found, in the customer's own field names and values:
+        "2 earlier tickets have Invoice Number INV-1043: REQ-12, REQ-18", "PO Number 90004 is in PO Master". None when
+        the step has no search to describe (an error, other tools)."""
+        from app.agent_builder.step_sentences import _clip
+
+        if response.get("error") or response.get("ok") is False:
+            return None
+        match = args.get("match") if isinstance(args.get("match"), dict) else {}
+        pairs = [(_clip(k, 40), _clip(v)) for k, v in match.items()]
+        what = " and ".join(f"{k} {v}" for k, v in pairs if k and v)
+        if not what:
+            return None
+        source = _clip(args.get("source"))
+        if tool == "search_tickets":
+            if response.get("note"):
+                return "A test run has no ticket, so there were no earlier tickets to compare", None
+            tickets = [t for t in response.get("tickets") or [] if isinstance(t, dict)]
+            if not tickets:
+                return f"No earlier ticket has {what}", None
+            numbers = [str(t.get("ticket")) for t in tickets if t.get("ticket")]
+            n = len(tickets)
+            head = f"{n} earlier ticket{'s have' if n != 1 else ' has'} {what}" + (" (and more)" if response.get("more") else "")
+            listed = f": {', '.join(numbers[:5])}" + ("…" if len(numbers) > 5 else "") if numbers else ""
+            evidence = [f"{t.get('ticket') or 'Ticket'}" + (f" ({t['status']})" if t.get("status") else "")
+                        for t in tickets[:10]]
+            return head + listed, {"tickets": evidence}
+        if tool == "find_record":
+            where = f" in {source}" if source else ""
+            records = [r for r in response.get("records") or [] if isinstance(r, dict)]
+            if not records:
+                return f"No entry with {what}{where or ' in the master list'}", None
+            first = {k: v for k, v in records[0].items() if k != "record_id" and isinstance(v, (str, int, float))}
+            shown = [f"{_clip(k, 40)}: {_clip(v)}" for k, v in list(first.items())[:6]]
+            more = f" ({len(records)} matching entries)" if len(records) > 1 else ""
+            return f"Found {what}{where}{more}", ({"entry": shown} if shown else None)
+        return None
+
+    @classmethod
+    def _audit_step_view(cls, kind: str, tool: str, response: dict[str, Any],
+                         request: Optional[dict[str, Any]] = None) -> tuple[Optional[str], str, Any]:
+        """(summary, status, evidence) of one step for Audit & Logs. The answer, its check and its fix say what was
+        found and fixed ("1 problem found: Total does not match the PO lines"), and a search says what it looked for
+        and found, not just that they happened."""
+        def plural(n: int, word: str) -> str:
+            return f"{n} {word}" + ("" if n == 1 else "s")
+
+        if kind == "tool_call" and tool in ("search_tickets", "find_record"):
+            args = (request or {}).get("arguments")
+            seen = cls._audit_search_view(tool, args if isinstance(args, dict) else {}, response)
+            if seen:
+                return seen[0][:2000], "done", seen[1]
+
+        if kind == "validator":
+            issues = response.get("issues") if isinstance(response.get("issues"), list) else []
+            errors = cls._problems([i for i in issues if not isinstance(i, dict) or i.get("severity") != "warn"])
+            warns = cls._problems([i for i in issues if isinstance(i, dict) and i.get("severity") == "warn"])
+            if errors and not response.get("accepted"):
+                return (f"{plural(len(errors), 'problem')} found: {errors[0]}"[:2000], "review",
+                        {"problems": errors[:10], **({"warnings": warns[:10]} if warns else {})})
+            if warns:
+                return f"Passed, with {plural(len(warns), 'warning')}: {warns[0]}"[:2000], "done", {"warnings": warns[:10]}
+            return "All checks passed", "done", None
+        if kind == "repair":
+            errors = cls._problems(response.get("errors"))
+            if errors:
+                return f"Sent back to fix: {errors[0]}"[:2000], "done", {"to_fix": errors[:10]}
+            return "Sent back to fix", "done", None
+        if kind == "tool_call" and tool == "submit_output" and not response.get("error"):
+            errors = cls._problems(response.get("errors"))
+            if errors:
+                return f"{plural(len(errors), 'problem')} in this answer: {errors[0]}"[:2000], "review", {"problems": errors[:10]}
+            return "Answer accepted", "done", None
+        return cls._audit_step_summary(kind, response), "failed" if response.get("error") else "done", None
+
+    async def _audit_run_end(self, run: dict[str, Any], credits: Optional[float] = None) -> None:
         from app.audit import outbox
 
         if not outbox.enabled():
@@ -920,29 +1050,26 @@ class AgentBuilderRepository:
             reason = run.get("outcome") if outcome == "review" else (error.split(":", 1)[0] if error and outcome == "failed" else None)
             subject_type, subject_id = self._audit_subject(run)
             ticket_no, ticket_link = await self._audit_ticket(run)
+            test = self._audit_test(run)
+            context = ({"correlation_id": run["correlation_id"]} if run.get("correlation_id") else {}) | (ticket_link or {}) \
+                | ({"test": test} if test else {})
             rows = [outbox.run_end(
                 run_id=run["id"], agent=agent, agent_kind="builder", agent_version=version,
                 started_at=run.get("started_at"), finished_at=run.get("finished_at"), outcome=outcome,
                 outcome_reason=str(reason) if reason else None, duration_ms=run.get("latency_ms"),
                 model=run.get("model_ref"), input_tokens=run.get("tokens_in") or None,
-                output_tokens=run.get("tokens_out") or None,
+                output_tokens=run.get("tokens_out") or None, credits=credits,
                 error_code=(error.split(":", 1)[0][:64] if error and outcome == "failed" else None),
-                trigger_type="workflow" if run.get("workflow_id") else "api",
+                trigger_type=self._audit_trigger(run),
                 subject_type=subject_type, subject_id=subject_id, subject_name=ticket_no,
-                context=({"correlation_id": run["correlation_id"]} if run.get("correlation_id") else {}) | (ticket_link or {}) or None,
+                context=context or None,
             )]
-            ticket = f"ticket {ticket_no}" if ticket_no else "a ticket"
-            if outcome == "review":
-                title = f"{agent} sent {ticket} for review" if subject_id else f"{agent} sent the work for review"
-            elif outcome == "failed":
-                title = f"{agent} failed on {ticket}" if subject_id else f"{agent} failed"
-            else:
-                title = f"{agent} finished {ticket}" if subject_id else f"{agent} finished"
+            title = self._audit_title(agent, outcome, bool(subject_id), ticket_no, test)
             rows.append(outbox.event(
                 category="agent", action=f"agent.run_{outcome}", title=title, result=outbox.result_for(outcome),
-                severity="warning" if outcome == "failed" else "info", actor_name=agent, agent=agent,
+                severity="warning" if outcome == "failed" and not test else "info", actor_name=agent, agent=agent,
                 agent_kind="builder", run_id=run["id"], target_type=subject_type, target_id=subject_id,
-                target_name=ticket_no, context=ticket_link,
+                target_name=ticket_no, context=(ticket_link or {}) | ({"test": test} if test else {}) or None,
                 correlation_id=run.get("correlation_id"), created_at=run.get("finished_at"),
             ))
             await outbox.add_many(self._pool, rows)

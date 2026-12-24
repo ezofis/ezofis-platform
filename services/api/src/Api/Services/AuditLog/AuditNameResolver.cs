@@ -61,6 +61,8 @@ public sealed partial class AuditNameResolver(
     /// </summary>
     internal static AuditEventRow AgentTitle(AuditEventRow r)
     {
+        if (TestTitle(r) is { } test)
+            return test;
         if (r.Category != "agent" || r.Action != "agent.run_finished" || string.IsNullOrWhiteSpace(r.Agent))
             return r;
         var agent = r.Agent.Trim();
@@ -91,6 +93,26 @@ public sealed partial class AuditNameResolver(
             return r with { Title = title };
         // "Ocr" is the service's name; people know it as OCR.
         return r with { Title = title, Agent = "OCR", ActorName = Key(r.ActorName ?? "") == "ocr" ? "OCR" : r.ActorName };
+    }
+
+    /// <summary>
+    /// An Agent Builder run on sample data (a test set case or Try it) has no ticket: "AP Invoice finished" read as if a
+    /// ticket was missing. It reads as a test: "AP Invoice answered a test case". Null when the entry is not a test run.
+    /// </summary>
+    internal static AuditEventRow? TestTitle(AuditEventRow r)
+    {
+        if (r.Category != "agent" || string.IsNullOrWhiteSpace(r.Agent) || !r.Action.StartsWith("agent.run_", StringComparison.Ordinal)
+            || !ParseRefs(r.Refs).TryGetValue("Test", out var test) || string.IsNullOrEmpty(test))
+            return null;
+        var agent = r.Agent.Trim();
+        var what = test switch { "evaluation" => "test case", "try" => "Try it run", _ => "test run" };
+        var title = r.Action switch
+        {
+            "agent.run_review" => $"{agent} {what} sent for review",
+            "agent.run_failed" => $"{agent} {what} failed",
+            _ => test == "try" ? $"{agent} answered in Try it" : $"{agent} answered a {what}",
+        };
+        return r with { Title = title };
     }
 
     private static string Key(string agent) =>
