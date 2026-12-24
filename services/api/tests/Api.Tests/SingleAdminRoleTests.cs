@@ -36,7 +36,7 @@ public class SingleAdminRoleTests
     [InlineData("TenantAdmin", "Admin")]
     [InlineData("Tenant Admin", "Admin")]
     [InlineData("Admin", "Admin")]
-    [InlineData("TenantUser", "TenantUser")]
+    [InlineData("TenantUser", "Business User")]
     [InlineData("Lawyers", "Lawyers")]
     public void NormalizeRole_TurnsTheOldOwnerRoleIntoAdmin(string role, string expected) =>
         Assert.Equal(expected, User.NormalizeRole(role));
@@ -74,7 +74,7 @@ public class SingleAdminRoleTests
     [InlineData("TenantAdmin", "Admin")]
     [InlineData("Tenant Admin", "Admin")]
     [InlineData(" Admin ", "Admin")]
-    [InlineData("TenantUser", "TenantUser")]
+    [InlineData("TenantUser", "Business User")]
     [InlineData(null, null)]
     public void TheCatalog_StoresTheOldOwnerRoleAsAdmin(string? role, string? expected) =>
         Assert.Equal(expected, UserTenantRegistry.CatalogRole(role));

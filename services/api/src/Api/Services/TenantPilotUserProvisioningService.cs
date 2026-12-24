@@ -54,7 +54,7 @@ public sealed class TenantPilotUserProvisioningService : ITenantPilotUserProvisi
             ? "AP Agent Pilot"
             : _options.DisplayName.Trim();
         var role = string.IsNullOrWhiteSpace(_options.Role)
-            ? User.RoleTenantUser
+            ? User.RoleBusinessUser
             : _options.Role.Trim();
 
         var (userId, created) = await EnsureTenantUserAsync(

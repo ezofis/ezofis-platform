@@ -236,7 +236,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
             var guest = await _guestProvisioning.EnsureGuestUserAsync(
                 sourceTenantId, recipientEmail, externalOnly, cancellationToken);
             guestUserId = guest.UserId;
-            recipientIsTenantUser = string.Equals(guest.Role, SaaSApp.Users.Domain.Entities.User.RoleTenantUser, StringComparison.OrdinalIgnoreCase);
+            recipientIsTenantUser = SaaSApp.Users.Domain.Entities.User.IsBusinessUserRole(guest.Role);
         }
 
         // Existing tenant users (password/social already set) → isnew=false (skip set-password page).

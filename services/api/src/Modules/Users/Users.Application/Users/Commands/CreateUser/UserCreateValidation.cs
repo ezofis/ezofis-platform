@@ -32,7 +32,7 @@ internal static class UserCreateValidation
     };
 
     public static string ResolveRole(string? role) =>
-        string.IsNullOrWhiteSpace(role) ? User.RoleTenantUser : role.Trim();
+        string.IsNullOrWhiteSpace(role) ? User.RoleBusinessUser : role.Trim();
 
     public static string ResolveLoginType(string? loginType) =>
         string.IsNullOrWhiteSpace(loginType) ? LoginTypePassword : loginType.Trim();

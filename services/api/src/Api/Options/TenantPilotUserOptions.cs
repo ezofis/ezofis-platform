@@ -16,5 +16,5 @@ public sealed class TenantPilotUserOptions
 
     public string DisplayName { get; set; } = "AP Agent Pilot";
 
-    public string Role { get; set; } = "TenantUser";
+    public string Role { get; set; } = "Business User";
 }

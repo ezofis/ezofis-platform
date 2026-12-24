@@ -8,7 +8,7 @@ namespace SaaSApp.Users.Infrastructure.Persistence;
 public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
 {
     /// <summary>
-    /// Categories only Admin gets by default. The builtin TenantUser role never has them
+    /// Categories only Admin gets by default. The builtin Business User role never has them
     /// (removed if present), so e.g. the Settings menu is hidden from ordinary users. Admins can
     /// still grant them to specific users through a custom role.
     /// </summary>
@@ -58,6 +58,60 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
         FROM users."Roles" r
         WHERE r."IsDeleted" = false
         ON CONFLICT ("RoleId", "PermissionKey") DO NOTHING;
+        """;
+
+    /// <summary>
+    /// Renames the builtin TenantUser role to "Business User" in this tenant database: the role row (keeping its permissions,
+    /// menus and members), users' role text and workflow assignments. Safe to run again.
+    /// Mirrored in scripts/postgres/RenameTenantUserToBusinessUser.sql.
+    /// </summary>
+    internal const string RenameTenantUserRoleSql = """
+        DO $$
+        DECLARE
+            v_tbl text;
+        BEGIN
+            -- A deleted role that still holds the new name is moved aside, or the users would end up in a deleted role.
+            UPDATE users."Roles" d SET "Name" = 'Business User (deleted ' || left(d."Id"::text, 8) || ')'
+             WHERE d."Name" = 'Business User' AND d."IsDeleted"
+               AND EXISTS (SELECT 1 FROM users."Roles" o
+                            WHERE o."TenantId" = d."TenantId" AND o."Name" = 'TenantUser' AND NOT o."IsDeleted");
+
+            UPDATE users."Roles" r SET "Name" = 'Business User', "Description" = 'Standard business user.'
+             WHERE r."Name" = 'TenantUser'
+               AND NOT EXISTS (SELECT 1 FROM users."Roles" x WHERE x."TenantId" = r."TenantId" AND x."Name" = 'Business User');
+
+            -- Both exist (an older server created TenantUser again): move its members, then hide it.
+            INSERT INTO users."UserRoles" ("RoleId", "UserId", "TenantId")
+            SELECT n."Id", ur."UserId", n."TenantId"
+              FROM users."UserRoles" ur
+              JOIN users."Roles" o ON o."Id" = ur."RoleId" AND o."Name" = 'TenantUser'
+              JOIN users."Roles" n ON n."TenantId" = o."TenantId" AND n."Name" = 'Business User'
+             WHERE NOT EXISTS (SELECT 1 FROM users."UserRoles" x WHERE x."RoleId" = n."Id" AND x."UserId" = ur."UserId");
+            DELETE FROM users."UserRoles" WHERE "RoleId" IN (SELECT "Id" FROM users."Roles" WHERE "Name" = 'TenantUser');
+            UPDATE users."Roles" SET "IsDeleted" = true WHERE "Name" = 'TenantUser' AND "IsDeleted" = false;
+
+            -- Users."Role" can list several roles, comma separated.
+            UPDATE users."Users"
+               SET "Role" = array_to_string(array_replace(regexp_split_to_array("Role", '\s*,\s*'), 'TenantUser', 'Business User'), ',')
+             WHERE 'TenantUser' = ANY (regexp_split_to_array("Role", '\s*,\s*'));
+
+            IF to_regclass('workflow."WorkflowSteps"') IS NOT NULL THEN
+                UPDATE workflow."WorkflowSteps" SET "AssignedToRole" = 'Business User' WHERE "AssignedToRole" = 'TenantUser';
+            END IF;
+            IF to_regclass('workflow."WorkflowApprovals"') IS NOT NULL THEN
+                UPDATE workflow."WorkflowApprovals" SET "AssignedToRole" = 'Business User' WHERE "AssignedToRole" = 'TenantUser';
+            END IF;
+            IF to_regclass('workflow."WorkflowSlas"') IS NOT NULL THEN
+                UPDATE workflow."WorkflowSlas" SET "EscalateToRole" = 'Business User' WHERE "EscalateToRole" = 'TenantUser';
+            END IF;
+            FOR v_tbl IN
+                SELECT c.table_name FROM information_schema.columns c
+                 WHERE c.table_schema = 'workflow' AND c.table_name LIKE 'workflow_step_instances_%' AND c.column_name = 'assigned_to_role'
+            LOOP
+                EXECUTE format('UPDATE workflow.%I SET assigned_to_role = %L WHERE assigned_to_role = %L',
+                               v_tbl, 'Business User', 'TenantUser');
+            END LOOP;
+        END $$;
         """;
 
     private readonly UsersDbContext _context;
@@ -126,14 +180,14 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
         var roles = await EnsureRolesExistAsync(context, tenantId, cancellationToken);
         await UsersSchemaEnsurer.EnsureRoleMenusTablesAsync(context, cancellationToken);
         await EnsureRoleMenusAsync(context, tenantId, roles.Admin.Id, cancellationToken);
-        await EnsureRoleMenusAsync(context, tenantId, roles.TenantUser.Id, cancellationToken);
+        await EnsureRoleMenusAsync(context, tenantId, roles.BusinessUser.Id, cancellationToken);
         await SyncAllMembershipsAsync(context, tenantId, roles, cancellationToken);
     }
 
     /// <summary>The builtin roles. There is one admin role, Admin: the old owner role TenantAdmin is no longer created.</summary>
-    private sealed record BuiltinRoles(Role Admin, Role TenantUser)
+    private sealed record BuiltinRoles(Role Admin, Role BusinessUser)
     {
-        public IEnumerable<Guid> Ids => [Admin.Id, TenantUser.Id];
+        public IEnumerable<Guid> Ids => [Admin.Id, BusinessUser.Id];
     }
 
     private static async Task<BuiltinRoles> EnsureRolesExistAsync(
@@ -141,20 +195,23 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
         Guid tenantId,
         CancellationToken cancellationToken)
     {
+        // Before the roles are looked up by name, so an existing TenantUser role is renamed, not duplicated.
+        await context.Database.ExecuteSqlRawAsync(RenameTenantUserRoleSql, cancellationToken);
+
         var adminRole = await GetOrCreateBuiltinRoleAsync(
             context,
             tenantId,
             User.RoleAdmin,
             "Administrator. Full access to everything in the organization.",
             cancellationToken);
-        var tenantUserRole = await GetOrCreateBuiltinRoleAsync(
+        var businessUserRole = await GetOrCreateBuiltinRoleAsync(
             context,
             tenantId,
-            User.RoleTenantUser,
-            "Standard tenant user.",
+            User.RoleBusinessUser,
+            "Standard business user.",
             cancellationToken,
             excludedKeys: AdminOnlyCategoryKeys);
-        return new BuiltinRoles(adminRole, tenantUserRole);
+        return new BuiltinRoles(adminRole, businessUserRole);
     }
 
     private static async Task<Role> GetOrCreateBuiltinRoleAsync(
@@ -200,7 +257,7 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
             }
             else
             {
-                // TenantUser: grant each category once (when it is new), so a permission an
+                // Business User: grant each category once (when it is new), so a permission an
                 // admin removed in Roles is not added back on the next tenant ensure.
                 await GrantNewCategoriesOnceAsync(context, existing, categoryKeys, cancellationToken);
             }
@@ -302,7 +359,7 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
             role.AssignPermissions(missing);
     }
 
-    /// <summary>Drop admin-only categories a builtin role was granted earlier (e.g. settings on TenantUser).</summary>
+    /// <summary>Drop admin-only categories a builtin role was granted earlier (e.g. settings on Business User).</summary>
     private static void RemoveExcludedPermissions(Role role, IReadOnlySet<string>? excludedKeys)
     {
         if (excludedKeys is { Count: > 0 })
@@ -354,7 +411,7 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
     }
 
     /// <summary>
-    /// Builtin role a user's Users.Role maps to (Admin, TenantUser), or null for custom roles. The old owner role name
+    /// Builtin role a user's Users.Role maps to (Admin, Business User), or null for custom roles. The old owner role name
     /// TenantAdmin maps to Admin, so a user not migrated yet is linked to Admin and gets what Admin is given (MCP included).
     /// </summary>
     private static Guid? BuiltinRoleIdFor(string? roleName, BuiltinRoles roles)
@@ -362,8 +419,8 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
         var trimmed = roleName?.Trim();
         if (User.IsAdminRole(trimmed))
             return roles.Admin.Id;
-        if (string.Equals(trimmed, User.RoleTenantUser, StringComparison.OrdinalIgnoreCase))
-            return roles.TenantUser.Id;
+        if (User.IsBusinessUserRole(trimmed))
+            return roles.BusinessUser.Id;
         return null;
     }
 
@@ -375,7 +432,7 @@ public sealed class BuiltinRoleProvisioning : IBuiltinRoleProvisioning
     {
         var users = await context.Users
             .AsNoTracking()
-            .Where(u => u.Role == User.RoleTenantAdmin || u.Role == User.RoleAdmin || u.Role == User.RoleTenantUser)
+            .Where(u => u.Role == User.RoleTenantAdmin || u.Role == User.RoleAdmin || u.Role == User.RoleBusinessUser)
             .Select(u => new { u.Id, u.Role })
             .ToListAsync(cancellationToken);
 

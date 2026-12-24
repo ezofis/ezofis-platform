@@ -220,7 +220,7 @@ public sealed class UserRepository : IUserRepository
             if (remaining.Count == originalParts.Count)
                 continue;
 
-            var newRole = remaining.Count == 0 ? User.RoleTenantUser : string.Join(",", remaining);
+            var newRole = remaining.Count == 0 ? User.RoleBusinessUser : string.Join(",", remaining);
             user.Update(role: newRole);
             updated.Add((user.Email, newRole));
         }
