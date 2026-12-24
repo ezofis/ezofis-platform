@@ -96,7 +96,7 @@ internal static class ApDashboardBuilder
     DateTime rangeStartUtc,
     DateTime rangeEndUtc)
   {
-    var invoiced = invoices.Sum(i => i.Amount);
+    var invoiced = invoices.Where(i => !IsDuplicate(i.PaymentStatus)).Sum(i => i.Amount);
     if (invoiced <= 0)
       return null;
 
@@ -804,9 +804,14 @@ internal static class ApDashboardBuilder
       _ => "vs last month"
     };
 
-  /// <summary>Still to be paid: neither paid nor rejected.</summary>
+  /// <summary>Still to be paid: not paid, rejected, or held as a duplicate.</summary>
   private static bool IsOpen(string status) =>
-    !IsPaid(status) && !string.Equals(status, "rejected", StringComparison.OrdinalIgnoreCase);
+    !IsPaid(status)
+    && !string.Equals(status, "rejected", StringComparison.OrdinalIgnoreCase)
+    && !IsDuplicate(status);
+
+  private static bool IsDuplicate(string status) =>
+    string.Equals(status, "duplicate", StringComparison.OrdinalIgnoreCase);
 
   private static bool IsPaid(string status) =>
     string.Equals(status, "paid", StringComparison.OrdinalIgnoreCase)
