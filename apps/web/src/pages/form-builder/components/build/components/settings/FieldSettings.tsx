@@ -5,7 +5,7 @@ import Icon from '@/components/base/icon/Icon'
 import { getFieldTypeName } from '@/helpers/fieldTypeNames'
 import { useBuilderUiStore } from '@/pages/form-builder/store/builderUiStore'
 import { useFormStore } from '@/pages/form-builder/store/formStore'
-import cn from '@/utils/cn'
+import FieldPanelHeader from './FieldPanelHeader'
 import GeneralSettings from './sections/GeneralSettings'
 import QuestionSettings from './sections/QuestionSettings'
 
@@ -113,25 +113,27 @@ const FieldSettings = () => {
   if (selectionType === 'question' && !activeQuestion) return null
 
   return (
-    <div
-      className={cn(
-        'animate-in slide-in-from-right flex h-full flex-col border-l border-gray-3 bg-surface font-inter shadow-xl transition-all duration-300',
-        isNewUi ? 'w-[440px]' : 'w-[400px]',
+    <div className='animate-in slide-in-from-right flex h-full w-full flex-col border-l border-gray-3 bg-surface font-inter shadow-xl transition-all duration-300'>
+      {isNewUi && selectionType === 'question' && activeQuestion ? (
+        <FieldPanelHeader
+          icon={FIELD_ICONS[activeQuestion.type] || 'lucide:settings-2'}
+          question={activeQuestion}
+        />
+      ) : (
+        <SettingsHeader
+          activeQuestion={activeQuestion}
+          handleLabelSave={handleLabelSave}
+          headerLabel={headerLabel}
+          icon={getIcon()}
+          inputRef={inputRef}
+          isEditingLabel={isEditingLabel}
+          selectionType={selectionType}
+          title={getTitle()}
+          setHeaderLabel={setHeaderLabel}
+          setIsEditingLabel={setIsEditingLabel}
+          setSidebarOpen={setSidebarOpen}
+        />
       )}
-    >
-      <SettingsHeader
-        activeQuestion={activeQuestion}
-        handleLabelSave={handleLabelSave}
-        headerLabel={headerLabel}
-        icon={getIcon()}
-        inputRef={inputRef}
-        isEditingLabel={isEditingLabel}
-        selectionType={selectionType}
-        title={getTitle()}
-        setHeaderLabel={setHeaderLabel}
-        setIsEditingLabel={setIsEditingLabel}
-        setSidebarOpen={setSidebarOpen}
-      />
 
       {renderContent()}
     </div>

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import type { FieldSettingsTab } from '../components/common/fieldSettingsTabs'
 
 /**
  * Which field settings UI the form builder shows. "new" is the tabbed panel
@@ -10,16 +11,24 @@ import { persist } from 'zustand/middleware'
 export type BuilderUi = 'classic' | 'new'
 
 interface BuilderUiState {
+  /** The open tab of the new field panel (not kept between visits). */
+  fieldTab: FieldSettingsTab
   ui: BuilderUi
+  setFieldTab: (tab: FieldSettingsTab) => void
   setUi: (ui: BuilderUi) => void
 }
 
 export const useBuilderUiStore = create<BuilderUiState>()(
   persist(
     (set) => ({
+      fieldTab: 'setup',
       ui: 'new',
+      setFieldTab: (fieldTab) => set({ fieldTab }),
       setUi: (ui) => set({ ui }),
     }),
-    { name: 'ezofis-form-builder-ui' },
+    {
+      name: 'ezofis-form-builder-ui',
+      partialize: (state) => ({ ui: state.ui }),
+    },
   ),
 )
