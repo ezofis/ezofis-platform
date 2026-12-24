@@ -89,7 +89,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: tag
         run: echo "value=nonprod-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v7
         with:
           context: ./apps/web
           file: ./apps/web/Dockerfile
@@ -134,7 +134,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: tag
         run: echo "value=nonprod-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v7
         with:
           context: ./services/api
           file: ./services/api/Dockerfile
@@ -163,7 +163,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: tag
         run: echo "value=nonprod-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v7
         with:
           context: ./services/agents
           file: ./services/agents/Dockerfile
@@ -195,7 +195,7 @@ jobs:
       # The tool catalogue (services/mcp/generated/tools.json) is baked into the image, so the MCP server always ships with
       # the same tag as the API whose routes it describes (design 3.3). The container runs only when the repository
       # variable NONPROD_MCP_SIDECAR is true (deploy-nonprod.yml); building it costs nothing at run time.
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v7
         with:
           context: ./services/mcp
           file: ./services/mcp/Dockerfile

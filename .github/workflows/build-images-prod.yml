@@ -59,7 +59,7 @@ jobs:
           for svc in api agents; do
             docker buildx imagetools create -t "$IMAGE_BASE/$svc:$PROD" "$IMAGE_BASE/$svc:$SOURCE"
           done
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@v7
         with:
           context: ./apps/web
           file: ./apps/web/Dockerfile
