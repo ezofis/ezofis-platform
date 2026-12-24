@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useCallback, useContext, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import {
   agentDataApi,
   AgentDataIssues,
@@ -42,12 +42,18 @@ export default function AgentKnowledgeEditor({
   const disabled = Boolean(disabledReason)
   const ruleCount = overview?.rule_sets.length ?? 0
 
+  // Only the newest load counts: an older request that is cancelled or fails later must not replace a good answer
+  // with "The knowledge could not be loaded".
+  const loadSeq = useRef(0)
   const load = useCallback(async () => {
+    const mine = ++loadSeq.current
     try {
-      setOverview(await agentDataApi.overview(slug))
+      const next = await agentDataApi.overview(slug)
+      if (mine !== loadSeq.current) return
+      setOverview(next)
       setFailed(false)
     } catch {
-      setFailed(true)
+      if (mine === loadSeq.current) setFailed(true)
     }
   }, [slug])
   useEffect(() => {
@@ -87,7 +93,7 @@ export default function AgentKnowledgeEditor({
             {disabledReason ? (
               <p className='text-11 text-gray-9'>{disabledReason}</p>
             ) : null}
-            {failed ? (
+            {failed && !overview ? (
               <p
                 className='text-12 text-red-10'
                 role='alert'

@@ -163,3 +163,36 @@ async def test_a_master_with_one_row_per_received_item():
 ])
 async def test_each_check_catches_its_mistake(vid, out):
     assert vid in await V.issues(await V.finalized(out))
+
+
+# ------------------------------------------------------------------ the comment agrees with the cards
+@pytest.mark.parametrize("claim", ["Lines match; 3-way: OK.", "PO matched. Three-way match is fine.", "All goods were received."])
+async def test_a_comment_that_calls_a_short_receipt_ok_is_sent_back(claim):
+    out = matched([receipt(paper=1.0)], found(entry(paper=1)))
+    out["reason"] = claim
+    done = await V.finalized(out)
+    assert "A6-COMMENT-AGREES-WITH-RECEIPTS" in await V.issues(done)
+    out["reason"], out["ai_insight"] = "PO PO-500 found; totals agree.", claim
+    assert "A6-COMMENT-AGREES-WITH-RECEIPTS" in await V.issues(await V.finalized(out))
+
+
+async def test_a_comment_that_leaves_receipts_out_or_says_not_matched_passes():
+    for text in ["PO PO-500 found; totals agree.", "3-way: not matched, billed more than received."]:
+        out = matched([receipt(paper=1.0)], found(entry(paper=1)))
+        out["reason"] = text
+        assert "A6-COMMENT-AGREES-WITH-RECEIPTS" not in await V.issues(await V.finalized(out))
+    out = matched([receipt()], found(entry()))  # everything received: saying so is true
+    out["reason"] = "3-way: OK."
+    assert "A6-COMMENT-AGREES-WITH-RECEIPTS" not in await V.issues(await V.finalized(out))
+
+
+def test_an_old_copy_drops_the_false_claim_and_keeps_the_rest():
+    from app.agent_builder.tools.builtin import drop_false_receipt_claims
+
+    out = {"ap_receipt_lowers": True, "reason": "PO found. 3-way: OK. Billed 2, received 1 of Copy paper.",
+           "ai_insight": "All lines were received", "ap_result": {"reason": "Lines match; 3-way: OK; totals agree.", "decision": "PARTIALLY_MATCHED"}}
+    got = drop_false_receipt_claims(out)
+    assert got["reason"] == "PO found. Billed 2, received 1 of Copy paper."
+    assert got["ai_insight"] == ""
+    assert got["ap_result"] == {"reason": "Lines match; totals agree.", "ai_insight": None, "decision": "PARTIALLY_MATCHED"}
+    assert drop_false_receipt_claims({**out, "ap_receipt_lowers": False}) == {**out, "ap_receipt_lowers": False}

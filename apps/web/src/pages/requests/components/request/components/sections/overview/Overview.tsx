@@ -6423,8 +6423,12 @@ const Overview = (props: any) => {
                                     activeBackOrderTab
                                   ] || {}
                             const items = currentData?.missing_qty_by_item || []
+                            // The invoice's own currency first (a CAD invoice shows CAD), then the PO's, then "$".
                             const currencySymbol =
-                              agentData?.po_row?.Currency || '$'
+                              agentData?.['Extracted Invoice JSON']
+                                ?.invoice_header?.Currency ||
+                              agentData?.po_row?.Currency ||
+                              '$'
 
                             const totalInvoiceAmt = items.reduce(
                               (sum: number, r: any) => {

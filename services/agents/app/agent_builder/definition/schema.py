@@ -532,7 +532,8 @@ class AgentDefinition(_Strict):
             if n in agents:
                 problems.append(f"web-service tool {n!r} has the same name as an agent tool")
         dupes("connected-system tool name", [t.name for t in (self.connector_tools or [])])
-        dupes("master of a connected-system tool", [t.master for t in (self.connector_tools or [])])
+        # Only tools that are on read a master (resolve_connector_tools skips the others): an Off QuickBooks tool must not block Xero.
+        dupes("master of a connected-system tool", [t.master for t in (self.connector_tools or []) if t.enabled])
         record_names = {r.name for r in (self.records or [])}
         for t in self.connector_tools or []:
             if t.master not in record_names:
