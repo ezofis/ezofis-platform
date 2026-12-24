@@ -75,6 +75,12 @@ public sealed class WorkflowInstance : Entity<Guid>, ITenantEntity
         };
     }
 
+    /// <summary>
+    /// Keeps a loaded instance in step after its number was rendered again (see the request renumber
+    /// service, which writes the column; saving the instance does not).
+    /// </summary>
+    public void Renumber(string referenceNumber) => ReferenceNumber = referenceNumber;
+
     /// <summary>Start the workflow instance.</summary>
     public void Start()
     {

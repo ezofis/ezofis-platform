@@ -28680,7 +28680,7 @@
           "required": false
         },
         "previewValues": [],
-        "processNumberPrefix": "[{\"id\":\"dVpL7d6rUoCRcMPXNGAH7\",\"key\":\"seperator\",\"value\":\"-\"},{\"id\":\"TNycKqn959zg9lNKbSEBD\",\"key\":\"reset\",\"value\":\"year\"},{\"id\":\"aMgmrPwZDVc_eNu47EiyX\",\"key\":\"prefix\",\"value\":\"REQ\"},{\"id\":\"3lvbuL5DGV9JxaHj9QUb6\",\"key\":\"autoIncrement\",\"value\":1}]",
+        "processNumberPrefix": "[{\"id\":\"dVpL7d6rUoCRcMPXNGAH7\",\"key\":\"seperator\",\"value\":\"-\"},{\"id\":\"TNycKqn959zg9lNKbSEBD\",\"key\":\"reset\",\"value\":\"year\"},{\"id\":\"aMgmrPwZDVc_eNu47EiyX\",\"key\":\"prefix\",\"value\":\"INV\"},{\"id\":\"Qm4t7Yc2KdR9sLxVbN1eA\",\"key\":\"year\",\"value\":\"yyyy\"},{\"id\":\"Hn6wPz3FgT8uJkE5rDqS0\",\"key\":\"formColumn\",\"value\":\"Invoice No\"},{\"id\":\"3lvbuL5DGV9JxaHj9QUb6\",\"key\":\"autoIncrement\",\"value\":4}]",
         "requestTabs": [],
         "requestTitleField": null,
         "scheduleReport": {},

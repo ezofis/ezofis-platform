@@ -29,7 +29,7 @@ public sealed class WorkflowTicketNumberService : IWorkflowTicketNumberService
         _formJsonStorage = formJsonStorage;
     }
 
-    public async Task<string> AllocateNextAsync(
+    public async Task<RequestNumberAllocation> AllocateNextAsync(
         Guid workflowId,
         IReadOnlyDictionary<string, string>? formValues = null,
         string? formId = null,
@@ -43,7 +43,7 @@ public sealed class WorkflowTicketNumberService : IWorkflowTicketNumberService
         // Form values are read before the counter transaction, which should stay short.
         var formColumnValues = format.Template is null
             ? new Dictionary<string, string>()
-            : await ResolveFormColumnValuesAsync(format.Template, formValues, formId, cancellationToken);
+            : await ResolveFormColumnValuesAsync(_formJsonStorage, format.Template, formValues, formId, cancellationToken);
 
         var connectionString = _tenantContext.ConnectionString
             ?? throw new InvalidOperationException("Tenant connection string not resolved.");
@@ -77,9 +77,15 @@ public sealed class WorkflowTicketNumberService : IWorkflowTicketNumberService
             }
 
             await transaction.CommitAsync(cancellationToken);
-            return format.Template is null
-                ? format.Format(next)
-                : WorkflowRequestNumberTemplate.Render(format.Template, next, DateTime.UtcNow, formColumnValues);
+            var now = DateTime.UtcNow;
+            if (format.Template is null)
+                return new RequestNumberAllocation(format.Format(next), next, now, FollowsFormValue: false);
+
+            return new RequestNumberAllocation(
+                WorkflowRequestNumberTemplate.RenderAllocated(format.Template, next, now, formColumnValues),
+                next,
+                now,
+                WorkflowRequestNumberTemplate.FormColumnLabels(format.Template).Count > 0);
         }
         catch
         {
@@ -92,7 +98,8 @@ public sealed class WorkflowTicketNumberService : IWorkflowTicketNumberService
     /// Field label → submitted value for the fields a Form Column token lists. The token stores the
     /// field's label, so the form is read to find that field's jsonId in the submitted values.
     /// </summary>
-    private async Task<Dictionary<string, string>> ResolveFormColumnValuesAsync(
+    internal static async Task<Dictionary<string, string>> ResolveFormColumnValuesAsync(
+        IFormJsonStorageService? formJsonStorage,
         IReadOnlyList<RequestNumberToken> template,
         IReadOnlyDictionary<string, string>? formValues,
         string? formId,
@@ -104,12 +111,12 @@ public sealed class WorkflowTicketNumberService : IWorkflowTicketNumberService
             return result;
 
         IReadOnlyList<WorkflowConnectorPrefill.FormField> fields = [];
-        if (_formJsonStorage is not null && !string.IsNullOrWhiteSpace(formId))
+        if (formJsonStorage is not null && !string.IsNullOrWhiteSpace(formId))
         {
             try
             {
                 fields = WorkflowConnectorPrefill.ReadFields(
-                    await _formJsonStorage.GetFormJsonAsync(formId, cancellationToken));
+                    await formJsonStorage.GetFormJsonAsync(formId, cancellationToken));
             }
             catch (Exception) when (!cancellationToken.IsCancellationRequested)
             {
@@ -132,11 +139,19 @@ public sealed class WorkflowTicketNumberService : IWorkflowTicketNumberService
         return result;
     }
 
+    /// <summary>The format's tokens when it is rendered as a template (see <see cref="WorkflowRequestNumberTemplate"/>), else null.</summary>
+    internal static IReadOnlyList<RequestNumberToken>? ReadTemplate(string? workflowJson) => ReadFormat(workflowJson).Template;
+
     private async Task<ProcessNumberFormat> ResolveFormatAsync(
         Guid workflowId,
         CancellationToken cancellationToken)
     {
         var rawJson = await _workflowJsonStorage.GetWorkflowJsonAsync(workflowId, cancellationToken);
+        return ReadFormat(rawJson);
+    }
+
+    private static ProcessNumberFormat ReadFormat(string? rawJson)
+    {
         if (string.IsNullOrWhiteSpace(rawJson))
             return ProcessNumberFormat.Default;
 
