@@ -860,17 +860,6 @@ Respond ONLY with JSON shape: { "name": string, "description": string, "blocks":
   return localWorkflow(promptText)
 }
 
-/** The built-in drafts, used when the AI service is not set up or fails. */
-function localWorkflow(promptText: string): any {
-  const draft = buildLocalWorkflowConfig(promptText)
-  const linked = ensureStartAndEndNodes(draft.blocks, draft.rules)
-  // The AP setup already names its own actions.
-  const steps = isAccountsPayablePrompt(promptText)
-    ? linked
-    : addApprovalActions(linked.blocks, linked.rules)
-  return { ...draft, ...steps }
-}
-
 export function shortenDescription(input: string, maxChars = 75): string {
   if (!input) return ''
 
@@ -964,4 +953,15 @@ export function shortenWorkflowName(input: string): string {
       return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
     })
     .join(' ')
+}
+
+/** The built-in drafts, used when the AI service is not set up or fails. */
+function localWorkflow(promptText: string): any {
+  const draft = buildLocalWorkflowConfig(promptText)
+  const linked = ensureStartAndEndNodes(draft.blocks, draft.rules)
+  // The AP setup already names its own actions.
+  const steps = isAccountsPayablePrompt(promptText)
+    ? linked
+    : addApprovalActions(linked.blocks, linked.rules)
+  return { ...draft, ...steps }
 }

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-
 import {
   addApprovalActions,
   blankWorkflowPayload,
@@ -8,8 +7,8 @@ import {
 
 const block = (id: string, type: string, label: string) => ({
   id,
-  settings: { label },
   type,
+  settings: { label },
 })
 const link = (fromBlockId: string, toBlockId: string, action = 'Submit') => ({
   action,

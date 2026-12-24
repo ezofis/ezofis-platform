@@ -101,10 +101,10 @@ export function addApprovalActions(
         icon: 'mdi-close-circle',
         id: rejectedId,
         left: Number(step.left) || 280,
-        settings: { label: 'Rejected' },
         top: (Number(step.top) || 70) + 180,
         type: 'END',
         width: 175,
+        settings: { label: 'Rejected' },
       })
     }
 
