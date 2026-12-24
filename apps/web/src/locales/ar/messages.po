@@ -79,7 +79,7 @@ msgstr ""
 
 #. placeholder {0}: range.start
 #. placeholder {1}: range.end
-#: src/pages/requests/components/request/Request.tsx:2906
+#: src/pages/requests/components/request/Request.tsx:2895
 msgid "\"{fieldLabel}\" must be between {0} and {1}."
 msgstr ""
 
@@ -245,7 +245,7 @@ msgid "{0} column · click to add"
 msgstr ""
 
 #. placeholder {0}: bar.pct
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2604
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2607
 msgid "{0} conversion"
 msgstr "{0} التحويل"
 
@@ -742,7 +742,7 @@ msgstr ""
 #~ msgid "{earlierCount} not exported"
 #~ msgstr ""
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1030
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1028
 msgid "{earlierCount} not saved"
 msgstr ""
 
@@ -1131,7 +1131,7 @@ msgstr ""
 msgid "{noun} “{thing}” was deleted"
 msgstr ""
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1035
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1033
 msgid "{olderThanWeekCount} older than 7 days"
 msgstr ""
 
@@ -1238,11 +1238,11 @@ msgstr ""
 msgid "{previewEmail} owns no tenants."
 msgstr ""
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:906
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:904
 msgid "{primaryCount} files"
 msgstr ""
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:925
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:923
 msgid "{primaryCount} queued"
 msgstr ""
 
@@ -1964,7 +1964,7 @@ msgstr ""
 msgid "1. Put your key in the {MCP_KEY_ENV} environment variable, for example in your shell profile. Never paste the key into a project file: MCP settings files are often committed."
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2568
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2571
 msgid "1. Received"
 msgstr "1. مستلم"
 
@@ -1990,7 +1990,7 @@ msgstr "دقة 100%"
 msgid "10s"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2587
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2590
 msgid "142 inv"
 msgstr "142 فاتورة"
 
@@ -2010,7 +2010,7 @@ msgstr ""
 msgid "2. Enter the 6-digit code from the app"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2574
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2577
 msgid "2. Extracted"
 msgstr "2. مستخرج"
 
@@ -2022,7 +2022,7 @@ msgstr ""
 #~ msgid "2. What it does"
 #~ msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2581
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2584
 msgid "210 inv"
 msgstr "210 فاتورة"
 
@@ -2030,15 +2030,15 @@ msgstr "210 فاتورة"
 msgid "24 hours"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2575
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2578
 msgid "248 inv"
 msgstr "248 فاتورة"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2569
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2572
 msgid "266 inv"
 msgstr "266 فاتورة"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2580
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2583
 msgid "3. Approved"
 msgstr "3. معتمد"
 
@@ -2054,7 +2054,7 @@ msgstr ""
 msgid "4 fields"
 msgstr "4 حقول"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2586
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2589
 msgid "4. Posted"
 msgstr "4. مرحّل"
 
@@ -2081,11 +2081,11 @@ msgstr ""
 msgid "6-digit code"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2542
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2545
 msgid "6.1 days"
 msgstr "6.1 أيام"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2774
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2777
 msgid "9 vendors"
 msgstr "9 موردين"
 
@@ -2165,8 +2165,8 @@ msgstr ""
 msgid "A field was renamed. Checks and the headline follow it. Workflow steps that fill a form from it, and saved test cases, still use the old name: check them before you publish."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:2821
-#: src/pages/requests/components/request/Request.tsx:3859
+#: src/pages/requests/components/request/Request.tsx:2810
+#: src/pages/requests/components/request/Request.tsx:3854
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:732
 msgid "A file is still uploading. Please wait for it to finish."
 msgstr ""
@@ -2572,7 +2572,7 @@ msgstr ""
 msgid "Acknowledged"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2318
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2321
 #: src/pages/reports/components/UserActivityModal.tsx:210
 #: src/pages/settings/components/Folders/FolderRetention.tsx:227
 #: src/pages/settings/components/Folders/FolderRetention.tsx:232
@@ -2609,7 +2609,7 @@ msgid "Action Time"
 msgstr ""
 
 #: src/pages/agents/list/AgentsListPage.tsx:220
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2236
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2239
 #: src/pages/forms/FormEntriesPage.tsx:2631
 #: src/pages/forms/FormsPage.tsx:338
 #: src/pages/reports/components/ReportsListView.tsx:291
@@ -3463,7 +3463,7 @@ msgstr ""
 msgid "Add your purchase orders"
 msgstr ""
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:123
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:126
 msgid "Add your signature to continue."
 msgstr ""
 
@@ -3979,8 +3979,8 @@ msgstr "رؤى الذكاء الاصطناعي"
 msgid "AI Insights · {value}% confidence"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1217
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2075
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1220
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2078
 msgid "AI insights are paused until you upgrade."
 msgstr ""
 
@@ -4072,8 +4072,8 @@ msgstr ""
 msgid "AI-generated document analysis"
 msgstr "تحليل المستندات التي تم إنشاؤها بواسطة الذكاء الاصطناعي"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1180
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2038
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1183
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2041
 msgid "AI-generated insights"
 msgstr "رؤى مولّدة بالذكاء الاصطناعي"
 
@@ -4094,7 +4094,7 @@ msgstr ""
 msgid "Alert when it reaches"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2384
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2387
 msgid "ALERT: Potential duplicate invoice match. Review before release."
 msgstr "تنبيه: تطابق فاتورة مكررة محتمل. راجع قبل الإصدار."
 
@@ -4519,8 +4519,8 @@ msgstr ""
 msgid "Always the latest"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1105
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2232
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1108
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2235
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:155
 #: src/pages/requests/components/request/components/sections/overview/LineItemTable.tsx:645
 #: src/pages/requests/components/Table.tsx:51
@@ -4588,7 +4588,7 @@ msgid "An error occurred during indexing."
 msgstr ""
 
 #. placeholder {0}: e.message || e
-#: src/pages/requests/components/request/Request.tsx:3471
+#: src/pages/requests/components/request/Request.tsx:3466
 msgid "An error occurred: {0}"
 msgstr "حدث خطأ: {0}"
 
@@ -4715,7 +4715,7 @@ msgstr ""
 msgid "Another element on this page already uses that name."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:2941
+#: src/pages/requests/components/request/Request.tsx:2930
 msgid "another form"
 msgstr ""
 
@@ -4837,19 +4837,19 @@ msgstr "مركز قيادة الحسابات الدائنة"
 msgid "AP Invoice agent"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1355
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1358
 msgid "AP spending"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1286
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1289
 msgid "AP Spending & Cash Position"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1358
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1361
 msgid "AP spending by period"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1289
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1292
 msgid "AP spending trend · upcoming cash needs"
 msgstr ""
 
@@ -4857,7 +4857,7 @@ msgstr ""
 msgid "AP team (group)"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2213
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2216
 msgid "AP workbench — prioritized queue"
 msgstr "منصة الحسابات الدائنة — قائمة أولويات"
 
@@ -5006,7 +5006,7 @@ msgstr ""
 msgid "Approval"
 msgstr "موافقة"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2615
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2618
 msgid "Approval delay heat map"
 msgstr "خريطة حرارية لتأخير الاعتماد"
 
@@ -5064,7 +5064,7 @@ msgstr ""
 msgid "Approve selected"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2717
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2720
 #: src/pages/portal/components/PortalHome.tsx:168
 #: src/pages/portal/components/PortalHome.tsx:238
 #: src/pages/portal/components/PortalHome.tsx:243
@@ -5101,7 +5101,7 @@ msgstr ""
 msgid "Approver"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2618
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2621
 msgid "Approver delay averages over weeks"
 msgstr "متوسط تأخير المعتمدين عبر الأسابيع"
 
@@ -5651,8 +5651,8 @@ msgstr ""
 msgid "Auto-tag"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1183
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2041
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1186
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2044
 msgid "Auto-updates with your filters — the ledger's margin notes"
 msgstr "يُحدَّث تلقائياً مع عوامل التصفية — ملاحظات هامش دفتر الحسابات"
 
@@ -5719,7 +5719,7 @@ msgstr ""
 msgid "Average seconds per step (busiest agent; pick an agent above to see its steps)"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2539
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2542
 msgid "Avg Approval Days"
 msgstr "متوسط أيام الاعتماد"
 
@@ -6478,7 +6478,7 @@ msgstr ""
 msgid "Buttons on the request list that open a saved report, alone or grouped in a menu."
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2235
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2238
 #: src/pages/requests/components/request/components/newrequest/poFlow/components/EditFieldMappings.tsx:55
 #: src/pages/requests/utils/localizeRequestUi.ts:8
 msgid "Buyer"
@@ -6705,7 +6705,7 @@ msgstr ""
 #: src/pages/portal/components/PortalWizard.tsx:1738
 #: src/pages/reports/components/ReportHighlightsPanel.tsx:170
 #: src/pages/reports/components/ReportsListView.tsx:465
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:185
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:196
 #: src/pages/requests/components/request/components/agent-result/AgentRerunDialog.tsx:182
 #: src/pages/requests/components/request/components/generic-overview/AttachmentSignAction.tsx:233
 #: src/pages/requests/components/request/components/generic-overview/AttachmentSplitView.tsx:299
@@ -6848,15 +6848,15 @@ msgstr ""
 msgid "Cases that will be added"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2486
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2489
 msgid "Cash required"
 msgstr "النقد المطلوب"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2467
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2470
 msgid "Cash required — next 7 days"
 msgstr "النقد المطلوب — الأيام السبعة القادمة"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2176
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2179
 msgid "Cash This Week"
 msgstr "النقد هذا الأسبوع"
 
@@ -8072,7 +8072,7 @@ msgstr ""
 msgid "Click a column to add it"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2671
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2674
 msgid "Click a slice to open matching list"
 msgstr "انقر على شريحة لفتح القائمة المطابقة"
 
@@ -8080,7 +8080,7 @@ msgstr "انقر على شريحة لفتح القائمة المطابقة"
 msgid "click a step to see the evidence"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2794
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2797
 msgid "Click a supplier's bar to drill down"
 msgstr "انقر على شريط المورد للتفاصيل"
 
@@ -8302,7 +8302,7 @@ msgstr ""
 msgid "Close out remaining purchase order quantities and request a credit memo or amended PO."
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1090
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1093
 msgid "Close panel"
 msgstr "إغلاق اللوحة"
 
@@ -8849,7 +8849,7 @@ msgstr ""
 msgid "Confirm"
 msgstr "تأكيد"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:134
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:137
 msgid "Confirm \"{action}\""
 msgstr ""
 
@@ -8861,7 +8861,7 @@ msgstr "تأكيد واستيراد"
 msgid "Confirm & Ingest Entries"
 msgstr "تأكيد واستيعاب الإدخالات"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:189
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:200
 msgid "Confirm and {action}"
 msgstr ""
 
@@ -9271,7 +9271,7 @@ msgstr ""
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-three/StepThree.tsx:40
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/StepTwo.tsx:274
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/StepZero.tsx:101
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:189
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:200
 #: src/pages/requests/components/request/components/newrequest/poFlow/components/PoLaunchModal.tsx:97
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:1407
 #: src/pages/requests/components/request/components/StageTrail.tsx:278
@@ -9577,7 +9577,7 @@ msgstr ""
 msgid "Correct decisions: the share of test cases the agent gets right. Important cases: the share of cases marked important that must be right. A first version needs at least this many test cases."
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2354
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2357
 msgid "Cost Center"
 msgstr "مركز التكلفة"
 
@@ -10570,7 +10570,7 @@ msgstr ""
 msgid "Current Stage"
 msgstr "المرحلة الحالية"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:903
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:901
 msgid "Current upload"
 msgstr ""
 
@@ -10659,7 +10659,7 @@ msgstr "تخصيص التصميم"
 msgid "Customize logos, brand colors, and visual identity across the platform."
 msgstr "خصص الشعارات وألوان العلامة التجارية والهوية المرئية عبر المنصة."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2470
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2473
 msgid "Daily cash requirements for approved invoices"
 msgstr "متطلبات النقد اليومية للفواتير المعتمدة"
 
@@ -11501,8 +11501,8 @@ msgstr ""
 
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:168
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:725
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1104
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2231
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1107
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2234
 #: src/pages/settings/components/ManageUser.tsx:1183
 #: src/pages/settings/components/ManageUser.tsx:1185
 #: src/pages/settings/components/ManageUser.tsx:1615
@@ -11910,7 +11910,7 @@ msgstr ""
 msgid "Do you require an ERP or system integration, or should integrations be configured later?"
 msgstr "هل تحتاج إلى تخطيط موارد المؤسسات (ERP) أو تكامل النظام، أم يجب تكوين عمليات التكامل لاحقًا؟"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:177
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:188
 msgid "Do you want to continue with \"{action}\" on this request?"
 msgstr ""
 
@@ -12277,7 +12277,7 @@ msgstr ""
 msgid "Double click to rename or drag to reorder"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2086
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2089
 msgid "Double payments flagged by ledger algorithms"
 msgstr "مدفوعات مزدوجة رصدتها خوارزميات دفتر الأستاذ"
 
@@ -12611,8 +12611,8 @@ msgstr ""
 msgid "Due date"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1106
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2233
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1109
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2236
 #: src/pages/requests/components/InboxList.tsx:2165
 #: src/pages/requests/components/request/components/sections/overview/components/properties/Properties.tsx:36
 #: src/pages/requests/components/request/components/sections/overview/components/properties/PropertiesCards.tsx:35
@@ -12639,7 +12639,7 @@ msgid "Due today"
 msgstr ""
 
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:187
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2168
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2171
 #: src/pages/requests/components/InboxList.tsx:1216
 msgid "Due Today"
 msgstr "مستحق اليوم"
@@ -12676,7 +12676,7 @@ msgstr "اكتشاف التكرار"
 msgid "Duplicate invoice detected"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2083
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2086
 msgid "Duplicate invoice watch"
 msgstr "مراقبة الفواتير المكررة"
 
@@ -12703,7 +12703,7 @@ msgstr ""
 msgid "Duplicate rule {0}"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2763
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2766
 msgid "Duplicates Value"
 msgstr "قيمة المكررات"
 
@@ -12949,7 +12949,7 @@ msgstr ""
 msgid "Earlier agent steps"
 msgstr ""
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1027
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1025
 msgid "Earlier drafts"
 msgstr ""
 
@@ -13773,15 +13773,15 @@ msgstr ""
 msgid "Enter your password"
 msgstr ""
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:135
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:138
 msgid "Enter your password to {action}"
 msgstr ""
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:98
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:101
 msgid "Enter your password."
 msgstr ""
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:114
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:117
 msgid "Enter your remarks to continue."
 msgstr ""
 
@@ -14196,6 +14196,7 @@ msgid "Exception uploading file: {detail}"
 msgstr "استثناء أثناء رفع الملف: {detail}"
 
 #: src/pages/requests/components/InboxList.tsx:2346
+#: src/pages/requests/components/request/Request.tsx:2225
 #: src/pages/requests/RequestsPage.tsx:447
 #: src/pages/requests/utils/localizeRequestUi.ts:46
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:45
@@ -14434,7 +14435,7 @@ msgstr "جاري التصدير..."
 msgid "Exports"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1254
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1257
 msgid "Exposure"
 msgstr "التعرض"
 
@@ -14472,7 +14473,7 @@ msgid "Extracted by OCR"
 msgstr ""
 
 #: src/pages/folders/components/Upload/DraftAttachmentFields.tsx:641
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1097
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1095
 #: src/pages/folders/components/Upload/Upload.tsx:5401
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:818
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5213
@@ -14908,7 +14909,7 @@ msgid "Failed to proceed request:"
 msgstr "فشلت متابعة الطلب:"
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3182
+#: src/pages/requests/components/request/Request.tsx:3177
 msgid "Failed to proceed request: {0}"
 msgstr "فشلت متابعة الطلب: {0}"
 
@@ -14918,7 +14919,7 @@ msgid "Failed to process file"
 msgstr "فشلت معالجة الملف"
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3306
+#: src/pages/requests/components/request/Request.tsx:3301
 msgid "Failed to re-initiate request: {0}"
 msgstr ""
 
@@ -14961,7 +14962,7 @@ msgid "Failed to save report"
 msgstr "فشل حفظ التقرير"
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3408
+#: src/pages/requests/components/request/Request.tsx:3403
 msgid "Failed to save request: {0}"
 msgstr "فشل حفظ الطلب: {0}"
 
@@ -14985,7 +14986,7 @@ msgstr ""
 msgid "Failed to share report"
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:3771
+#: src/pages/requests/components/request/Request.tsx:3766
 msgid "Failed to share request"
 msgstr "فشلت مشاركة الطلب"
 
@@ -15010,7 +15011,7 @@ msgid "Failed to start workflow"
 msgstr ""
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3409
+#: src/pages/requests/components/request/Request.tsx:3404
 msgid "Failed to submit request: {0}"
 msgstr "فشل إرسال الطلب: {0}"
 
@@ -15222,7 +15223,7 @@ msgstr "حقول"
 msgid "Fields"
 msgstr "الحقول"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1102
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1100
 msgid "Fields appear here as soon as the first file finishes extracting."
 msgstr ""
 
@@ -17253,7 +17254,7 @@ msgstr ""
 msgid "Hierarchy structure"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1269
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1272
 msgid "High"
 msgstr "مرتفع"
 
@@ -17329,7 +17330,7 @@ msgstr "السجل"
 msgid "History of {name}"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2729
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2732
 msgid "Hold"
 msgstr "معلّق"
 
@@ -18011,7 +18012,7 @@ msgid "Inactive"
 msgstr "غير نشط"
 
 #: src/pages/requests/components/request/components/Header.tsx:384
-#: src/pages/requests/components/request/Request.tsx:2226
+#: src/pages/requests/components/request/Request.tsx:2225
 #: src/pages/requests/RequestsPage.tsx:448
 #: src/pages/requests/utils/localizeRequestUi.ts:49
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:46
@@ -18027,7 +18028,7 @@ msgstr ""
 msgid "Includes sample rules, tables and test cases. Starts as a draft."
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2891
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2894
 msgid "Incoming workload volumes over the last 6 months"
 msgstr "أحجام عبء العمل الوارد خلال آخر 6 أشهر"
 
@@ -18379,8 +18380,8 @@ msgstr ""
 msgid "Invited"
 msgstr "مدعو"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1102
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2229
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1105
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2232
 #: src/pages/portal/components/PortalWizard.tsx:368
 #: src/pages/settings/components/plan-billing/InvoicesTable.tsx:126
 #: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:215
@@ -18450,7 +18451,7 @@ msgstr ""
 msgid "Invoice Line Items"
 msgstr "بنود الفاتورة"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2381
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2384
 msgid "Invoice matched against approved master"
 msgstr "تمت مطابقة الفاتورة مع السجل الرئيسي المعتمد"
 
@@ -18472,7 +18473,7 @@ msgstr ""
 msgid "Invoice payment has been successfully processed. No outstanding balance or late penalties remain."
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2559
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2562
 msgid "Invoice processing funnel"
 msgstr "قمع معالجة الفواتير"
 
@@ -18480,7 +18481,7 @@ msgstr "قمع معالجة الفواتير"
 msgid "Invoice Ref"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2668
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2671
 msgid "Invoice status distribution"
 msgstr "توزيع حالة الفواتير"
 
@@ -18514,7 +18515,7 @@ msgstr "تم تقليل قيمة الفاتورة."
 msgid "Invoiced Qty"
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:2223
+#: src/pages/requests/components/request/Request.tsx:2225
 #: src/pages/requests/RequestsPage.tsx:447
 #: src/pages/settings/components/plan-billing/SubscribedBilling.tsx:38
 #: src/pages/settings/components/plan-billing/SubscribedBilling.tsx:361
@@ -18546,7 +18547,7 @@ msgstr ""
 msgid "Invoices can be saved to this share."
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1081
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1084
 msgid "Invoices Drill-Down"
 msgstr "تفاصيل الفواتير"
 
@@ -18807,7 +18808,7 @@ msgstr "وصف البند"
 msgid "Item key"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2193
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2196
 #: src/pages/forms/FormEntriesPage.tsx:2507
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6637
 msgid "items"
@@ -19482,7 +19483,7 @@ msgstr ""
 msgid "Leave without saving"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2379
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2382
 msgid "Ledger Verification Note:"
 msgstr "ملاحظة التحقق من دفتر الأستاذ:"
 
@@ -19830,7 +19831,7 @@ msgstr "قم بربط QuickBooks لتحديثات المحاسبة والدفع.
 msgid "Link workflow fields to the values their labels name"
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:3806
+#: src/pages/requests/components/request/Request.tsx:3801
 msgid "Linked {childLabel} to {resolvedRequestNo} as a sub-process."
 msgstr ""
 
@@ -20210,7 +20211,7 @@ msgstr "جارٍ تحميل تسجيل الدخول الذي يحمل علامت
 msgid "Loading..."
 msgstr "جارٍ التحميل..."
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1053
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1051
 #: src/pages/monitoring/MonitoringAlerts.tsx:112
 #: src/pages/monitoring/MonitoringPage.tsx:405
 #: src/pages/monitoring/MonitoringPage.tsx:483
@@ -20407,7 +20408,7 @@ msgstr ""
 msgid "Lookup: a list the agent searches, such as a price book."
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1261
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1264
 msgid "Low"
 msgstr "منخفض"
 
@@ -21004,7 +21005,7 @@ msgstr ""
 msgid "Median time"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1265
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1268
 msgid "Medium"
 msgstr "متوسط"
 
@@ -21379,7 +21380,7 @@ msgstr "شهري"
 msgid "Monthly credit trend"
 msgstr "اتجاه الرصيد الشهري"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2888
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2891
 msgid "Monthly invoice trend"
 msgstr "اتجاه الفواتير الشهري"
 
@@ -22720,7 +22721,7 @@ msgstr "لم يتم العثور على مستندات"
 msgid "No draft files to review."
 msgstr ""
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1082
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1080
 msgid "No draft files yet."
 msgstr ""
 
@@ -22741,7 +22742,7 @@ msgstr "لا تكرار"
 msgid "No duplicates detected"
 msgstr "لم يتم اكتشاف تكرارات"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1074
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1072
 msgid "No earlier draft files."
 msgstr ""
 
@@ -22849,8 +22850,8 @@ msgstr ""
 msgid "No files are ready to save yet. Files missing required fields are listed under In progress."
 msgstr ""
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:999
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1083
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:997
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1081
 msgid "No files match your search."
 msgstr ""
 
@@ -22927,7 +22928,7 @@ msgstr ""
 msgid "No inner columns yet: every field of the nested rows is kept. Add columns to choose and name them."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:3744
+#: src/pages/requests/components/request/Request.tsx:3739
 msgid "No instance ID available to share"
 msgstr "لا يوجد معرف مثيل متاح للمشاركة"
 
@@ -23034,7 +23035,7 @@ msgstr ""
 msgid "No matching folders"
 msgstr "لا توجد مجلدات متطابقة"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1163
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1166
 msgid "No matching invoice records in this slice."
 msgstr "لا توجد سجلات فواتير مطابقة في هذه الشريحة."
 
@@ -24376,7 +24377,7 @@ msgstr ""
 msgid "Older than"
 msgstr ""
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1057
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1055
 msgid "Oldest first"
 msgstr ""
 
@@ -25260,7 +25261,7 @@ msgstr ""
 msgid "Output mapping · {mappedCount} mapped"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2791
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2794
 msgid "Outstanding payables by supplier"
 msgstr "الذمم الدائنة المستحقة حسب المورد"
 
@@ -25276,11 +25277,11 @@ msgstr "مبالغ فيه"
 msgid "Overdue"
 msgstr "متأخر"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2755
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2758
 msgid "Overdue Amount"
 msgstr "المبلغ المتأخر"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2216
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2219
 msgid "Overdue and due-soonest first — process top-down"
 msgstr "المتأخر والأقرب استحقاقًا أولاً — عالج من الأعلى للأسفل"
 
@@ -25478,7 +25479,7 @@ msgstr ""
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-three/components/OnPremSharePanel.tsx:276
 #: src/pages/portal/components/ClassicPortalLogin.tsx:427
 #: src/pages/portal/components/PortalLogin.tsx:355
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:158
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:161
 #: src/pages/settings/components/Folders/PiiUnredactedAccessSection.tsx:227
 #: src/pages/settings/components/ManageUser.tsx:172
 #: src/pages/settings/components/ManageUser.tsx:363
@@ -25604,7 +25605,7 @@ msgstr "الحسابات الدائنة (الفواتير والمدفوعات)"
 msgid "Payables Overview"
 msgstr "نظرة عامة على الدائنين"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2402
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2405
 msgid "Payment calendar"
 msgstr "تقويم المدفوعات"
 
@@ -25616,7 +25617,7 @@ msgstr ""
 msgid "Payment cancelled. Nothing was charged."
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2370
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2373
 msgid "Payment Channel"
 msgstr "قناة الدفع"
 
@@ -25636,11 +25637,11 @@ msgstr ""
 msgid "Payment done"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2457
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2460
 msgid "Payment Due"
 msgstr "استحقاق الدفع"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2441
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2444
 msgid "Payment due date"
 msgstr "تاريخ استحقاق الدفع"
 
@@ -25648,7 +25649,7 @@ msgstr "تاريخ استحقاق الدفع"
 msgid "Payment failed"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1108
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1111
 msgid "Payment Method"
 msgstr "طريقة الدفع"
 
@@ -25743,7 +25744,7 @@ msgstr "سمك القلم"
 msgid "pending"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2721
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2724
 #: src/pages/portal/components/PortalHome.tsx:169
 #: src/pages/portal/components/PortalHome.tsx:247
 #: src/pages/portal/components/PortalHome.tsx:252
@@ -26209,11 +26210,11 @@ msgstr ""
 #~ msgid "Pinned"
 #~ msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2562
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2565
 msgid "Pipeline drops across lifecycle steps"
 msgstr "انخفاضات المسار عبر مراحل دورة الحياة"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2517
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2520
 msgid "Pipeline throughput efficiency and approval metrics"
 msgstr "كفاءة إنتاجية المسار ومقاييس الاعتماد"
 
@@ -26346,7 +26347,7 @@ msgstr ""
 msgid "Please assign a folder for all files before proceeding."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:2970
+#: src/pages/requests/components/request/Request.tsx:2959
 msgid "Please attach at least one file before continuing."
 msgstr ""
 
@@ -26359,19 +26360,19 @@ msgid "Please click 'Verify' to validate this supplier and ensure vendor complia
 msgstr ""
 
 #. placeholder {0}: missingChecklistItem.label
-#: src/pages/requests/components/request/Request.tsx:2960
+#: src/pages/requests/components/request/Request.tsx:2949
 msgid "Please complete \"{0}\" before continuing."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:2891
+#: src/pages/requests/components/request/Request.tsx:2880
 msgid "Please complete \"{fieldLabel}\" before continuing."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:2945
+#: src/pages/requests/components/request/Request.tsx:2934
 msgid "Please complete \"{fieldLabel}\" in {formName} before continuing."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:3009
+#: src/pages/requests/components/request/Request.tsx:2998
 msgid "Please complete all required fields before continuing."
 msgstr ""
 
@@ -26409,11 +26410,11 @@ msgstr ""
 msgid "Please complete these required fields: {rest}, and {last}."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:2977
+#: src/pages/requests/components/request/Request.tsx:2966
 msgid "Please confirm your signature before continuing."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:2930
+#: src/pages/requests/components/request/Request.tsx:2919
 msgid "Please correct {tableMessage}"
 msgstr ""
 
@@ -26697,7 +26698,7 @@ msgstr ""
 msgid "Please sign in with your email and password to continue."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:2991
+#: src/pages/requests/components/request/Request.tsx:2980
 msgid "Please sign the document before continuing. Open the PDF attachment and click Sign."
 msgstr ""
 
@@ -26913,7 +26914,7 @@ msgstr "رقم أمر الشراء"
 msgid "PO Qty"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2346
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2349
 msgid "PO Reference"
 msgstr "مرجع أمر الشراء"
 
@@ -27363,11 +27364,11 @@ msgstr "طباعة الملف"
 msgid "Prior Ticket"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2162
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2165
 msgid "Prioritized invoice items requiring attention today"
 msgstr "عناصر فواتير ذات أولوية تتطلب اهتمامًا اليوم"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2228
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2231
 msgid "Priority"
 msgstr "الأولوية"
 
@@ -27431,7 +27432,7 @@ msgstr ""
 msgid "processing"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2725
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2728
 #: src/pages/folders/components/Upload/Upload.tsx:4979
 #: src/pages/requests/components/request/components/agent-result/AgentSummaryCard.tsx:52
 #: src/pages/requests/components/request/components/agent-result/AgentSummaryCard.tsx:59
@@ -27445,7 +27446,7 @@ msgstr "قيد المعالجة"
 msgid "Processing \"{0}\""
 msgstr "جاري معالجة «{0}»"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2514
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2517
 msgid "Processing & Bottlenecks"
 msgstr "المعالجة والاختناقات"
 
@@ -27513,7 +27514,7 @@ msgstr "الملف الشخصي"
 msgid "Profile Picture"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2362
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2365
 msgid "Profit Center"
 msgstr "مركز الربح"
 
@@ -27826,7 +27827,7 @@ msgstr ""
 msgid "Questions?"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2184
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2187
 msgid "Queue Size"
 msgstr "حجم القائمة"
 
@@ -27900,7 +27901,7 @@ msgstr ""
 msgid "Quote changed after the PDF was generated"
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:3879
+#: src/pages/requests/components/request/Request.tsx:3874
 msgid "Quote data has changed. Regenerate the PDF before you continue."
 msgstr ""
 
@@ -28590,8 +28591,8 @@ msgstr ""
 msgid "Refresh credit usage"
 msgstr "تحديث استخدام الائتمان"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1320
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:1323
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1326
 msgid "Refresh data"
 msgstr ""
 
@@ -28762,13 +28763,13 @@ msgstr ""
 msgid "Remaining files ready for indexing."
 msgstr ""
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:167
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:170
 #: src/pages/requests/components/request/components/generic-overview/QuoteAgentResultView.tsx:3036
 #: src/pages/requests/utils/localizeRequestUi.ts:28
 msgid "Remarks"
 msgstr ""
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:136
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:139
 msgid "Remarks for \"{action}\""
 msgstr ""
 
@@ -29267,19 +29268,19 @@ msgstr "تم نقل الطلب {requestNo} بنجاح."
 msgid "Request {requestNo} submitted successfully."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:3265
+#: src/pages/requests/components/request/Request.tsx:3260
 msgid "Request {resolvedRequestNo} action \"{action}\" completed successfully"
 msgstr "اكتمل إجراء \"{action}\" للطلب {resolvedRequestNo} بنجاح"
 
-#: src/pages/requests/components/request/Request.tsx:3233
+#: src/pages/requests/components/request/Request.tsx:3228
 msgid "Request {resolvedRequestNo} is being processed."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:3313
+#: src/pages/requests/components/request/Request.tsx:3308
 msgid "Request {resolvedRequestNo} re-initiated successfully"
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:3264
+#: src/pages/requests/components/request/Request.tsx:3259
 msgid "Request {resolvedRequestNo} submitted successfully"
 msgstr "تم إرسال الطلب {resolvedRequestNo} بنجاح"
 
@@ -29310,7 +29311,7 @@ msgstr ""
 msgid "Request form field"
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:3433
+#: src/pages/requests/components/request/Request.tsx:3428
 msgid "Request is being processed."
 msgstr ""
 
@@ -29350,7 +29351,7 @@ msgstr ""
 msgid "Request Owner"
 msgstr "مالك الطلب"
 
-#: src/pages/requests/components/request/Request.tsx:3452
+#: src/pages/requests/components/request/Request.tsx:3447
 msgid "Request saved successfully"
 msgstr "تم حفظ الطلب بنجاح"
 
@@ -29359,7 +29360,7 @@ msgid "Request sent. Ezofis support will contact you."
 msgstr ""
 
 #: src/pages/requests/components/request/components/Header.tsx:974
-#: src/pages/requests/components/request/Request.tsx:3766
+#: src/pages/requests/components/request/Request.tsx:3761
 msgid "Request shared successfully"
 msgstr "تمت مشاركة الطلب بنجاح"
 
@@ -29370,7 +29371,7 @@ msgid "Request Status"
 msgstr "طلب Status"
 
 #: src/pages/folders/components/StartWorkflowView.tsx:434
-#: src/pages/requests/components/request/Request.tsx:3453
+#: src/pages/requests/components/request/Request.tsx:3448
 msgid "Request submitted successfully"
 msgstr "تم إرسال الطلب بنجاح"
 
@@ -31359,7 +31360,7 @@ msgstr ""
 msgid "Scheduled"
 msgstr "مجدول"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2405
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2408
 msgid "Scheduled payments calendar heatmap"
 msgstr "خريطة حرارية لتقويم المدفوعات المجدولة"
 
@@ -31940,7 +31941,7 @@ msgstr ""
 msgid "Select a field to assign this stage."
 msgstr ""
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1101
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1099
 msgid "Select a file to view its extracted data."
 msgstr ""
 
@@ -33262,7 +33263,7 @@ msgstr ""
 msgid "Show Documents"
 msgstr "إظهار المستندات"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1042
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1040
 msgid "Show earlier drafts"
 msgstr ""
 
@@ -33473,11 +33474,11 @@ msgid "Showing cached AI summary."
 msgstr "عرض ملخص الذكاء الاصطناعي المخزن مؤقتًا."
 
 #. placeholder {0}: drillInvoices.length
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1157
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1160
 msgid "Showing first 50 of {0} invoices."
 msgstr "عرض أول 50 فاتورة من {0}."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1085
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1088
 msgid "Showing records matching this metrics slice"
 msgstr "عرض السجلات المطابقة لهذه الشريحة من المقاييس"
 
@@ -33702,7 +33703,7 @@ msgstr "تم إرسال طلب التوقيع. تظل الأماكن المخص�
 msgid "Sign requests"
 msgstr ""
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:137
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:140
 msgid "Sign to {action}"
 msgstr ""
 
@@ -34340,7 +34341,7 @@ msgstr ""
 msgid "Standard Components"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2385
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2388
 msgid "Standard SLA timeline. No pricing exceptions found."
 msgstr "الجدول الزمني القياسي لاتفاقية مستوى الخدمة. لم يُعثر على استثناءات تسعير."
 
@@ -34590,8 +34591,8 @@ msgstr "اتجاه الائتمان الثابت لـ {selectedMonth}"
 #: src/features/sandbox/SandboxSettings.tsx:82
 #: src/pages/agents/list/AgentsListPage.tsx:156
 #: src/pages/agents/list/AgentsListPage.tsx:452
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1107
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2234
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1110
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2237
 #: src/pages/folders/components/DocumentDetailsView.tsx:1349
 #: src/pages/forms/FormsPage.tsx:279
 #: src/pages/forms/FormsPage.tsx:693
@@ -34676,7 +34677,7 @@ msgstr ""
 
 #. placeholder {0}: index + 1
 #. placeholder {1}: steps.length
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:149
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:152
 msgid "Step {0} of {1}"
 msgstr ""
 
@@ -35044,8 +35045,8 @@ msgstr ""
 msgid "Summary"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1103
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2230
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1106
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2233
 #: src/pages/requests/components/columns/useDynamicColumns.tsx:1735
 #: src/pages/requests/components/InboxList.tsx:2149
 #: src/pages/requests/components/QuickFilters.tsx:359
@@ -35080,7 +35081,7 @@ msgstr "تفاصيل المورد"
 msgid "Supplier details differ."
 msgstr "تفاصيل المورد مختلفة."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2746
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2749
 msgid "Supplier Follow-ups"
 msgstr "متابعات الموردين"
 
@@ -35118,7 +35119,7 @@ msgstr "اسم المورد"
 msgid "Supplier physical billing address"
 msgstr "عنوان إرسال الفواتير الفعلي للمورد"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1226
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1229
 msgid "Supplier Risk Radar"
 msgstr "رادار مخاطر الموردين"
 
@@ -35162,7 +35163,7 @@ msgstr "المورد: {val}"
 msgid "Suppliers"
 msgstr "الموردين"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2771
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2774
 msgid "Suppliers to Chase"
 msgstr "موردون للمتابعة"
 
@@ -35986,7 +35987,7 @@ msgstr ""
 msgid "That message is too long. Shorten it, or use an Excel or CSV file."
 msgstr ""
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:106
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:109
 msgid "That password is not correct."
 msgstr ""
 
@@ -36933,7 +36934,7 @@ msgstr ""
 msgid "The request was cancelled."
 msgstr ""
 
-#: src/pages/requests/components/request/Request.tsx:3811
+#: src/pages/requests/components/request/Request.tsx:3806
 msgid "The request was created, but it could not be linked to {resolvedRequestNo}."
 msgstr ""
 
@@ -37779,6 +37780,10 @@ msgstr ""
 msgid "This instruction belongs to the agent. It applies to the agent in every workflow of your company, not only this one."
 msgstr ""
 
+#: src/pages/requests/components/request/Request.tsx:4144
+msgid "This invoice does not match its purchase order."
+msgstr ""
+
 #: src/pages/settings/components/plan-billing/InvoicesTable.tsx:65
 msgid "This invoice has no Stripe link yet. Try again in a minute."
 msgstr ""
@@ -38323,8 +38328,8 @@ msgstr ""
 #: src/features/sandbox/SandboxOverlays.tsx:175
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:158
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:714
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2439
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2453
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2442
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2456
 #: src/pages/folders/components/DocumentDetailsView.tsx:3799
 #: src/pages/portal/components/PortalMobileHome.tsx:185
 #: src/pages/settings/components/credits/Credits.tsx:58
@@ -38336,7 +38341,7 @@ msgstr "اليوم"
 msgid "Today {time}"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2159
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2162
 msgid "Today's Action Queue"
 msgstr "قائمة إجراءات اليوم"
 
@@ -38499,7 +38504,7 @@ msgstr "إجمالي الرصيد المستخدم"
 msgid "Total Due"
 msgstr "المبلغ المستحق"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2523
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2526
 msgid "Total Invoices"
 msgstr "إجمالي الفواتير"
 
@@ -38555,7 +38560,7 @@ msgstr ""
 msgid "Totals:"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2531
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2534
 msgid "Touchless Rate"
 msgstr "معدل المعالجة الآلية"
 
@@ -39532,7 +39537,7 @@ msgstr ""
 #: src/pages/folders/components/DocumentSigningPage.tsx:2036
 #: src/pages/folders/components/FolderExplorer.tsx:648
 #: src/pages/folders/components/FolderFilterBar.tsx:780
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:872
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:871
 #: src/pages/folders/components/Upload/Upload.tsx:4730
 #: src/pages/my-account/components/profile/components/ProfilePicture.tsx:111
 #: src/pages/portal/components/PortalDraftLanding.tsx:225
@@ -39692,7 +39697,7 @@ msgstr "رفع أمر الشراء"
 msgid "Upload signature"
 msgstr ""
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:932
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:930
 msgid "Upload status"
 msgstr ""
 
@@ -40377,7 +40382,7 @@ msgstr ""
 msgid "Vendor Name"
 msgstr "اسم البائع"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2749
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2752
 msgid "Vendors needing prompt outreach or query resolution"
 msgstr "موردون يحتاجون تواصلًا سريعًا أو حل استفسارات"
 
@@ -41743,7 +41748,7 @@ msgstr ""
 msgid "Which rows (a list)"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1230
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1233
 msgid "Which vendors carry the most risk exposure?"
 msgstr "أي الموردين يحملون أكبر تعرض للمخاطر؟"
 
@@ -41860,7 +41865,7 @@ msgstr ""
 msgid "Whole workflow"
 msgstr ""
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:169
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:172
 msgid "Why are you taking this action?"
 msgstr ""
 

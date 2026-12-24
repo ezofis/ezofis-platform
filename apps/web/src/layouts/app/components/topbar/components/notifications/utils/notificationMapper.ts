@@ -60,6 +60,6 @@ export function mapApiNotificationToUi(
     message: apiItem.message,
     severity,
     target,
-    title: apiItem.title,
+    title: apiItem.title?.replace(/^Ticket\b/, 'Request'),
   } as NotificationItem
 }

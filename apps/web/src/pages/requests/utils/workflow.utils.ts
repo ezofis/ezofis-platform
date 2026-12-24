@@ -329,6 +329,11 @@ export function offersFormOnInitiate(workflow: any): boolean {
 // request (its "form visibility" access and secure-control rules). Shared by
 // the in-app new request and the portal so both hide the same fields.
 // The start block's settings: the first trigger / start / manual user block.
+/** The workflow asks for at least one file before a request can be raised. */
+export function isStartAttachmentRequired(workflow: any): boolean {
+  return Boolean(getStartBlockSettings(workflow).documentRequired)
+}
+
 function getStartBlockSettings(workflow: any): Record<string, any> {
   const blocks = extractBlocks(workflow)
   const startBlock =

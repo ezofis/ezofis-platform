@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getAgentReason, isForwardAction, isMismatchDecision } from './mismatch'
+import { isForwardAction, isMismatchDecision } from './mismatch'
 
 describe('mismatch helpers', () => {
   it('recognises a mismatch only', () => {
@@ -14,12 +14,5 @@ describe('mismatch helpers', () => {
     expect(isForwardAction('Approve')).toBe(true)
     expect(isForwardAction('Reject')).toBe(false)
     expect(isForwardAction('Save')).toBe(false)
-  })
-
-  it('takes the reason from where the agent put it', () => {
-    expect(getAgentReason({ po_matching: { reason: 'Supplier differs' } })).toBe(
-      'Supplier differs',
-    )
-    expect(getAgentReason(null)).toBe('')
   })
 })

@@ -1,4 +1,4 @@
-import { Trans, useLingui } from '@lingui/react/macro'
+import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import formApi from '@/api/form/form'
@@ -67,11 +67,7 @@ import {
 } from '../../utils/dynamicTable.utils'
 import { isRaisedByEmail } from '../../utils/emailRequest'
 import { setFieldForAttachment } from '../../utils/fieldAttachmentMap'
-import {
-  getAgentReason,
-  isForwardAction,
-  isMismatchDecision,
-} from '../../utils/mismatch'
+import { isForwardAction, isMismatchDecision } from '../../utils/mismatch'
 import {
   finalizeApAgentJobIfSucceeded,
   markApAgentJobHandled,
@@ -3015,7 +3011,6 @@ const Request = ({
   const isMismatch = isMismatchDecision(
     currentAgentData?.decision || selectedItem?.decision,
   )
-  const mismatchReason = isMismatch ? getAgentReason(currentAgentData) : ''
 
   const handleMoveNext = async (
     action: string,
@@ -4028,19 +4023,6 @@ const Request = ({
           onPrev={onPrev}
           onShare={handleShare}
         />
-        {mismatchReason && (
-          <div
-            className='border-b border-red-6 bg-red-2 px-4 py-2 text-13 text-red-11'
-            role='status'
-          >
-            <p className='line-clamp-2' title={mismatchReason}>
-              <span className='font-semibold'>
-                <Trans>Why it did not match:</Trans>
-              </span>{' '}
-              {mismatchReason}
-            </p>
-          </div>
-        )}
       </div>
 
       {/* Tab Content */}

@@ -87,7 +87,7 @@ msgstr "\"{deletingName}\" stops alerting. Alerts it already fired stay in the l
 
 #. placeholder {0}: range.start
 #. placeholder {1}: range.end
-#: src/pages/requests/components/request/Request.tsx:2906
+#: src/pages/requests/components/request/Request.tsx:2895
 msgid "\"{fieldLabel}\" must be between {0} and {1}."
 msgstr "\"{fieldLabel}\" must be between {0} and {1}."
 
@@ -253,7 +253,7 @@ msgid "{0} column · click to add"
 msgstr "{0} column · click to add"
 
 #. placeholder {0}: bar.pct
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2604
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2607
 msgid "{0} conversion"
 msgstr ""
 
@@ -752,7 +752,7 @@ msgstr "{driftCount} mapped field(s) are no longer on the form. Fix or remove th
 #~ msgid "{earlierCount} not exported"
 #~ msgstr "{earlierCount} not exported"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1030
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1028
 msgid "{earlierCount} not saved"
 msgstr "{earlierCount} not saved"
 
@@ -1143,7 +1143,7 @@ msgstr "{noun} “{thing}” was created"
 msgid "{noun} “{thing}” was deleted"
 msgstr "{noun} “{thing}” was deleted"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1035
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1033
 msgid "{olderThanWeekCount} older than 7 days"
 msgstr "{olderThanWeekCount} older than 7 days"
 
@@ -1250,11 +1250,11 @@ msgstr "{position} of {total}"
 msgid "{previewEmail} owns no tenants."
 msgstr "{previewEmail} owns no tenants."
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:906
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:904
 msgid "{primaryCount} files"
 msgstr "{primaryCount} files"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:925
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:923
 msgid "{primaryCount} queued"
 msgstr "{primaryCount} queued"
 
@@ -1976,7 +1976,7 @@ msgstr "1 version"
 msgid "1. Put your key in the {MCP_KEY_ENV} environment variable, for example in your shell profile. Never paste the key into a project file: MCP settings files are often committed."
 msgstr "1. Put your key in the {MCP_KEY_ENV} environment variable, for example in your shell profile. Never paste the key into a project file: MCP settings files are often committed."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2568
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2571
 msgid "1. Received"
 msgstr "1. Received"
 
@@ -2004,7 +2004,7 @@ msgstr "100% Accuracy"
 msgid "10s"
 msgstr "10s"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2587
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2590
 msgid "142 inv"
 msgstr "142 inv"
 
@@ -2024,7 +2024,7 @@ msgstr "2. Connect your assistant."
 msgid "2. Enter the 6-digit code from the app"
 msgstr "2. Enter the 6-digit code from the app"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2574
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2577
 msgid "2. Extracted"
 msgstr "2. Extracted"
 
@@ -2036,7 +2036,7 @@ msgstr "2. Read from {sysName}"
 #~ msgid "2. What it does"
 #~ msgstr "2. What it does"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2581
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2584
 msgid "210 inv"
 msgstr "210 inv"
 
@@ -2044,15 +2044,15 @@ msgstr "210 inv"
 msgid "24 hours"
 msgstr "24 hours"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2575
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2578
 msgid "248 inv"
 msgstr "248 inv"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2569
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2572
 msgid "266 inv"
 msgstr "266 inv"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2580
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2583
 msgid "3. Approved"
 msgstr "3. Approved"
 
@@ -2068,7 +2068,7 @@ msgstr "3. Connection"
 msgid "4 fields"
 msgstr "4 fields"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2586
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2589
 msgid "4. Posted"
 msgstr "4. Posted"
 
@@ -2095,11 +2095,11 @@ msgstr "6 hours"
 msgid "6-digit code"
 msgstr "6-digit code"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2542
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2545
 msgid "6.1 days"
 msgstr "6.1 days"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2774
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2777
 msgid "9 vendors"
 msgstr "9 vendors"
 
@@ -2179,8 +2179,8 @@ msgstr "A field"
 msgid "A field was renamed. Checks and the headline follow it. Workflow steps that fill a form from it, and saved test cases, still use the old name: check them before you publish."
 msgstr "A field was renamed. Checks and the headline follow it. Workflow steps that fill a form from it, and saved test cases, still use the old name: check them before you publish."
 
-#: src/pages/requests/components/request/Request.tsx:2821
-#: src/pages/requests/components/request/Request.tsx:3859
+#: src/pages/requests/components/request/Request.tsx:2810
+#: src/pages/requests/components/request/Request.tsx:3854
 #: src/pages/requests/components/workflow-request/WorkflowRequest.tsx:732
 msgid "A file is still uploading. Please wait for it to finish."
 msgstr "A file is still uploading. Please wait for it to finish."
@@ -2586,7 +2586,7 @@ msgstr "Acknowledge"
 msgid "Acknowledged"
 msgstr "Acknowledged"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2318
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2321
 #: src/pages/reports/components/UserActivityModal.tsx:210
 #: src/pages/settings/components/Folders/FolderRetention.tsx:227
 #: src/pages/settings/components/Folders/FolderRetention.tsx:232
@@ -2623,7 +2623,7 @@ msgid "Action Time"
 msgstr "Action Time"
 
 #: src/pages/agents/list/AgentsListPage.tsx:220
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2236
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2239
 #: src/pages/forms/FormEntriesPage.tsx:2631
 #: src/pages/forms/FormsPage.tsx:338
 #: src/pages/reports/components/ReportsListView.tsx:291
@@ -3477,7 +3477,7 @@ msgstr "Add your logo and favicon"
 msgid "Add your purchase orders"
 msgstr "Add your purchase orders"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:123
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:126
 msgid "Add your signature to continue."
 msgstr "Add your signature to continue."
 
@@ -3993,8 +3993,8 @@ msgstr "AI Insights"
 msgid "AI Insights · {value}% confidence"
 msgstr "AI Insights · {value}% confidence"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1217
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2075
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1220
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2078
 msgid "AI insights are paused until you upgrade."
 msgstr "AI insights are paused until you upgrade."
 
@@ -4086,8 +4086,8 @@ msgstr "AI writes sample emails and learns this category in about half a minute.
 msgid "AI-generated document analysis"
 msgstr ""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1180
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2038
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1183
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2041
 msgid "AI-generated insights"
 msgstr "AI-generated insights"
 
@@ -4108,7 +4108,7 @@ msgstr "Alert rules"
 msgid "Alert when it reaches"
 msgstr "Alert when it reaches"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2384
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2387
 msgid "ALERT: Potential duplicate invoice match. Review before release."
 msgstr "ALERT: Potential duplicate invoice match. Review before release."
 
@@ -4533,8 +4533,8 @@ msgstr "Always print this text, never replace it with request data"
 msgid "Always the latest"
 msgstr "Always the latest"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1105
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2232
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1108
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2235
 #: src/pages/requests/components/request/components/newrequest/SummaryScreen.tsx:155
 #: src/pages/requests/components/request/components/sections/overview/LineItemTable.tsx:645
 #: src/pages/requests/components/Table.tsx:51
@@ -4602,7 +4602,7 @@ msgid "An error occurred during indexing."
 msgstr "An error occurred during indexing."
 
 #. placeholder {0}: e.message || e
-#: src/pages/requests/components/request/Request.tsx:3471
+#: src/pages/requests/components/request/Request.tsx:3466
 msgid "An error occurred: {0}"
 msgstr "An error occurred: {0}"
 
@@ -4729,7 +4729,7 @@ msgstr "Annually"
 msgid "Another element on this page already uses that name."
 msgstr "Another element on this page already uses that name."
 
-#: src/pages/requests/components/request/Request.tsx:2941
+#: src/pages/requests/components/request/Request.tsx:2930
 msgid "another form"
 msgstr "another form"
 
@@ -4851,19 +4851,19 @@ msgstr "AP Command Center"
 msgid "AP Invoice agent"
 msgstr "AP Invoice agent"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1355
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1358
 msgid "AP spending"
 msgstr "AP spending"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1286
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1289
 msgid "AP Spending & Cash Position"
 msgstr "AP Spending & Cash Position"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1358
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1361
 msgid "AP spending by period"
 msgstr "AP spending by period"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1289
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1292
 msgid "AP spending trend · upcoming cash needs"
 msgstr "AP spending trend · upcoming cash needs"
 
@@ -4871,7 +4871,7 @@ msgstr "AP spending trend · upcoming cash needs"
 msgid "AP team (group)"
 msgstr "AP team (group)"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2213
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2216
 msgid "AP workbench — prioritized queue"
 msgstr "AP workbench — prioritized queue"
 
@@ -5020,7 +5020,7 @@ msgstr "Applying…"
 msgid "Approval"
 msgstr "Approval"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2615
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2618
 msgid "Approval delay heat map"
 msgstr "Approval delay heat map"
 
@@ -5078,7 +5078,7 @@ msgstr "Approve and sign"
 msgid "Approve selected"
 msgstr "Approve selected"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2717
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2720
 #: src/pages/portal/components/PortalHome.tsx:168
 #: src/pages/portal/components/PortalHome.tsx:238
 #: src/pages/portal/components/PortalHome.tsx:243
@@ -5115,7 +5115,7 @@ msgstr "Approved."
 msgid "Approver"
 msgstr "Approver"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2618
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2621
 msgid "Approver delay averages over weeks"
 msgstr "Approver delay averages over weeks"
 
@@ -5665,8 +5665,8 @@ msgstr "Auto-proceed at or above"
 msgid "Auto-tag"
 msgstr "Auto-tag"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1183
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2041
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1186
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2044
 msgid "Auto-updates with your filters — the ledger's margin notes"
 msgstr "Auto-updates with your filters — the ledger's margin notes"
 
@@ -5733,7 +5733,7 @@ msgstr "Average seconds per step"
 msgid "Average seconds per step (busiest agent; pick an agent above to see its steps)"
 msgstr "Average seconds per step (busiest agent; pick an agent above to see its steps)"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2539
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2542
 msgid "Avg Approval Days"
 msgstr "Avg Approval Days"
 
@@ -6492,7 +6492,7 @@ msgstr "Buttons on the finished request"
 msgid "Buttons on the request list that open a saved report, alone or grouped in a menu."
 msgstr "Buttons on the request list that open a saved report, alone or grouped in a menu."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2235
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2238
 #: src/pages/requests/components/request/components/newrequest/poFlow/components/EditFieldMappings.tsx:55
 #: src/pages/requests/utils/localizeRequestUi.ts:8
 msgid "Buyer"
@@ -6719,7 +6719,7 @@ msgstr "Can't use your app? Email me a code"
 #: src/pages/portal/components/PortalWizard.tsx:1738
 #: src/pages/reports/components/ReportHighlightsPanel.tsx:170
 #: src/pages/reports/components/ReportsListView.tsx:465
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:185
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:196
 #: src/pages/requests/components/request/components/agent-result/AgentRerunDialog.tsx:182
 #: src/pages/requests/components/request/components/generic-overview/AttachmentSignAction.tsx:233
 #: src/pages/requests/components/request/components/generic-overview/AttachmentSplitView.tsx:299
@@ -6862,15 +6862,15 @@ msgstr "Case Files"
 msgid "Cases that will be added"
 msgstr "Cases that will be added"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2486
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2489
 msgid "Cash required"
 msgstr "Cash required"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2467
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2470
 msgid "Cash required — next 7 days"
 msgstr "Cash required — next 7 days"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2176
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2179
 msgid "Cash This Week"
 msgstr "Cash This Week"
 
@@ -8086,7 +8086,7 @@ msgstr "Click a column heading to change it. Rows are optional: you can add them
 msgid "Click a column to add it"
 msgstr "Click a column to add it"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2671
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2674
 msgid "Click a slice to open matching list"
 msgstr "Click a slice to open matching list"
 
@@ -8094,7 +8094,7 @@ msgstr "Click a slice to open matching list"
 msgid "click a step to see the evidence"
 msgstr "click a step to see the evidence"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2794
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2797
 msgid "Click a supplier's bar to drill down"
 msgstr "Click a supplier's bar to drill down"
 
@@ -8316,7 +8316,7 @@ msgstr "Close guide"
 msgid "Close out remaining purchase order quantities and request a credit memo or amended PO."
 msgstr "Close out remaining purchase order quantities and request a credit memo or amended PO."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1090
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1093
 msgid "Close panel"
 msgstr "Close panel"
 
@@ -8863,7 +8863,7 @@ msgstr "Configured by EZOFIS experts"
 msgid "Confirm"
 msgstr "Confirm"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:134
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:137
 msgid "Confirm \"{action}\""
 msgstr "Confirm \"{action}\""
 
@@ -8875,7 +8875,7 @@ msgstr "Confirm & Ingest"
 msgid "Confirm & Ingest Entries"
 msgstr "Confirm & Ingest Entries"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:189
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:200
 msgid "Confirm and {action}"
 msgstr "Confirm and {action}"
 
@@ -9285,7 +9285,7 @@ msgstr "Content in this area was removed ({beforeLabel})."
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-three/StepThree.tsx:40
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-two/StepTwo.tsx:274
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/StepZero.tsx:101
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:189
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:200
 #: src/pages/requests/components/request/components/newrequest/poFlow/components/PoLaunchModal.tsx:97
 #: src/pages/requests/components/request/components/newrequest/poFlow/PoSetupFlowPage.tsx:1407
 #: src/pages/requests/components/request/components/StageTrail.tsx:278
@@ -9591,7 +9591,7 @@ msgstr "Correct decisions"
 msgid "Correct decisions: the share of test cases the agent gets right. Important cases: the share of cases marked important that must be right. A first version needs at least this many test cases."
 msgstr "Correct decisions: the share of test cases the agent gets right. Important cases: the share of cases marked important that must be right. A first version needs at least this many test cases."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2354
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2357
 msgid "Cost Center"
 msgstr "Cost Center"
 
@@ -10584,7 +10584,7 @@ msgstr "Current rows removed: {rowCount}"
 msgid "Current Stage"
 msgstr "Current Stage"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:903
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:901
 msgid "Current upload"
 msgstr "Current upload"
 
@@ -10673,7 +10673,7 @@ msgstr "Customize Design"
 msgid "Customize logos, brand colors, and visual identity across the platform."
 msgstr "Customize logos, brand colors, and visual identity across the platform."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2470
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2473
 msgid "Daily cash requirements for approved invoices"
 msgstr "Daily cash requirements for approved invoices"
 
@@ -11515,8 +11515,8 @@ msgstr "Denied"
 
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:168
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:725
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1104
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2231
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1107
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2234
 #: src/pages/settings/components/ManageUser.tsx:1183
 #: src/pages/settings/components/ManageUser.tsx:1185
 #: src/pages/settings/components/ManageUser.tsx:1615
@@ -11924,7 +11924,7 @@ msgstr "Do not write fields the form calculates"
 msgid "Do you require an ERP or system integration, or should integrations be configured later?"
 msgstr "Do you require an ERP or system integration, or should integrations be configured later?"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:177
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:188
 msgid "Do you want to continue with \"{action}\" on this request?"
 msgstr "Do you want to continue with \"{action}\" on this request?"
 
@@ -12291,7 +12291,7 @@ msgstr "Done. The document is back in the folder."
 msgid "Double click to rename or drag to reorder"
 msgstr "Double click to rename or drag to reorder"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2086
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2089
 msgid "Double payments flagged by ledger algorithms"
 msgstr ""
 
@@ -12625,8 +12625,8 @@ msgstr "Due At"
 msgid "Due date"
 msgstr "Due date"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1106
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2233
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1109
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2236
 #: src/pages/requests/components/InboxList.tsx:2165
 #: src/pages/requests/components/request/components/sections/overview/components/properties/Properties.tsx:36
 #: src/pages/requests/components/request/components/sections/overview/components/properties/PropertiesCards.tsx:35
@@ -12653,7 +12653,7 @@ msgid "Due today"
 msgstr "Due today"
 
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:187
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2168
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2171
 #: src/pages/requests/components/InboxList.tsx:1216
 msgid "Due Today"
 msgstr "Due Today"
@@ -12690,7 +12690,7 @@ msgstr "Duplicate Detection"
 msgid "Duplicate invoice detected"
 msgstr "Duplicate invoice detected"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2083
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2086
 msgid "Duplicate invoice watch"
 msgstr "Duplicate invoice watch"
 
@@ -12717,7 +12717,7 @@ msgstr "Duplicate row {0}"
 msgid "Duplicate rule {0}"
 msgstr "Duplicate rule {0}"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2763
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2766
 msgid "Duplicates Value"
 msgstr "Duplicates Value"
 
@@ -12963,7 +12963,7 @@ msgstr "Earlier — not yet actioned"
 msgid "Earlier agent steps"
 msgstr "Earlier agent steps"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1027
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1025
 msgid "Earlier drafts"
 msgstr "Earlier drafts"
 
@@ -13787,15 +13787,15 @@ msgstr "Enter your organisation name."
 msgid "Enter your password"
 msgstr "Enter your password"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:135
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:138
 msgid "Enter your password to {action}"
 msgstr "Enter your password to {action}"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:98
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:101
 msgid "Enter your password."
 msgstr "Enter your password."
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:114
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:117
 msgid "Enter your remarks to continue."
 msgstr "Enter your remarks to continue."
 
@@ -14210,6 +14210,7 @@ msgid "Exception uploading file: {detail}"
 msgstr "Exception uploading file: {detail}"
 
 #: src/pages/requests/components/InboxList.tsx:2346
+#: src/pages/requests/components/request/Request.tsx:2225
 #: src/pages/requests/RequestsPage.tsx:447
 #: src/pages/requests/utils/localizeRequestUi.ts:46
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:45
@@ -14448,7 +14449,7 @@ msgstr "Exporting..."
 msgid "Exports"
 msgstr "Exports"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1254
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1257
 msgid "Exposure"
 msgstr "Exposure"
 
@@ -14486,7 +14487,7 @@ msgid "Extracted by OCR"
 msgstr "Extracted by OCR"
 
 #: src/pages/folders/components/Upload/DraftAttachmentFields.tsx:641
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1097
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1095
 #: src/pages/folders/components/Upload/Upload.tsx:5401
 #: src/pages/requests/components/request/components/generic-overview/GenericRequestOverview.tsx:818
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:5213
@@ -14922,7 +14923,7 @@ msgid "Failed to proceed request:"
 msgstr "Failed to proceed request:"
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3182
+#: src/pages/requests/components/request/Request.tsx:3177
 msgid "Failed to proceed request: {0}"
 msgstr "Failed to proceed request: {0}"
 
@@ -14932,7 +14933,7 @@ msgid "Failed to process file"
 msgstr "Failed to process file"
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3306
+#: src/pages/requests/components/request/Request.tsx:3301
 msgid "Failed to re-initiate request: {0}"
 msgstr "Failed to re-initiate request: {0}"
 
@@ -14975,7 +14976,7 @@ msgid "Failed to save report"
 msgstr "Failed to save report"
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3408
+#: src/pages/requests/components/request/Request.tsx:3403
 msgid "Failed to save request: {0}"
 msgstr "Failed to save request: {0}"
 
@@ -14999,7 +15000,7 @@ msgstr "Failed to share file"
 msgid "Failed to share report"
 msgstr "Failed to share report"
 
-#: src/pages/requests/components/request/Request.tsx:3771
+#: src/pages/requests/components/request/Request.tsx:3766
 msgid "Failed to share request"
 msgstr "Failed to share request"
 
@@ -15024,7 +15025,7 @@ msgid "Failed to start workflow"
 msgstr "Failed to start workflow"
 
 #. placeholder {0}: response.error
-#: src/pages/requests/components/request/Request.tsx:3409
+#: src/pages/requests/components/request/Request.tsx:3404
 msgid "Failed to submit request: {0}"
 msgstr "Failed to submit request: {0}"
 
@@ -15236,7 +15237,7 @@ msgstr "fields"
 msgid "Fields"
 msgstr "Fields"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1102
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1100
 msgid "Fields appear here as soon as the first file finishes extracting."
 msgstr "Fields appear here as soon as the first file finishes extracting."
 
@@ -17270,7 +17271,7 @@ msgstr "Hide, view or edit each field"
 msgid "Hierarchy structure"
 msgstr "Hierarchy structure"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1269
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1272
 msgid "High"
 msgstr "High"
 
@@ -17346,7 +17347,7 @@ msgstr "History"
 msgid "History of {name}"
 msgstr "History of {name}"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2729
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2732
 msgid "Hold"
 msgstr "Hold"
 
@@ -18028,7 +18029,7 @@ msgid "Inactive"
 msgstr "Inactive"
 
 #: src/pages/requests/components/request/components/Header.tsx:384
-#: src/pages/requests/components/request/Request.tsx:2226
+#: src/pages/requests/components/request/Request.tsx:2225
 #: src/pages/requests/RequestsPage.tsx:448
 #: src/pages/requests/utils/localizeRequestUi.ts:49
 #: src/pages/workflows/components/settings/RequestTabsSettingsSection.tsx:46
@@ -18044,7 +18045,7 @@ msgstr "Included"
 msgid "Includes sample rules, tables and test cases. Starts as a draft."
 msgstr "Includes sample rules, tables and test cases. Starts as a draft."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2891
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2894
 msgid "Incoming workload volumes over the last 6 months"
 msgstr "Incoming workload volumes over the last 6 months"
 
@@ -18396,8 +18397,8 @@ msgstr "Invite the people who will help you build and test before going live."
 msgid "Invited"
 msgstr "Invited"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1102
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2229
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1105
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2232
 #: src/pages/portal/components/PortalWizard.tsx:368
 #: src/pages/settings/components/plan-billing/InvoicesTable.tsx:126
 #: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:215
@@ -18467,7 +18468,7 @@ msgstr "Invoice line"
 msgid "Invoice Line Items"
 msgstr "Invoice Line Items"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2381
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2384
 msgid "Invoice matched against approved master"
 msgstr "Invoice matched against approved master"
 
@@ -18489,7 +18490,7 @@ msgstr "Invoice payment has been successfully processed and synced with ERP data
 msgid "Invoice payment has been successfully processed. No outstanding balance or late penalties remain."
 msgstr "Invoice payment has been successfully processed. No outstanding balance or late penalties remain."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2559
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2562
 msgid "Invoice processing funnel"
 msgstr "Invoice processing funnel"
 
@@ -18497,7 +18498,7 @@ msgstr "Invoice processing funnel"
 msgid "Invoice Ref"
 msgstr "Invoice Ref"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2668
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2671
 msgid "Invoice status distribution"
 msgstr "Invoice status distribution"
 
@@ -18531,7 +18532,7 @@ msgstr "Invoice value reduced."
 msgid "Invoiced Qty"
 msgstr "Invoiced Qty"
 
-#: src/pages/requests/components/request/Request.tsx:2223
+#: src/pages/requests/components/request/Request.tsx:2225
 #: src/pages/requests/RequestsPage.tsx:447
 #: src/pages/settings/components/plan-billing/SubscribedBilling.tsx:38
 #: src/pages/settings/components/plan-billing/SubscribedBilling.tsx:361
@@ -18563,7 +18564,7 @@ msgstr "Invoices are matched to purchase orders. Set up a PO table from your fil
 msgid "Invoices can be saved to this share."
 msgstr "Invoices can be saved to this share."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1081
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1084
 msgid "Invoices Drill-Down"
 msgstr "Invoices Drill-Down"
 
@@ -18824,7 +18825,7 @@ msgstr "ITEM DESCRIPTION"
 msgid "Item key"
 msgstr "Item key"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2193
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2196
 #: src/pages/forms/FormEntriesPage.tsx:2507
 #: src/pages/requests/components/request/components/sections/overview/Overview.tsx:6637
 msgid "items"
@@ -19499,7 +19500,7 @@ msgstr "Leave this file?"
 msgid "Leave without saving"
 msgstr "Leave without saving"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2379
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2382
 msgid "Ledger Verification Note:"
 msgstr "Ledger Verification Note:"
 
@@ -19847,7 +19848,7 @@ msgstr "Link QuickBooks for accounting and payment updates."
 msgid "Link workflow fields to the values their labels name"
 msgstr "Link workflow fields to the values their labels name"
 
-#: src/pages/requests/components/request/Request.tsx:3806
+#: src/pages/requests/components/request/Request.tsx:3801
 msgid "Linked {childLabel} to {resolvedRequestNo} as a sub-process."
 msgstr "Linked {childLabel} to {resolvedRequestNo} as a sub-process."
 
@@ -20227,7 +20228,7 @@ msgstr "Loading your branded sign-in"
 msgid "Loading..."
 msgstr "Loading..."
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1053
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1051
 #: src/pages/monitoring/MonitoringAlerts.tsx:112
 #: src/pages/monitoring/MonitoringPage.tsx:405
 #: src/pages/monitoring/MonitoringPage.tsx:483
@@ -20424,7 +20425,7 @@ msgstr "Lookup"
 msgid "Lookup: a list the agent searches, such as a price book."
 msgstr "Lookup: a list the agent searches, such as a price book."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1261
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1264
 msgid "Low"
 msgstr "Low"
 
@@ -21021,7 +21022,7 @@ msgstr "Measured after a run. {detail}"
 msgid "Median time"
 msgstr "Median time"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1265
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1268
 msgid "Medium"
 msgstr "Medium"
 
@@ -21396,7 +21397,7 @@ msgstr "Monthly"
 msgid "Monthly credit trend"
 msgstr "Monthly credit trend"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2888
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2891
 msgid "Monthly invoice trend"
 msgstr "Monthly invoice trend"
 
@@ -22737,7 +22738,7 @@ msgstr "No documents found"
 msgid "No draft files to review."
 msgstr "No draft files to review."
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1082
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1080
 msgid "No draft files yet."
 msgstr "No draft files yet."
 
@@ -22758,7 +22759,7 @@ msgstr "No Duplicate"
 msgid "No duplicates detected"
 msgstr "No duplicates detected"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1074
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1072
 msgid "No earlier draft files."
 msgstr "No earlier draft files."
 
@@ -22866,8 +22867,8 @@ msgstr "No files are processing, and none are missing required fields."
 msgid "No files are ready to save yet. Files missing required fields are listed under In progress."
 msgstr "No files are ready to save yet. Files missing required fields are listed under In progress."
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:999
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1083
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:997
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1081
 msgid "No files match your search."
 msgstr "No files match your search."
 
@@ -22944,7 +22945,7 @@ msgstr "No image yet."
 msgid "No inner columns yet: every field of the nested rows is kept. Add columns to choose and name them."
 msgstr "No inner columns yet: every field of the nested rows is kept. Add columns to choose and name them."
 
-#: src/pages/requests/components/request/Request.tsx:3744
+#: src/pages/requests/components/request/Request.tsx:3739
 msgid "No instance ID available to share"
 msgstr "No instance ID available to share"
 
@@ -23051,7 +23052,7 @@ msgstr "No matching fields"
 msgid "No matching folders"
 msgstr "No matching folders"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1163
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1166
 msgid "No matching invoice records in this slice."
 msgstr "No matching invoice records in this slice."
 
@@ -24393,7 +24394,7 @@ msgstr "Older (archived)"
 msgid "Older than"
 msgstr "Older than"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1057
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1055
 msgid "Oldest first"
 msgstr "Oldest first"
 
@@ -25277,7 +25278,7 @@ msgstr "Output mapping"
 msgid "Output mapping · {mappedCount} mapped"
 msgstr "Output mapping · {mappedCount} mapped"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2791
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2794
 msgid "Outstanding payables by supplier"
 msgstr "Outstanding payables by supplier"
 
@@ -25293,11 +25294,11 @@ msgstr "Overcharged"
 msgid "Overdue"
 msgstr "Overdue"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2755
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2758
 msgid "Overdue Amount"
 msgstr "Overdue Amount"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2216
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2219
 msgid "Overdue and due-soonest first — process top-down"
 msgstr "Overdue and due-soonest first — process top-down"
 
@@ -25495,7 +25496,7 @@ msgstr "Passed"
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-three/components/OnPremSharePanel.tsx:276
 #: src/pages/portal/components/ClassicPortalLogin.tsx:427
 #: src/pages/portal/components/PortalLogin.tsx:355
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:158
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:161
 #: src/pages/settings/components/Folders/PiiUnredactedAccessSection.tsx:227
 #: src/pages/settings/components/ManageUser.tsx:172
 #: src/pages/settings/components/ManageUser.tsx:363
@@ -25621,7 +25622,7 @@ msgstr "Payables (Invoices & Disbursements)"
 msgid "Payables Overview"
 msgstr "Payables Overview"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2402
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2405
 msgid "Payment calendar"
 msgstr "Payment calendar"
 
@@ -25633,7 +25634,7 @@ msgstr "Payment cancelled"
 msgid "Payment cancelled. Nothing was charged."
 msgstr "Payment cancelled. Nothing was charged."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2370
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2373
 msgid "Payment Channel"
 msgstr "Payment Channel"
 
@@ -25653,11 +25654,11 @@ msgstr "Payment details could not be loaded right now. Try again in a minute."
 msgid "Payment done"
 msgstr "Payment done"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2457
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2460
 msgid "Payment Due"
 msgstr "Payment Due"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2441
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2444
 msgid "Payment due date"
 msgstr "Payment due date"
 
@@ -25665,7 +25666,7 @@ msgstr "Payment due date"
 msgid "Payment failed"
 msgstr "Payment failed"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1108
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1111
 msgid "Payment Method"
 msgstr "Payment Method"
 
@@ -25760,7 +25761,7 @@ msgstr "Pen width"
 msgid "pending"
 msgstr "pending"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2721
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2724
 #: src/pages/portal/components/PortalHome.tsx:169
 #: src/pages/portal/components/PortalHome.tsx:247
 #: src/pages/portal/components/PortalHome.tsx:252
@@ -26226,11 +26227,11 @@ msgstr "Pin a version"
 #~ msgid "Pinned"
 #~ msgstr "Pinned"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2562
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2565
 msgid "Pipeline drops across lifecycle steps"
 msgstr "Pipeline drops across lifecycle steps"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2517
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2520
 msgid "Pipeline throughput efficiency and approval metrics"
 msgstr "Pipeline throughput efficiency and approval metrics"
 
@@ -26363,7 +26364,7 @@ msgstr "Please add at least one person who needs to sign."
 msgid "Please assign a folder for all files before proceeding."
 msgstr "Please assign a folder for all files before proceeding."
 
-#: src/pages/requests/components/request/Request.tsx:2970
+#: src/pages/requests/components/request/Request.tsx:2959
 msgid "Please attach at least one file before continuing."
 msgstr "Please attach at least one file before continuing."
 
@@ -26376,19 +26377,19 @@ msgid "Please click 'Verify' to validate this supplier and ensure vendor complia
 msgstr "Please click 'Verify' to validate this supplier and ensure vendor compliance."
 
 #. placeholder {0}: missingChecklistItem.label
-#: src/pages/requests/components/request/Request.tsx:2960
+#: src/pages/requests/components/request/Request.tsx:2949
 msgid "Please complete \"{0}\" before continuing."
 msgstr "Please complete \"{0}\" before continuing."
 
-#: src/pages/requests/components/request/Request.tsx:2891
+#: src/pages/requests/components/request/Request.tsx:2880
 msgid "Please complete \"{fieldLabel}\" before continuing."
 msgstr "Please complete \"{fieldLabel}\" before continuing."
 
-#: src/pages/requests/components/request/Request.tsx:2945
+#: src/pages/requests/components/request/Request.tsx:2934
 msgid "Please complete \"{fieldLabel}\" in {formName} before continuing."
 msgstr "Please complete \"{fieldLabel}\" in {formName} before continuing."
 
-#: src/pages/requests/components/request/Request.tsx:3009
+#: src/pages/requests/components/request/Request.tsx:2998
 msgid "Please complete all required fields before continuing."
 msgstr "Please complete all required fields before continuing."
 
@@ -26426,11 +26427,11 @@ msgstr "Please complete these required fields: {0} and {1}."
 msgid "Please complete these required fields: {rest}, and {last}."
 msgstr "Please complete these required fields: {rest}, and {last}."
 
-#: src/pages/requests/components/request/Request.tsx:2977
+#: src/pages/requests/components/request/Request.tsx:2966
 msgid "Please confirm your signature before continuing."
 msgstr "Please confirm your signature before continuing."
 
-#: src/pages/requests/components/request/Request.tsx:2930
+#: src/pages/requests/components/request/Request.tsx:2919
 msgid "Please correct {tableMessage}"
 msgstr "Please correct {tableMessage}"
 
@@ -26714,7 +26715,7 @@ msgstr "Please sign in with {loginType} to continue."
 msgid "Please sign in with your email and password to continue."
 msgstr "Please sign in with your email and password to continue."
 
-#: src/pages/requests/components/request/Request.tsx:2991
+#: src/pages/requests/components/request/Request.tsx:2980
 msgid "Please sign the document before continuing. Open the PDF attachment and click Sign."
 msgstr "Please sign the document before continuing. Open the PDF attachment and click Sign."
 
@@ -26930,7 +26931,7 @@ msgstr "PO Number"
 msgid "PO Qty"
 msgstr "PO Qty"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2346
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2349
 msgid "PO Reference"
 msgstr "PO Reference"
 
@@ -27380,11 +27381,11 @@ msgstr "Print file"
 msgid "Prior Ticket"
 msgstr "Prior Ticket"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2162
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2165
 msgid "Prioritized invoice items requiring attention today"
 msgstr "Prioritized invoice items requiring attention today"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2228
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2231
 msgid "Priority"
 msgstr "Priority"
 
@@ -27448,7 +27449,7 @@ msgstr "Processed securely"
 msgid "processing"
 msgstr "processing"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2725
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2728
 #: src/pages/folders/components/Upload/Upload.tsx:4979
 #: src/pages/requests/components/request/components/agent-result/AgentSummaryCard.tsx:52
 #: src/pages/requests/components/request/components/agent-result/AgentSummaryCard.tsx:59
@@ -27462,7 +27463,7 @@ msgstr "Processing"
 msgid "Processing \"{0}\""
 msgstr "Processing \"{0}\""
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2514
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2517
 msgid "Processing & Bottlenecks"
 msgstr "Processing & Bottlenecks"
 
@@ -27530,7 +27531,7 @@ msgstr "Profile"
 msgid "Profile Picture"
 msgstr "Profile Picture"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2362
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2365
 msgid "Profit Center"
 msgstr "Profit Center"
 
@@ -27843,7 +27844,7 @@ msgstr "Question shown to the requester"
 msgid "Questions?"
 msgstr "Questions?"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2184
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2187
 msgid "Queue Size"
 msgstr "Queue Size"
 
@@ -27917,7 +27918,7 @@ msgstr "Quote agent · prepares quotes"
 msgid "Quote changed after the PDF was generated"
 msgstr "Quote changed after the PDF was generated"
 
-#: src/pages/requests/components/request/Request.tsx:3879
+#: src/pages/requests/components/request/Request.tsx:3874
 msgid "Quote data has changed. Regenerate the PDF before you continue."
 msgstr "Quote data has changed. Regenerate the PDF before you continue."
 
@@ -28607,8 +28608,8 @@ msgstr "Refresh AI field suggestions"
 msgid "Refresh credit usage"
 msgstr "Refresh credit usage"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1320
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:1323
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1326
 msgid "Refresh data"
 msgstr "Refresh data"
 
@@ -28779,13 +28780,13 @@ msgstr "Reload records"
 msgid "Remaining files ready for indexing."
 msgstr "Remaining files ready for indexing."
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:167
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:170
 #: src/pages/requests/components/request/components/generic-overview/QuoteAgentResultView.tsx:3036
 #: src/pages/requests/utils/localizeRequestUi.ts:28
 msgid "Remarks"
 msgstr "Remarks"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:136
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:139
 msgid "Remarks for \"{action}\""
 msgstr "Remarks for \"{action}\""
 
@@ -29284,19 +29285,19 @@ msgstr "Request {requestNo} has been moved successfully."
 msgid "Request {requestNo} submitted successfully."
 msgstr "Request {requestNo} submitted successfully."
 
-#: src/pages/requests/components/request/Request.tsx:3265
+#: src/pages/requests/components/request/Request.tsx:3260
 msgid "Request {resolvedRequestNo} action \"{action}\" completed successfully"
 msgstr "Request {resolvedRequestNo} action \"{action}\" completed successfully"
 
-#: src/pages/requests/components/request/Request.tsx:3233
+#: src/pages/requests/components/request/Request.tsx:3228
 msgid "Request {resolvedRequestNo} is being processed."
 msgstr "Request {resolvedRequestNo} is being processed."
 
-#: src/pages/requests/components/request/Request.tsx:3313
+#: src/pages/requests/components/request/Request.tsx:3308
 msgid "Request {resolvedRequestNo} re-initiated successfully"
 msgstr "Request {resolvedRequestNo} re-initiated successfully"
 
-#: src/pages/requests/components/request/Request.tsx:3264
+#: src/pages/requests/components/request/Request.tsx:3259
 msgid "Request {resolvedRequestNo} submitted successfully"
 msgstr "Request {resolvedRequestNo} submitted successfully"
 
@@ -29327,7 +29328,7 @@ msgstr "Request details"
 msgid "Request form field"
 msgstr "Request form field"
 
-#: src/pages/requests/components/request/Request.tsx:3433
+#: src/pages/requests/components/request/Request.tsx:3428
 msgid "Request is being processed."
 msgstr "Request is being processed."
 
@@ -29367,7 +29368,7 @@ msgstr "Request numbers"
 msgid "Request Owner"
 msgstr "Request Owner"
 
-#: src/pages/requests/components/request/Request.tsx:3452
+#: src/pages/requests/components/request/Request.tsx:3447
 msgid "Request saved successfully"
 msgstr "Request saved successfully"
 
@@ -29376,7 +29377,7 @@ msgid "Request sent. Ezofis support will contact you."
 msgstr "Request sent. Ezofis support will contact you."
 
 #: src/pages/requests/components/request/components/Header.tsx:974
-#: src/pages/requests/components/request/Request.tsx:3766
+#: src/pages/requests/components/request/Request.tsx:3761
 msgid "Request shared successfully"
 msgstr "Request shared successfully"
 
@@ -29387,7 +29388,7 @@ msgid "Request Status"
 msgstr "Request Status"
 
 #: src/pages/folders/components/StartWorkflowView.tsx:434
-#: src/pages/requests/components/request/Request.tsx:3453
+#: src/pages/requests/components/request/Request.tsx:3448
 msgid "Request submitted successfully"
 msgstr "Request submitted successfully"
 
@@ -31376,7 +31377,7 @@ msgstr "Schedule report delivery"
 msgid "Scheduled"
 msgstr "Scheduled"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2405
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2408
 msgid "Scheduled payments calendar heatmap"
 msgstr "Scheduled payments calendar heatmap"
 
@@ -31957,7 +31958,7 @@ msgstr "Select a field"
 msgid "Select a field to assign this stage."
 msgstr "Select a field to assign this stage."
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1101
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1099
 msgid "Select a file to view its extracted data."
 msgstr "Select a file to view its extracted data."
 
@@ -33281,7 +33282,7 @@ msgstr "Show details"
 msgid "Show Documents"
 msgstr "Show Documents"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1042
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:1040
 msgid "Show earlier drafts"
 msgstr "Show earlier drafts"
 
@@ -33492,11 +33493,11 @@ msgid "Showing cached AI summary."
 msgstr "Showing cached AI summary."
 
 #. placeholder {0}: drillInvoices.length
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1157
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1160
 msgid "Showing first 50 of {0} invoices."
 msgstr "Showing first 50 of {0} invoices."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1085
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1088
 msgid "Showing records matching this metrics slice"
 msgstr "Showing records matching this metrics slice"
 
@@ -33721,7 +33722,7 @@ msgstr "Sign request sent. Assigned places stay visible on the document."
 msgid "Sign requests"
 msgstr "Sign requests"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:137
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:140
 msgid "Sign to {action}"
 msgstr "Sign to {action}"
 
@@ -34359,7 +34360,7 @@ msgstr "Standard · 2 pages"
 msgid "Standard Components"
 msgstr "Standard Components"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2385
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2388
 msgid "Standard SLA timeline. No pricing exceptions found."
 msgstr "Standard SLA timeline. No pricing exceptions found."
 
@@ -34609,8 +34610,8 @@ msgstr "Static credit trend for {selectedMonth}"
 #: src/features/sandbox/SandboxSettings.tsx:82
 #: src/pages/agents/list/AgentsListPage.tsx:156
 #: src/pages/agents/list/AgentsListPage.tsx:452
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1107
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2234
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1110
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2237
 #: src/pages/folders/components/DocumentDetailsView.tsx:1349
 #: src/pages/forms/FormsPage.tsx:279
 #: src/pages/forms/FormsPage.tsx:693
@@ -34695,7 +34696,7 @@ msgstr "Step"
 
 #. placeholder {0}: index + 1
 #. placeholder {1}: steps.length
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:149
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:152
 msgid "Step {0} of {1}"
 msgstr "Step {0} of {1}"
 
@@ -35063,8 +35064,8 @@ msgstr "Summarize"
 msgid "Summary"
 msgstr "Summary"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1103
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2230
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1106
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2233
 #: src/pages/requests/components/columns/useDynamicColumns.tsx:1735
 #: src/pages/requests/components/InboxList.tsx:2149
 #: src/pages/requests/components/QuickFilters.tsx:359
@@ -35099,7 +35100,7 @@ msgstr "Supplier Details"
 msgid "Supplier details differ."
 msgstr "Supplier details differ."
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2746
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2749
 msgid "Supplier Follow-ups"
 msgstr "Supplier Follow-ups"
 
@@ -35137,7 +35138,7 @@ msgstr "Supplier Name"
 msgid "Supplier physical billing address"
 msgstr "Supplier physical billing address"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1226
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1229
 msgid "Supplier Risk Radar"
 msgstr "Supplier Risk Radar"
 
@@ -35181,7 +35182,7 @@ msgstr "Supplier: {val}"
 msgid "Suppliers"
 msgstr "Suppliers"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2771
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2774
 msgid "Suppliers to Chase"
 msgstr "Suppliers to Chase"
 
@@ -36005,7 +36006,7 @@ msgstr "That is not valid JSON."
 msgid "That message is too long. Shorten it, or use an Excel or CSV file."
 msgstr "That message is too long. Shorten it, or use an Excel or CSV file."
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:106
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:109
 msgid "That password is not correct."
 msgstr "That password is not correct."
 
@@ -36952,7 +36953,7 @@ msgstr "The request still moves on. Failed saves show on the request."
 msgid "The request was cancelled."
 msgstr "The request was cancelled."
 
-#: src/pages/requests/components/request/Request.tsx:3811
+#: src/pages/requests/components/request/Request.tsx:3806
 msgid "The request was created, but it could not be linked to {resolvedRequestNo}."
 msgstr "The request was created, but it could not be linked to {resolvedRequestNo}."
 
@@ -37798,6 +37799,10 @@ msgstr "This image could not be read. Try another file."
 msgid "This instruction belongs to the agent. It applies to the agent in every workflow of your company, not only this one."
 msgstr "This instruction belongs to the agent. It applies to the agent in every workflow of your company, not only this one."
 
+#: src/pages/requests/components/request/Request.tsx:4144
+msgid "This invoice does not match its purchase order."
+msgstr "This invoice does not match its purchase order."
+
 #: src/pages/settings/components/plan-billing/InvoicesTable.tsx:65
 msgid "This invoice has no Stripe link yet. Try again in a minute."
 msgstr "This invoice has no Stripe link yet. Try again in a minute."
@@ -38342,8 +38347,8 @@ msgstr "To update the list later, use Import again: add more records or replace 
 #: src/features/sandbox/SandboxOverlays.tsx:175
 #: src/pages/dashboard/components/DashboardAiBuilder.tsx:158
 #: src/pages/dashboard/workflows/shared/components/Header.tsx:714
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2439
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2453
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2442
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2456
 #: src/pages/folders/components/DocumentDetailsView.tsx:3799
 #: src/pages/portal/components/PortalMobileHome.tsx:185
 #: src/pages/settings/components/credits/Credits.tsx:58
@@ -38355,7 +38360,7 @@ msgstr "Today"
 msgid "Today {time}"
 msgstr "Today {time}"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2159
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2162
 msgid "Today's Action Queue"
 msgstr "Today's Action Queue"
 
@@ -38518,7 +38523,7 @@ msgstr "Total Credits Used"
 msgid "Total Due"
 msgstr "Total Due"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2523
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2526
 msgid "Total Invoices"
 msgstr "Total Invoices"
 
@@ -38574,7 +38579,7 @@ msgstr "Total width: {total}%"
 msgid "Totals:"
 msgstr "Totals:"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2531
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2534
 msgid "Touchless Rate"
 msgstr "Touchless Rate"
 
@@ -39551,7 +39556,7 @@ msgstr "Upgrade to make changes"
 #: src/pages/folders/components/DocumentSigningPage.tsx:2036
 #: src/pages/folders/components/FolderExplorer.tsx:648
 #: src/pages/folders/components/FolderFilterBar.tsx:780
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:872
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:871
 #: src/pages/folders/components/Upload/Upload.tsx:4730
 #: src/pages/my-account/components/profile/components/ProfilePicture.tsx:111
 #: src/pages/portal/components/PortalDraftLanding.tsx:225
@@ -39711,7 +39716,7 @@ msgstr "Upload Purchase Order"
 msgid "Upload signature"
 msgstr "Upload signature"
 
-#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:932
+#: src/pages/folders/components/Upload/DraftFilesMediaLibrary.tsx:930
 msgid "Upload status"
 msgstr "Upload status"
 
@@ -40396,7 +40401,7 @@ msgstr "Vendor list with vendor name, vendor code, contact email, payment terms 
 msgid "Vendor Name"
 msgstr "Vendor Name"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:2749
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:2752
 msgid "Vendors needing prompt outreach or query resolution"
 msgstr "Vendors needing prompt outreach or query resolution"
 
@@ -41762,7 +41767,7 @@ msgstr "Which record the request changes in {destName}."
 msgid "Which rows (a list)"
 msgstr "Which rows (a list)"
 
-#: src/pages/dashboard/workflows/shared/components/Header.tsx:1230
+#: src/pages/dashboard/workflows/shared/components/Header.tsx:1233
 msgid "Which vendors carry the most risk exposure?"
 msgstr "Which vendors carry the most risk exposure?"
 
@@ -41879,7 +41884,7 @@ msgstr "Whole section"
 msgid "Whole workflow"
 msgstr "Whole workflow"
 
-#: src/pages/requests/components/request/components/ActionPrompts.tsx:169
+#: src/pages/requests/components/request/components/ActionPrompts.tsx:172
 msgid "Why are you taking this action?"
 msgstr "Why are you taking this action?"
 
