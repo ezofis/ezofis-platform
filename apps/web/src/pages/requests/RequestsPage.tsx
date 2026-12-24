@@ -21,7 +21,6 @@ import useIsViewOnly from '@/features/sandbox/useIsViewOnly'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
 import { queryClient } from '@/lib/tanstack-query/queryClient'
 import setupStore from '@/pages/dashboard/workflows/accounts-payable/stores/useSetupStore'
-import { isPortalOnlyStart } from '@/pages/portal/helpers/portalWorkflowAccess'
 import { invalidateRequestLists } from '@/pages/requests/hooks/useAllWorkflowsInbox'
 import useRefreshListsOnRequestClose from '@/pages/requests/hooks/useRefreshListsOnRequestClose'
 import useAuthUserStore from '@/stores/authUserStore'
@@ -46,6 +45,7 @@ import {
   type InboxQueueEntry,
   queueNeighbours,
 } from './utils/inboxQueue'
+import { getNewRequestAccess } from './utils/newRequestAccess'
 import {
   findRequestRow,
   loadOverviewWorkflow,
@@ -1284,13 +1284,24 @@ const RequestsPage = () => {
     setPendingOpenNewRequest,
   ])
 
-  const isPortalOnlyWorkflow = useMemo(() => {
-    if (!selectedWorkflow || isAccountsPayable) return false
+  const user = useAuthUserStore((s) => s.user)
+  const session = useAuthUserStore((s) => s.session)
+
+  // Who can start a request here follows the Start step (see newRequestAccess).
+  const startAccess = useMemo(() => {
+    if (!selectedWorkflow) return 'new'
     const startBlock = extractBlocks(selectedWorkflow).find(
       (b: any) => String(b.type || '').toUpperCase() === 'START',
     )
-    return isPortalOnlyStart(startBlock?.settings)
-  }, [isAccountsPayable, selectedWorkflow])
+    return getNewRequestAccess(
+      startBlock?.settings,
+      session?.id ||
+        (session as any)?.userId ||
+        (typeof user?.id === 'string' ? user.id : null),
+    )
+  }, [selectedWorkflow, session, user])
+
+  const isPortalOnlyWorkflow = startAccess === 'portal'
 
   useEffect(() => {
     if (!pendingNewWorkflowId || showAllWorkflows) return
@@ -1386,9 +1397,6 @@ const RequestsPage = () => {
   const stableOnPrev = useCallback(() => onPrevRef.current(), [])
   const stableOnNext = useCallback(() => onNextRef.current(), [])
 
-  const user = useAuthUserStore((s) => s.user)
-  const session = useAuthUserStore((s) => s.session)
-
   const currentUserId = useMemo(() => {
     return String(
       session?.id ||
@@ -1423,47 +1431,12 @@ const RequestsPage = () => {
       'document approval'
     )
       return false
-    // AP workflows always allow "+ New"
-    if (isAccountsPayable) return true
 
-    if (!selectedWorkflow) return true
-
-    const blocks = extractBlocks(selectedWorkflow)
-    const startBlock = blocks.find(
-      (b: any) => String(b.type || '').toUpperCase() === 'START',
-    )
-
-    if (!startBlock || !startBlock.settings) return true
-
-    const settings = startBlock.settings
-    // Portal-only workflows are started from the portal, not here.
-    if (isPortalOnlyStart(settings)) return false
-    const allowedUsers: string[] = Array.isArray(settings.users)
-      ? settings.users
-      : []
-
-    // If users array exists and has entries, validate logged-in user ID
-    if (allowedUsers.length > 0) {
-      const currentUserId =
-        session?.id ||
-        (session as any)?.userId ||
-        (typeof user?.id === 'string' ? user.id : null)
-
-      if (!currentUserId) return false
-
-      return allowedUsers.some(
-        (u: any) =>
-          String(u).toLowerCase() === String(currentUserId).toLowerCase(),
-      )
-    }
-
-    return true
+    return startAccess === 'new'
   }, [
-    isAccountsPayable,
     isGuestShare,
     selectedWorkflow,
-    session,
-    user,
+    startAccess,
     workflow?.id,
     workflow?.name,
   ])
