@@ -174,7 +174,7 @@ export default function UploadQueueFileCard({
           ) : null}
           {entry.status === 'ready' && !missingMandatoryFields ? (
             <span className='shrink-0 rounded-full border border-[var(--orange-7)] bg-[var(--orange-2)] px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[var(--orange-7)] uppercase'>
-              {t`Ready to export`}
+              {t`Ready to save`}
             </span>
           ) : null}
           {entry.status !== 'ready' ? renderStatusBadge() : null}
@@ -253,7 +253,7 @@ export default function UploadQueueFileCard({
           </span>
         )
       case 'ready':
-        return <Badge color='indigo' label={t`Ready to export`} />
+        return <Badge color='indigo' label={t`Ready to save`} />
       case 'indexing':
         return (
           <span className='inline-flex shrink-0 items-center gap-1 text-11 font-medium whitespace-nowrap text-accent-primary'>

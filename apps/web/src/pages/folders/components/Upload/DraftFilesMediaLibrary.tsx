@@ -148,12 +148,12 @@ const getCardStatus = (
     case 'indexing':
       return {
         key: 'exporting',
-        label: t`Exporting`,
-        progress: t`Exporting…`,
+        label: t`Saving`,
+        progress: t`Saving…`,
         tone: 'gray',
       }
     case 'indexed':
-      return { key: 'exported', label: t`Exported`, tone: 'green' }
+      return { key: 'exported', label: t`Saved`, tone: 'green' }
     case 'error':
       return { key: 'failed', label: t`Failed`, tone: 'red' }
     default:
@@ -510,7 +510,7 @@ export default function DraftFilesMediaLibrary({
               color='primary'
               disabled={isBulkExporting || isBulkDeleting}
               icon='tabler:file-export'
-              label={t`Export selected`}
+              label={t`Save selected`}
               loading={isBulkExporting}
               size='xs'
               onClick={onBulkExport}
@@ -534,7 +534,7 @@ export default function DraftFilesMediaLibrary({
     <div className='w-full max-w-xs sm:w-72'>
       <InputText
         leftSectionWidth={28}
-        placeholder={t`Search media`}
+        placeholder={t`Search files`}
         value={search}
         classNames={{
           input: '!pl-8',
@@ -867,11 +867,9 @@ export default function DraftFilesMediaLibrary({
             {onBack ? (
               <BaseButton
                 className='ml-auto'
-                color='gray'
                 icon='lucide:upload'
                 label={t`Upload`}
-                size='xs'
-                variant='outline'
+                size='md'
                 onClick={onBack}
               />
             ) : null}
@@ -1027,7 +1025,7 @@ export default function DraftFilesMediaLibrary({
                     {t`Earlier drafts`}
                     <span className='font-normal text-gray-10'>
                       {' '}
-                      · {t`${earlierCount} not exported`}
+                      · {t`${earlierCount} not saved`}
                     </span>
                   </span>
                   {otherDraftsState === 'loaded' && olderThanWeekCount > 0 ? (

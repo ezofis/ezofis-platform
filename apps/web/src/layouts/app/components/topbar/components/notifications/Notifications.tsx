@@ -155,6 +155,7 @@ const Notifications = () => {
   return (
     <Menu
       closeOnItemClick={false}
+      opened={isNotificationsOpened}
       position='bottom-end'
       width={380}
       target={

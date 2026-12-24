@@ -1326,7 +1326,7 @@ const Header: React.FC<HeaderProps> = ({
             {/* Capped width with ellipsis; hover shows the full name in place. */}
             <TruncatedExpandText
               as='h1'
-              className='max-w-[12rem] text-[15px] font-semibold tracking-tight text-gray-13 sm:max-w-[8rem] xl:max-w-[10rem] 2xl:max-w-[15rem]'
+              className='max-w-[12rem] min-w-[8rem] shrink-0 text-[15px] font-semibold tracking-tight text-gray-13 sm:max-w-[8.5rem] xl:max-w-[10rem] 2xl:max-w-[15rem]'
               value={requestNo}
               hoverExpand
             />
@@ -1615,7 +1615,7 @@ const Header: React.FC<HeaderProps> = ({
           {/* Request Number */}
           <TruncatedExpandText
             as='h1'
-            className='text-[13px] font-semibold tracking-tight text-[var(--gray-13)] sm:text-[14px] md:text-[15px]'
+            className='min-w-[8rem] shrink-0 text-[13px] font-semibold tracking-tight text-[var(--gray-13)] sm:text-[14px] md:text-[15px]'
             value={requestNo}
             fit
           />

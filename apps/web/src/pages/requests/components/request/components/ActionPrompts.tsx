@@ -42,6 +42,8 @@ interface Props {
   action: string
   needs: ActionPromptNeeds
   opened: boolean
+  /** Shown above the confirm question, e.g. why this needs a second look. */
+  warning?: string
   onCancel: () => void
   onComplete: (result: ActionPromptResult) => void
 }
@@ -50,6 +52,7 @@ const ActionPrompts = ({
   action,
   needs,
   opened,
+  warning,
   onCancel,
   onComplete,
 }: Props) => {
@@ -172,9 +175,17 @@ const ActionPrompts = ({
             onChange={setRemarks}
           />
         )}
+        {step === 'confirm' && warning && (
+          <p
+            className='rounded-lg border border-red-6 bg-red-2 px-3 py-2 text-13 text-red-11'
+            role='alert'
+          >
+            {warning}
+          </p>
+        )}
         {step === 'confirm' && (
           <p className='text-13 text-gray-12'>
-            {t`Are you sure you want to ${action} this request?`}
+            {t`Do you want to continue with "${action}" on this request?`}
           </p>
         )}
         {step === 'signature' && (

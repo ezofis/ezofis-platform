@@ -5189,6 +5189,7 @@ const Overview = (props: any) => {
                       attachments={selectedItem?.attachments || []}
                       instanceId={resolvedInstanceId}
                       key={resolvedInstanceId}
+                      processing={Boolean(isCurrentlyProcessing)}
                       viewOnly={viewOnly}
                       workflowId={workflowId || selectedWorkflow?.id}
                       nodeIsCurrent={

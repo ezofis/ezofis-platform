@@ -16,6 +16,7 @@ import { createAgentNode } from '../utils/agentNode'
 import { generateId } from '../utils/generateId'
 import { NODE_TOOL_TYPE, type NodeToolType } from '../utils/nodeToolTypes'
 import { getStepKind } from '../utils/stepIssues'
+import { uniqueStepLabel } from '../utils/uniqueStepLabel'
 import { WORKFLOW_CONNECTOR_NODE } from '../utils/workflowConnector'
 
 interface IntegrationItem {
@@ -127,6 +128,10 @@ const AddNodeMenu = () => {
       item.toolType === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR
         ? { subWorkflowId: '', subWorkflowName: '', warning: true }
         : { ...extra }
+    const stepLabel =
+      item.toolType === NODE_TOOL_TYPE.MANUAL_USER
+        ? uniqueStepLabel(item.label, getNodes(), nodeId)
+        : item.label
     if (nodeId) {
       // Change existing node
       const nodes = getNodes()
@@ -139,7 +144,7 @@ const AddNodeMenu = () => {
               ...initialData,
               icon: item.icon,
               iconColor: item.iconColor,
-              label: item.label,
+              label: stepLabel,
               subLabel: item.description,
               toolType: item.toolType,
               type:
@@ -178,7 +183,7 @@ const AddNodeMenu = () => {
             ...initialData,
             icon: item.icon,
             iconColor: item.iconColor,
-            label: item.label,
+            label: stepLabel,
             subLabel: item.description,
             toolType: item.toolType,
             type:
@@ -226,7 +231,7 @@ const AddNodeMenu = () => {
               ...initialData,
               icon: item.icon,
               iconColor: item.iconColor,
-              label: item.label,
+              label: stepLabel,
               subLabel: item.description,
               toolType: item.toolType,
               type:

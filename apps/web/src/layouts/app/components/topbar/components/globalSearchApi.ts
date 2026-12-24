@@ -356,14 +356,30 @@ export function normalizeGlobalSearchHit(raw: unknown): GlobalSearchHit | null {
     id.workflowName,
     name,
   )
-  const folder = isRedundant(rawFolder, title) ? undefined : rawFolder
+  // A comment hit can carry its own text as the folder; that is not a folder.
+  const folder =
+    isRedundant(rawFolder, title) || rawFolder === matchedValue
+      ? undefined
+      : rawFolder
+
+  // A tag that repeats the title the card shows adds nothing.
+  const shownTitle = getSearchHitTitle({
+    description,
+    entity_name: entityName,
+    id,
+    ifileName,
+    name,
+    requestNo,
+    title,
+    type,
+  })
 
   const finalBadges: GlobalSearchHit['badges'] = []
   const seenBadges = new Set<string>()
   for (const b of badges) {
     const lbl = String(b.label || '').trim()
     const lblLower = lbl.toLowerCase()
-    if (isRedundant(lbl, title) || (folder && isRedundant(lbl, folder)))
+    if (isRedundant(lbl, shownTitle) || (folder && isRedundant(lbl, folder)))
       continue
     if (!seenBadges.has(lblLower)) {
       seenBadges.add(lblLower)
@@ -429,15 +445,21 @@ export type GlobalSearchCachePayload = {
   tenantId: string
 }
 
+const RAW_ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
+
 export function getSearchHitTitle(hit: GlobalSearchHit) {
+  // Request hits can come back named by their instance id; never show that.
   return (
-    hit.title?.trim() ||
-    hit.entity_name?.trim() ||
-    hit.ifileName?.trim() ||
-    hit.name?.trim() ||
-    hit.requestNo?.trim() ||
-    hit.description?.trim() ||
-    'Untitled'
+    [
+      hit.title,
+      hit.entity_name,
+      hit.ifileName,
+      hit.requestNo,
+      hit.name,
+      hit.description,
+    ]
+      .map((value) => value?.trim())
+      .find((value) => value && !RAW_ID.test(value)) || 'Untitled'
   )
 }
 
@@ -645,7 +667,12 @@ export function getSearchHitIcon(type: string) {
   if (normalized.includes('folder') || normalized.includes('repository')) {
     return 'lucide:folder'
   }
-  if (normalized.includes('request') || normalized.includes('clipboard')) {
+  if (normalized.includes('comment')) return 'lucide:message-square'
+  if (
+    normalized.includes('request') ||
+    normalized.includes('ticket') ||
+    normalized.includes('clipboard')
+  ) {
     return 'lucide:clipboard-list'
   }
   if (normalized.includes('workflow') || normalized.includes('process')) {

@@ -24,6 +24,7 @@ import {
   searchLocalAppData,
 } from './localAppSearch'
 import { foundLine, hl, lineFor, searchMock } from './mockSearch'
+import { countSearchKinds, type SearchKind } from './searchBreakdown'
 
 const CACHE_EMPTY_API_DEBOUNCE_MS = 450
 const ENABLE_LOCAL_CACHE = false
@@ -249,6 +250,26 @@ const GlobalSearch = () => {
     closeSearch()
   }
 
+  const kindLabel = (kind: SearchKind, count: number) => {
+    const one = count === 1
+    switch (kind) {
+      case 'comment':
+        return one ? t`1 comment` : t`${count} comments`
+      case 'document':
+        return one ? t`1 document` : t`${count} documents`
+      case 'folder':
+        return one ? t`1 folder` : t`${count} folders`
+      case 'form':
+        return one ? t`1 form` : t`${count} forms`
+      case 'request':
+        return one ? t`1 request` : t`${count} requests`
+      case 'workflow':
+        return one ? t`1 workflow` : t`${count} workflows`
+      default:
+        return one ? t`1 other` : t`${count} others`
+    }
+  }
+
   const openHit = (hit: GlobalSearchHit) => {
     const rawRepoId =
       typeof hit.id === 'object' && hit.id !== null
@@ -464,7 +485,7 @@ const GlobalSearch = () => {
                       {t`Start typing to search`}
                     </p>
                     <p className='max-w-[280px] text-xs leading-5 text-gray-10'>
-                      {t`Type to search the data. To find the Request,Document,Workflows,Folders, `}
+                      {t`Find requests, documents, workflows and folders.`}
                     </p>
                   </motion.div>
                 )}
@@ -532,12 +553,10 @@ const GlobalSearch = () => {
                     key='list'
                   >
                     <div className='flex shrink-0 items-center justify-between border-b border-gray-3 px-3.5 py-2'>
-                      <span className='text-[11px] font-semibold tracking-wide text-gray-9 uppercase'>
-                        {/* {resultsSource === 'api'
-                          ? t`API results`
-                          : resultsSource === 'dummy'
-                            ? t`Dummy results`
-                            : t`Cached results`} */}
+                      <span className='min-w-0 truncate text-[11px] text-gray-9'>
+                        {countSearchKinds(results)
+                          .map(([kind, count]) => kindLabel(kind, count))
+                          .join(' · ')}
                       </span>
                       <span className='text-[11px] text-gray-9'>
                         {results.length} {t`found`}
@@ -611,7 +630,16 @@ const GlobalSearch = () => {
                                     </span>
                                   )}
                                   {hit.folder && (
-                                    <span className='shrink-0 rounded-full border border-gray-4 bg-gray-3 px-2 py-0.5 text-[11px] font-medium text-gray-11'>
+                                    <span className='inline-flex shrink-0 items-center gap-1 rounded-full border border-gray-4 bg-gray-3 px-2 py-0.5 text-[11px] font-medium text-gray-11'>
+                                      <Icon
+                                        className='size-3 shrink-0'
+                                        name={
+                                          !isDocumentHit &&
+                                          hit.folder === hit.id?.workflowName
+                                            ? 'lucide:git-branch'
+                                            : 'lucide:folder'
+                                        }
+                                      />
                                       {hit.folder}
                                     </span>
                                   )}
@@ -629,10 +657,16 @@ const GlobalSearch = () => {
                                       <span
                                         key={i}
                                         className={cn(
-                                          'shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium',
+                                          'inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium',
                                           colorCls,
                                         )}
                                       >
+                                        {b.label === hit.requestNo && (
+                                          <Icon
+                                            className='size-3 shrink-0'
+                                            name='lucide:clipboard-list'
+                                          />
+                                        )}
                                         {b.label}
                                       </span>
                                     )

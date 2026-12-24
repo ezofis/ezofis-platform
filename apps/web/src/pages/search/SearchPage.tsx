@@ -524,8 +524,7 @@ export default function SearchPage() {
               Start typing to search
             </h3>
             <p className='max-w-sm text-[16px] leading-relaxed text-gray-11'>
-              Type to search the data. To find the
-              Request,Document,Workflows,Folders,
+              Find requests, documents, workflows and folders.
             </p>
           </div>
         )}

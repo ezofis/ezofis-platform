@@ -39,12 +39,12 @@ const Topbar = () => {
 
   return (
     // z-30 normally. While the global search is open the topbar's stacking
-    // context is lifted to z-50 so its dropdown clears page toolbars (e.g.
+    // context is lifted to z-[55] (above the request header's z-50) so its dropdown clears page toolbars (e.g.
     // DynamicFilter, z-40) but stays below the sidebar (z-60), modals and
     // other overlays.
     <header
       className={cn(
-        'sbx-topbar relative z-30 flex h-14 items-center justify-between border-b border-gray-3 bg-gradient-to-b from-gray-1 to-gray-2 px-4 has-[[data-global-search-open]]:z-50 max-md:gap-2 max-md:px-2',
+        'sbx-topbar relative z-30 flex h-14 items-center justify-between border-b border-gray-3 bg-gradient-to-b from-gray-1 to-gray-2 px-4 has-[[data-global-search-open]]:z-[55] max-md:gap-2 max-md:px-2',
       )}
     >
       <div className='flex items-center gap-2 max-lg:min-w-0 max-lg:flex-1'>

@@ -67,11 +67,13 @@ import {
 } from '../../utils/dynamicTable.utils'
 import { isRaisedByEmail } from '../../utils/emailRequest'
 import { setFieldForAttachment } from '../../utils/fieldAttachmentMap'
+import { isForwardAction, isMismatchDecision } from '../../utils/mismatch'
 import {
   finalizeApAgentJobIfSucceeded,
   markApAgentJobHandled,
   wasApAgentJobFinalized,
 } from '../../utils/finalizeApAgentJobIfSucceeded'
+import { isActionableListTab } from '../../utils/inboxList.utils'
 import { getCanonicalFieldLabel } from '../../utils/localizeRequestUi'
 import {
   extractApAgentJobId,
@@ -2217,27 +2219,11 @@ const Request = ({
   ])
 
   const isInboxTab = useMemo(() => {
-    const norm = String(requestListTab || '')
-      .trim()
-      .toLowerCase()
-    const localizedInvoices = String(t`Invoices`)
-      .trim()
-      .toLowerCase()
-    const localizedInbox = String(t`Inbox`)
-      .trim()
-      .toLowerCase()
-    if (
-      norm === 'inbox' ||
-      norm === 'invoices' ||
-      norm === localizedInbox ||
-      norm === localizedInvoices
-    ) {
-      return true
-    }
-    const itemTab = String(selectedItem?._listTab || '')
-      .trim()
-      .toLowerCase()
-    return itemTab === 'inbox' || itemTab === 'invoices'
+    const labels = [t`Inbox`, t`Invoices`, t`Exceptions`].map(String)
+    return (
+      isActionableListTab(requestListTab, labels) ||
+      isActionableListTab(selectedItem?._listTab)
+    )
   }, [requestListTab, selectedItem?._listTab, t])
 
   // Whether the signed-in user can act on this request at its current stage.
@@ -2282,7 +2268,7 @@ const Request = ({
       // the activity assignee.
       return isUserEmailMatched || isAssignedToCurrentUser
     }
-    // No tab configuration: actions only from Inbox.
+    // No tab configuration: actions only from Inbox and Exceptions.
     return isInboxTab && (isAssignedToCurrentUser || isUserEmailMatched)
   }, [
     currentBlock?.type,
@@ -3022,6 +3008,10 @@ const Request = ({
     needs: ActionPromptNeeds
   } | null>(null)
 
+  const isMismatch = isMismatchDecision(
+    currentAgentData?.decision || selectedItem?.decision,
+  )
+
   const handleMoveNext = async (
     action: string,
     prompted?: ActionPromptResult,
@@ -3038,6 +3028,8 @@ const Request = ({
         (r: any) => (r.proceedAction || r.action || 'Submit') === action,
       )
       const needs = getActionPromptNeeds(rule)
+      // A mismatched invoice is never passed on without a second look.
+      if (isMismatch && isForwardAction(action)) needs.confirm = true
       if (hasActionPrompts(needs)) {
         setPendingPrompt({ action, needs })
         setActiveAction(null)
@@ -4144,6 +4136,11 @@ const Request = ({
           action={pendingPrompt.action}
           needs={pendingPrompt.needs}
           opened={!!pendingPrompt}
+          warning={
+            isMismatch && isForwardAction(pendingPrompt.action)
+              ? t`This invoice does not match its purchase order.`
+              : undefined
+          }
           onCancel={() => setPendingPrompt(null)}
           onComplete={(result) => {
             const { action } = pendingPrompt

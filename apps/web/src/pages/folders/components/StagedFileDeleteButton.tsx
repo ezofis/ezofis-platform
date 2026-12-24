@@ -151,9 +151,9 @@ export function StagedFileExportButton({
 
   return (
     <>
-      <Tooltip content={t`Export staged file`} position='top'>
+      <Tooltip content={t`Save staged file`} position='top'>
         <button
-          aria-label={t`Export`}
+          aria-label={t`Save`}
           className='inline-flex h-8 w-8 items-center justify-center rounded-lg text-primary-10 transition-all hover:bg-primary-2 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40'
           disabled={disabled || isConfirming}
           type='button'
@@ -167,11 +167,11 @@ export function StagedFileExportButton({
       </Tooltip>
       <ConfirmDialog
         cancelLabel={t`Cancel`}
-        confirmLabel={t`Export`}
-        description={t`Export ${fileName} to the repository?`}
+        confirmLabel={t`Save`}
+        description={t`Save ${fileName} to the folder?`}
         isConfirming={isConfirming}
         opened={opened}
-        title={t`Export staged file`}
+        title={t`Save staged file`}
         variant='default'
         onCancel={() => {
           if (!isConfirming) setOpened(false)

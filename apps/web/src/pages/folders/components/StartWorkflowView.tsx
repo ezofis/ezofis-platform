@@ -106,7 +106,9 @@ export function StartWorkflowView({
         data: {
           icon: step.stepType === 0 ? 'lucide:play' : 'lucide:settings',
           label: step.name || 'Step',
-          toolType: step.name === 'Manual User' ? 'manual_user' : 'other',
+          toolType: /^Manual User( \d+)?$/.test(step.name)
+            ? 'manual_user'
+            : 'other',
           type: step.stepType === 0 ? 'trigger' : 'action',
         },
         id: step.id,
