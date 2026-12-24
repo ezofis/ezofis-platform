@@ -1,5 +1,6 @@
 import authUserStore from '../../stores/authUserStore'
 import { axiosV6 } from '../axios'
+import { apiErrorText, toMoveNextPayload } from './moveNextPayload'
 
 export interface WorkflowBrowseCluster {
   key: string
@@ -556,7 +557,7 @@ const moveNext = async (instanceId: string, payload: any) => {
   const response: { data: any; error: string } = { data: null, error: '' }
   try {
     const { data, status } = await axiosV6({
-      data: JSON.stringify(payload),
+      data: JSON.stringify(toMoveNextPayload(payload)),
       headers: getTenantHeaders(),
       method: 'POST',
       url: `/Workflows/instances/${instanceId}/move-next`,
@@ -567,9 +568,7 @@ const moveNext = async (instanceId: string, payload: any) => {
     runRowSubWorkflows(instanceId, payload?.activityId)
   } catch (e: unknown) {
     console.error(e)
-    const err = e as { message?: string; response?: { data?: string } }
-    response.error =
-      err?.response?.data || err?.message || 'error moving to next step'
+    response.error = apiErrorText(e, 'error moving to next step')
   }
   return response
 }
