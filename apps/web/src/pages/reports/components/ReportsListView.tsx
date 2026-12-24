@@ -20,6 +20,7 @@ import {
   useReportBuilderListQuery,
 } from '@/pages/report-builder/hooks/useReportBuilderApi'
 import useUserGroupOptions from '@/pages/report-builder/hooks/useUserGroupOptions'
+import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import ReportShareButton from './ReportShareButton'
@@ -113,7 +114,10 @@ const ReportsListView = ({
   // AI list rows only say "Workflow"/"Folder"; show the actual source name.
   const sourceNames = useAiReportSourceNames(paginatedReports)
 
-  // Owner/modifier may arrive as a user id; show the user's name instead.
+  // Owner/modifier may arrive as a user id, or "You" for the viewer; show the
+  // user's name instead.
+  const session = authUserStore((state) => state.session)
+  const viewerName = session?.name || session?.firstName || session?.email || ''
   const { userOptions } = useUserGroupOptions()
   const userNames = useMemo(
     () =>
@@ -131,8 +135,10 @@ const ReportsListView = ({
         groupKey: '',
         groupValue: '',
         items: paginatedReports.map((report) => {
-          const nameOf = (value?: string) =>
-            (value && userNames.get(value.toLowerCase())) || value || ''
+          const nameOf = (value?: string) => {
+            if (value === 'You') return viewerName
+            return (value && userNames.get(value.toLowerCase())) || value || ''
+          }
           return {
             ...report,
             domain: sourceNames[report.id] || report.domain,
@@ -142,7 +148,7 @@ const ReportsListView = ({
         }),
       },
     ],
-    [paginatedReports, sourceNames, userNames],
+    [paginatedReports, sourceNames, userNames, viewerName],
   )
 
   const columns: Column[] = useMemo(() => {
@@ -157,10 +163,15 @@ const ReportsListView = ({
               className='cursor-pointer font-medium transition-colors hover:text-gray-13 hover:underline'
               onClick={() => onOpenReport(row)}
             >
-              {row.isAiReport && (
+              {row.isAiReport ? (
                 <AiBrandIcon
                   className='mr-1.5 inline size-3.5 align-[-2px]'
                   variant='outline-purple'
+                />
+              ) : (
+                <Icon
+                  className='mr-1.5 inline size-3.5 align-[-2px] text-gray-9'
+                  name='lucide:file-chart-column'
                 />
               )}
               {row.name}
@@ -208,10 +219,15 @@ const ReportsListView = ({
             className='cursor-pointer font-medium transition-colors hover:text-gray-13 hover:underline'
             onClick={() => onOpenReport(row)}
           >
-            {row.isAiReport && (
+            {row.isAiReport ? (
               <AiBrandIcon
                 className='mr-1.5 inline size-3.5 align-[-2px]'
                 variant='outline-purple'
+              />
+            ) : (
+              <Icon
+                className='mr-1.5 inline size-3.5 align-[-2px] text-gray-9'
+                name='lucide:file-chart-column'
               />
             )}
             {row.name}
@@ -274,9 +290,10 @@ const ReportsListView = ({
         isDisplayColumn: true,
         label: t`Actions`,
         showMenu: false,
-        size: 40,
+        // Room for Share and More; right-aligned so More lines up in every row.
+        size: 80,
         renderCell: (row: Report) => (
-          <div className='flex items-center justify-center gap-1'>
+          <div className='flex items-center justify-end gap-1'>
             {/* /report-ai-builder has no share endpoint yet. */}
             {!row.isAiReport && (
               <ReportShareButton reportId={row.id} iconOnly />
