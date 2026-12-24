@@ -74,7 +74,7 @@ public sealed class RepositoryArchiveFileUploadService : IRepositoryArchiveFileU
             RepositoryItemFilterHelper.ParseMetadataJson(request.Metadata),
             StringComparer.OrdinalIgnoreCase);
 
-        if (fieldValues.Count == 0 && !string.IsNullOrWhiteSpace(request.Metadata))
+        if (fieldValues.Count == 0 && !RepositoryMetadataParser.HasNoValues(request.Metadata))
         {
             throw new ArgumentException(
                 "metadata was provided but no values were parsed. Send valid JSON in form field 'metadata', e.g. " +

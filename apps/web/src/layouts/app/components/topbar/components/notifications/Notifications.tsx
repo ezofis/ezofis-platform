@@ -14,7 +14,6 @@ import type { NotificationItem } from './types'
 import Header from './components/header/Header'
 import NotificationCard from './components/NotificationCard'
 import NotificationsTrigger from './components/NotificationsTrigger'
-import { mockNotifications } from './mockData'
 import { mapApiNotificationToUi } from './utils/notificationMapper'
 
 const Notifications = () => {
@@ -46,8 +45,8 @@ const Notifications = () => {
     if (apiNotifications && Array.isArray(apiNotifications)) {
       return apiNotifications.map(mapApiNotificationToUi)
     }
-    // Fall back to mock data if API is loading or not populated yet during dev
-    return mockNotifications
+    // Nothing to show while loading: never made-up notifications.
+    return []
   }, [apiNotifications])
 
   const unreadCount = notificationsList.filter((n) => !n.isRead).length

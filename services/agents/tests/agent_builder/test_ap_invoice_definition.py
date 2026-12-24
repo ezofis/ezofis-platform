@@ -932,3 +932,11 @@ async def test_the_same_supplier_written_differently_still_matches(invoice_vendo
     out["invoice"]["vendor"], out["po"]["vendor"] = invoice_vendor, po_vendor
     done = await V.finalized(out)
     assert done["ap_vendor_similarity"] == 1.0 and done["ap_supplier_status"] == "ACTIVE" and done["decision"] == "MATCHED"
+
+
+async def test_a_duplicate_is_not_discarded_over_the_po_line_pairing():
+    out = invoice_output()
+    out["searches"] = [search({"Invoice No": "INV-1001"}, 1)]
+    out["invoice"]["lines"][1].update(po_line=3)
+    out["po"].update(record_id="")
+    assert await V.issues(await V.finalized(out)) == []

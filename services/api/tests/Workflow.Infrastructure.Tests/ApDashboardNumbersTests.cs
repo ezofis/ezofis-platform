@@ -54,4 +54,18 @@ public sealed class ApDashboardNumbersTests
     [Fact]
     public void Dpo_is_null_when_nothing_was_invoiced() =>
         Assert.Null(ApDashboardBuilder.ComputeDpoDays([], Start, End));
+
+    [Fact]
+    public void A_rejected_invoice_is_neither_paid_nor_owed()
+    {
+        var r = Build(ApDashboardPeriod.ThisMonth,
+            [Invoice(100m, "paid"), Invoice(40m, "pending"), Invoice(900m, "rejected")], []);
+
+        Assert.Equal(100m, r.Kpis.Single(k => k.Key == "total_paid").Value);
+        Assert.Equal(40m, r.Kpis.Single(k => k.Key == "total_outstanding").Value);
+    }
+
+    [Fact]
+    public void A_rejected_request_on_an_end_step_is_not_paid() =>
+        Assert.Equal("rejected", ApDashboardQueryService.ResolvePaymentStatus("Completed", "Reject", "END", null));
 }

@@ -476,26 +476,6 @@ const AddNodeMenu = () => {
       toolType: NODE_TOOL_TYPE.DATA_SYNC,
       type: 'popular',
     },
-    {
-      bgColor: 'bg-transparent',
-      category: 'apps',
-      description: 'Send channel messages',
-      icon: 'logos:slack-icon',
-      iconColor: '',
-      label: 'Slack',
-      toolType: NODE_TOOL_TYPE.SLACK,
-      type: 'popular',
-    },
-    {
-      bgColor: 'bg-transparent',
-      category: 'apps',
-      description: 'Microsoft Teams integration',
-      icon: 'logos:microsoft-teams',
-      iconColor: '',
-      label: 'Teams',
-      toolType: NODE_TOOL_TYPE.TEAMS,
-      type: 'popular',
-    },
     // FTP uploads to an SFTP connection, so it sits with the other apps.
     {
       bgColor: 'bg-violet-2',

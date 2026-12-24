@@ -139,7 +139,7 @@ Actions (ids are canvas step ids; a step added in the same block can be named by
 - {{"op":"connect","from":"<id>","to":"<id>","route":"Submit|Approve|Reject|Verify|SATISFIED|NOT SATISFIED|..."}}
 - {{"op":"disconnect","from":"<id>","to":"<id>"}}
 - {{"op":"set_route","from":"<id>","to":"<id>","route":"..."}}
-Tools that can be added: manual_user (a person: approve/verify), condition, end, gmail, outlook, slack, teams, ocr_agent,
+Tools that can be added: manual_user (a person: approve/verify), condition, end, gmail, outlook, ocr_agent,
 ap_agent, classification_agent, ftp_agent, kyc_agent, procurement_agent, document_generate_agent, qualify_agent, quote_agent.
 Options by tool (key: values):
 - gmail/outlook (email start): mailSubjectEnabled: bool + mailSubjectToMonitor: text; hasAttachmentEnabled: bool;

@@ -5782,42 +5782,44 @@ function WizardContent({
                 title='Cloud Integrations'
               />
               <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-                {cloudStorageOptions.map((item) => {
-                  const isSelected = storage === item.id
-                  const isDisabled = item.comingSoon
+                {cloudStorageOptions
+                  .filter((item) => !item.comingSoon)
+                  .map((item) => {
+                    const isSelected = storage === item.id
+                    const isDisabled = item.comingSoon
 
-                  return (
-                    <div
-                      key={item.id}
-                      className={cn(
-                        isDisabled && 'pointer-events-none opacity-60',
-                      )}
-                    >
-                      <BrandCard
-                        checked={isSelected}
-                        icon={item.icon}
-                        logo={item.logo}
-                        name={item.title}
-                        value={item.id}
-                        connected={
-                          isSelected &&
-                          Boolean(storageConnectorId) &&
-                          !isDisabled
-                        }
-                        description={
-                          isDisabled
-                            ? 'Coming soon'
-                            : isSelected && storageConnectorId
-                              ? storageConnectorLabel || 'Connected'
-                              : item.description
-                        }
-                        onClick={() => {
-                          if (!isDisabled) setStorage(item.id)
-                        }}
-                      />
-                    </div>
-                  )
-                })}
+                    return (
+                      <div
+                        key={item.id}
+                        className={cn(
+                          isDisabled && 'pointer-events-none opacity-60',
+                        )}
+                      >
+                        <BrandCard
+                          checked={isSelected}
+                          icon={item.icon}
+                          logo={item.logo}
+                          name={item.title}
+                          value={item.id}
+                          connected={
+                            isSelected &&
+                            Boolean(storageConnectorId) &&
+                            !isDisabled
+                          }
+                          description={
+                            isDisabled
+                              ? 'Coming soon'
+                              : isSelected && storageConnectorId
+                                ? storageConnectorLabel || 'Connected'
+                                : item.description
+                          }
+                          onClick={() => {
+                            if (!isDisabled) setStorage(item.id)
+                          }}
+                        />
+                      </div>
+                    )
+                  })}
               </div>
             </div>
           </AnimateFadeIn>

@@ -64,14 +64,14 @@ internal static class ApDashboardBuilder
     DateTime rangeEndUtc)
   {
     var outstanding = invoices
-      .Where(i => !IsPaid(i.PaymentStatus))
+      .Where(i => IsOpen(i.PaymentStatus))
       .Sum(i => i.Amount);
 
     var overdue = invoices
       .Where(i => string.Equals(i.PaymentStatus, "overdue", StringComparison.OrdinalIgnoreCase))
       .Sum(i => i.Amount);
 
-    var open = invoices.Count(i => !IsPaid(i.PaymentStatus));
+    var open = invoices.Count(i => IsOpen(i.PaymentStatus));
 
     var dpoRounded = ComputeDpoDays(invoices, rangeStartUtc, rangeEndUtc);
     var context = BuildContextLabel(request, periodLabel);
@@ -100,7 +100,7 @@ internal static class ApDashboardBuilder
     if (invoiced <= 0)
       return null;
 
-    var outstanding = invoices.Where(i => !IsPaid(i.PaymentStatus)).Sum(i => i.Amount);
+    var outstanding = invoices.Where(i => IsOpen(i.PaymentStatus)).Sum(i => i.Amount);
 
     DateTime from;
     DateTime to;
@@ -152,7 +152,7 @@ internal static class ApDashboardBuilder
   private static ApDashboardSupplierRiskRadarDto BuildSupplierRiskRadar(
     IReadOnlyList<ApDashboardInvoiceDto> invoices)
   {
-    var outstanding = invoices.Where(i => !IsPaid(i.PaymentStatus)).ToList();
+    var outstanding = invoices.Where(i => IsOpen(i.PaymentStatus)).ToList();
     var bySupplier = outstanding
       .GroupBy(i => string.IsNullOrWhiteSpace(i.Supplier) ? "Unknown" : i.Supplier.Trim(), StringComparer.OrdinalIgnoreCase)
       .Select(g =>
@@ -257,7 +257,7 @@ internal static class ApDashboardBuilder
     IReadOnlyList<ApDashboardKpiDto> kpis =
     [
       BuildKpi("total_outstanding", "Total Outstanding", vsLabel, current, previous,
-        i => !IsPaid(i.PaymentStatus), i => i.Amount),
+        i => IsOpen(i.PaymentStatus), i => i.Amount),
       BuildKpi("total_paid", "Total Paid", vsLabel, current, previous,
         i => IsPaid(i.PaymentStatus), i => i.Amount),
       BuildKpi("pending_payments", "Pending Payments", vsLabel, current, previous,
@@ -399,7 +399,7 @@ internal static class ApDashboardBuilder
     DateTime rangeEndUtc)
   {
     var pending = invoices
-      .Where(i => !IsPaid(i.PaymentStatus))
+      .Where(i => IsOpen(i.PaymentStatus))
       .ToList();
 
     var points = new List<ApDashboardSeriesPointDto>();
@@ -425,7 +425,7 @@ internal static class ApDashboardBuilder
     bool outstandingOnly)
   {
     var filtered = outstandingOnly
-      ? invoices.Where(i => !IsPaid(i.PaymentStatus))
+      ? invoices.Where(i => IsOpen(i.PaymentStatus))
       : invoices.AsEnumerable();
 
     return filtered
@@ -490,7 +490,7 @@ internal static class ApDashboardBuilder
     IReadOnlyList<ApDashboardInvoiceDto> invoices,
     DateTime asOfUtc)
   {
-    var outstanding = invoices.Where(i => !IsPaid(i.PaymentStatus)).ToList();
+    var outstanding = invoices.Where(i => IsOpen(i.PaymentStatus)).ToList();
     var totalAp = outstanding.Sum(i => i.Amount);
     var overdue = outstanding
       .Where(i => string.Equals(i.PaymentStatus, "overdue", StringComparison.OrdinalIgnoreCase))
@@ -548,7 +548,7 @@ internal static class ApDashboardBuilder
     IReadOnlyList<ApDashboardInvoiceDto> invoices,
     ApDashboardSupplierRiskRadarDto riskRadar)
   {
-    var outstanding = invoices.Where(i => !IsPaid(i.PaymentStatus)).ToList();
+    var outstanding = invoices.Where(i => IsOpen(i.PaymentStatus)).ToList();
     var bySupplier = outstanding
       .GroupBy(i => string.IsNullOrWhiteSpace(i.Supplier) ? "Unknown" : i.Supplier.Trim(), StringComparer.OrdinalIgnoreCase)
       .Select(g => g.Sum(x => x.Amount))
@@ -596,7 +596,7 @@ internal static class ApDashboardBuilder
     IReadOnlyList<ApDashboardInvoiceDto> invoices,
     DateTime asOfUtc)
   {
-    var outstanding = invoices.Where(i => !IsPaid(i.PaymentStatus)).ToList();
+    var outstanding = invoices.Where(i => IsOpen(i.PaymentStatus)).ToList();
     var aging90 = outstanding
       .Where(i => DaysPastDue(i, asOfUtc) >= 90)
       .Sum(i => i.Amount);
@@ -656,7 +656,7 @@ internal static class ApDashboardBuilder
     IReadOnlyList<ApDashboardInvoiceDto> invoices,
     DateTime asOfUtc)
   {
-    var outstanding = invoices.Where(i => !IsPaid(i.PaymentStatus)).ToList();
+    var outstanding = invoices.Where(i => IsOpen(i.PaymentStatus)).ToList();
     var definitions = new (string Key, string Label, Func<int, bool> Match)[]
     {
       ("current", "Current", d => d <= 0),
@@ -803,6 +803,10 @@ internal static class ApDashboardBuilder
       ApDashboardPeriod.All => "all time",
       _ => "vs last month"
     };
+
+  /// <summary>Still to be paid: neither paid nor rejected.</summary>
+  private static bool IsOpen(string status) =>
+    !IsPaid(status) && !string.Equals(status, "rejected", StringComparison.OrdinalIgnoreCase);
 
   private static bool IsPaid(string status) =>
     string.Equals(status, "paid", StringComparison.OrdinalIgnoreCase)

@@ -1580,9 +1580,9 @@ const Header: React.FC<HeaderProps> = ({
   }
 
   return (
-    <OverlayHeaderWrapper className='min-h-14 w-full min-w-0 flex-nowrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 max-md:flex-wrap max-md:px-3'>
+    <OverlayHeaderWrapper className='min-h-14 w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 max-md:px-3'>
       {/* Left Side Group: Request Number + Navigation Buttons */}
-      <div className='flex min-w-0 flex-1 flex-nowrap items-center gap-2 max-md:basis-full max-md:flex-wrap sm:gap-2.5'>
+      <div className='flex flex-1 flex-nowrap items-center gap-2 max-md:min-w-0 max-md:basis-full max-md:flex-wrap sm:gap-2.5'>
         {/* Navigation & Request Group */}
         <div className='flex min-w-0 items-center gap-1 sm:gap-1.5'>
           {/* Back Icon + Previous Request Icon (tight spacing) */}
@@ -1613,12 +1613,15 @@ const Header: React.FC<HeaderProps> = ({
           </div>
 
           {/* Request Number */}
-          <TruncatedExpandText
-            as='h1'
-            className='min-w-[8rem] shrink-0 text-[13px] font-semibold tracking-tight text-[var(--gray-13)] sm:text-[14px] md:text-[15px]'
-            value={requestNo}
-            fit
-          />
+          {/* The wrapper keeps the number's width; the header wraps instead. */}
+          <div className='max-w-[14rem] shrink-0'>
+            <TruncatedExpandText
+              as='h1'
+              className='text-[13px] font-semibold tracking-tight text-[var(--gray-13)] sm:text-[14px] md:text-[15px]'
+              value={requestNo}
+              fit
+            />
+          </div>
 
           {/* Next Request Icon + Info Icon (tight spacing) */}
           <div className='flex shrink-0 items-center gap-0.5'>

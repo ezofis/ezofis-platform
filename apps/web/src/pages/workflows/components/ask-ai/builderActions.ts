@@ -129,7 +129,12 @@ const STEP_LOOKS: Record<
     label: 'Teams',
   },
 }
-export const ADDABLE_TOOLS = Object.keys(STEP_LOOKS)
+// Slack and Teams steps keep their look for saved workflows, but nothing runs
+// them yet, so they cannot be added.
+const NOT_YET_RUNNABLE: string[] = [NODE_TOOL_TYPE.SLACK, NODE_TOOL_TYPE.TEAMS]
+export const ADDABLE_TOOLS = Object.keys(STEP_LOOKS).filter(
+  (tool) => !NOT_YET_RUNNABLE.includes(tool),
+)
 
 /** Keys a "set" may never change: they decide what the step is or where it sits. */
 const LOCKED_KEYS = new Set([
