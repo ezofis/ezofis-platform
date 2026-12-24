@@ -102,7 +102,7 @@ export default function EvalCases({
 
       {!list.length ? (
         <p className='text-13 text-gray-10' data-testid='eval-no-sets'>
-          {t`No test sets yet. Create one, then add cases: a case is an input and the decision a person expects. You can also save a run from Try it as a case.`}
+          {t`You have no test sets yet. Start by giving your first one a name below, for example “Everyday invoices”. After that you add examples to it. A case is one example plus the answer you expect. You can also save a run from Try it as a case.`}
         </p>
       ) : (
         <InputSegmentedControl
@@ -186,6 +186,7 @@ export default function EvalCases({
 
       {canEdit ? (
         <NewSet
+          autoFocus={!list.length}
           slug={slug}
           onCreated={(s) => {
             setChosen(s.id)
@@ -434,9 +435,11 @@ function CaseLine({
 
 /** A new test set, inline. */
 function NewSet({
+  autoFocus,
   slug,
   onCreated,
 }: {
+  autoFocus?: boolean
   slug: string
   onCreated: (s: EvalTestSet) => void
 }) {
@@ -457,29 +460,37 @@ function NewSet({
     },
   })
   return (
-    <div className='flex flex-wrap items-end gap-2' data-testid='eval-new-set'>
+    <form
+      className='flex flex-wrap items-end gap-2 rounded-xl border border-gray-4 bg-surface p-3'
+      data-testid='eval-new-set'
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (name.trim() && !create.isPending) create.mutate()
+      }}
+    >
       <InputText
+        autoFocus={autoFocus}
         className='min-w-56 flex-1'
-        label={t`New test set`}
-        placeholder={t`For example "Everyday requests"`}
+        label={t`Name your test set`}
+        placeholder={t`For example "Everyday invoices"`}
         value={name}
         onChange={setName}
       />
       <Button
-        color='gray'
+        color={autoFocus ? 'primary' : 'gray'}
         data-testid='eval-new-set-create'
         disabled={!name.trim()}
         label={t`Create`}
         loading={create.isPending}
         size='md'
-        variant='outline'
-        onClick={() => create.mutate()}
+        type='submit'
+        variant={autoFocus ? 'solid' : 'outline'}
       />
       {error ? (
         <p className='w-full text-12 text-red-11' role='alert'>
           {error}
         </p>
       ) : null}
-    </div>
+    </form>
   )
 }

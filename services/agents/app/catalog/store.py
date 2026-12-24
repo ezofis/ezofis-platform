@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Optional, Protocol
 
 from app.catalog.defaults import BUILTIN_AGENTS, RESERVED_SLUGS
+from app.catalog import key_seal
 from app.llm.model_presets import resolve_api_base, resolve_api_key
 
 logger = logging.getLogger("orchestrator.catalog")
@@ -22,7 +23,11 @@ _MIGRATIONS = (
     Path(__file__).resolve().parents[2] / "db" / "migrations" / "0012_add_catalog_fallback2_model.sql",
     Path(__file__).resolve().parents[2] / "db" / "migrations" / "0014_add_catalog_model_api_style.sql",
     Path(__file__).resolve().parents[2] / "db" / "migrations" / "0015_create_prompt_agent_prompt.sql",
+    Path(__file__).resolve().parents[2] / "db" / "migrations" / "0016_add_catalog_model_capabilities.sql",
+    Path(__file__).resolve().parents[2] / "db" / "migrations" / "0017_create_catalog_system_agent_models.sql",
+    Path(__file__).resolve().parents[2] / "db" / "migrations" / "0018_create_catalog_own_models.sql",
 )
+CAPABILITIES = ("text", "vision", "tools", "json")
 API_STYLES = ("chat", "responses")
 REASONING_EFFORTS = ("none", "low", "medium", "high")
 # Preset ids include dots (gpt-4.1-nano). Letters, digits, dots, hyphens, underscores.
@@ -100,7 +105,8 @@ def _key_last4(api_key: Optional[str]) -> Optional[str]:
 
 
 def _public_model(row: Any) -> dict[str, Any]:
-    api_key = _row_get(row, "api_key") or ""
+    stored = _row_get(row, "api_key") or ""
+    api_key = key_seal.open_key(stored, str(_row_get(row, "id")))
     return {
         "id": str(_row_get(row, "id")),
         "slug": _row_get(row, "slug"),
@@ -114,8 +120,9 @@ def _public_model(row: Any) -> dict[str, Any]:
         "reasoning_effort": _row_get(row, "reasoning_effort") or None,
         "enabled": bool(_row_get(row, "enabled")),
         "sort_order": int(_row_get(row, "sort_order") or 0),
-        "has_api_key": bool(api_key),
+        "has_api_key": bool(stored),
         "api_key_last4": _key_last4(api_key),
+        "key_encrypted": key_seal.is_sealed(stored),
         "created_at": _fmt_dt(_row_get(row, "created_at")),
         "updated_at": _fmt_dt(_row_get(row, "updated_at")),
     }
@@ -130,7 +137,7 @@ def _internal_preset(row: Any) -> dict[str, Any]:
         "model_version": _row_get(row, "model_version"),
         "region": _row_get(row, "region"),
         "api_base": _row_get(row, "api_base") or "",
-        "api_key": _row_get(row, "api_key") or "",
+        "api_key": key_seal.open_key(_row_get(row, "api_key") or "", str(_row_get(row, "id"))),
         "api_version": _row_get(row, "api_version") or "",
         "api_style": _row_get(row, "api_style") or "chat",
         "reasoning_effort": _row_get(row, "reasoning_effort") or None,
@@ -378,7 +385,8 @@ class CatalogStore:
             # (list_presets_public, apply_preset, resolve_preset_overrides)
             # instead of hand-rolling a duplicate copy here that could
             # silently drift from it.
-            api_key = resolve_api_key(preset) or ""
+            seed_id = uuid.uuid4()
+            api_key = key_seal.seal(resolve_api_key(preset) or "", str(seed_id))
             api_base = resolve_api_base(preset)
             await self._run(
                 "execute",
@@ -392,7 +400,7 @@ class CatalogStore:
                 "reasoning_effort = COALESCE(catalog_models.reasoning_effort, EXCLUDED.reasoning_effort) "
                 "WHERE EXCLUDED.api_style <> 'chat' AND catalog_models.api_style = 'chat' "
                 "AND catalog_models.reasoning_effort IS NULL AND catalog_models.updated_at = catalog_models.created_at",
-                uuid.uuid4(),
+                seed_id,
                 preset["id"],
                 preset["label"],
                 preset["model"],
@@ -595,18 +603,19 @@ class CatalogStore:
         )
         if existing:
             raise CatalogConflictError(f"A model with slug '{slug}' already exists.")
+        new_id = uuid.uuid4()
         row = await self._run(
             "fetchrow",
             "INSERT INTO catalog_models (id, slug, label, model, api_base, api_key, api_version, region, model_version, enabled, sort_order, "
             "api_style, reasoning_effort) "
             "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) "
             "RETURNING id, slug, label, model, api_base, api_key, api_version, region, model_version, api_style, reasoning_effort, enabled, sort_order, created_at, updated_at",
-            uuid.uuid4(),
+            new_id,
             slug,
             label,
             model,
             api_base or "",
-            api_key or "",
+            key_seal.seal(api_key or "", str(new_id)),
             api_version or None,
             region or None,
             model_version or None,
@@ -651,7 +660,7 @@ class CatalogStore:
             raise ValueError("model is required.")
         new_api_base = _row_get(row, "api_base") if api_base is None else api_base
         # Empty api_key on PATCH means keep the existing key.
-        new_api_key = _row_get(row, "api_key") if not api_key else api_key
+        new_api_key = _row_get(row, "api_key") if not api_key else key_seal.seal(api_key, str(uuid.UUID(str(model_id))))
         if api_key == "":
             new_api_key = _row_get(row, "api_key")
         new_api_version = _row_get(row, "api_version") if api_version is None else api_version
@@ -702,6 +711,146 @@ class CatalogStore:
         )
         if row is None:
             raise KeyError("model not found")
+
+    # ---- Staff console: Master models (capabilities, provider keys, encryption of stored keys) ----
+
+    @staticmethod
+    def provider_of(model: str) -> str:
+        """The provider of a catalog model: the part before the slash of its LiteLLM name (azure/gpt-4.1 -> azure), openai when none."""
+        text = (model or "").strip().lower()
+        return text.split("/", 1)[0] if "/" in text else "openai"
+
+    async def list_models_with_capabilities(self) -> list[dict[str, Any]]:
+        """Every model as list_models gives it, plus its ``capabilities`` and ``provider``."""
+        models = await self.list_models()
+        rows = await self._run("fetch", "SELECT id, capabilities FROM catalog_models")
+        caps = {str(_row_get(r, "id")): list(_row_get(r, "capabilities") or ["text"]) for r in rows}
+        for m in models:
+            m["capabilities"] = caps.get(m["id"], ["text"])
+            m["provider"] = self.provider_of(str(m.get("model") or ""))
+        return models
+
+    async def set_capabilities(self, model_id: str, capabilities: list[str]) -> list[str]:
+        wanted = {str(c).strip().lower() for c in capabilities or []}
+        unknown = wanted - set(CAPABILITIES)
+        if unknown:
+            raise ValueError("Unknown capability: " + ", ".join(sorted(unknown)) + ".")
+        ordered = [c for c in CAPABILITIES if c == "text" or c in wanted]
+        await self._run(
+            "execute", "UPDATE catalog_models SET capabilities = $1, updated_at = now() WHERE id = $2",
+            ordered, uuid.UUID(str(model_id)),
+        )
+        return ordered
+
+    async def reorder_models(self, ids: list[str]) -> None:
+        """The catalog order (the fallback order when Burgr does not choose): the given ids first, in that order. Others keep their place after them."""
+        wanted = [uuid.UUID(str(x)) for x in ids or []]
+        if len(set(wanted)) != len(wanted):
+            raise ValueError("Each model can be listed once.")
+        known = {_row_get(r, "id") for r in await self._run("fetch", "SELECT id FROM catalog_models")}
+        if any(w not in known for w in wanted):
+            raise ValueError("One of the models is not known.")
+        for position, model_id in enumerate(wanted):
+            await self._run("execute", "UPDATE catalog_models SET sort_order = $1 WHERE id = $2", position, model_id)
+
+    # ---- Our own models: staff changes on top of private_models.json (see app.llm.private_models) ----
+
+    async def list_own_model_rows(self) -> list[dict[str, Any]]:
+        """Every staff row with the usable key (internal use only; never sent on the wire)."""
+        rows = await self._run("fetch", "SELECT entry_key, model, api_base, api_key, enabled, custom FROM catalog_own_models")
+        return [
+            {
+                "entry_key": _row_get(r, "entry_key"), "model": _row_get(r, "model") or "", "api_base": _row_get(r, "api_base") or "",
+                "api_key": key_seal.open_key(_row_get(r, "api_key") or "", "own:" + str(_row_get(r, "entry_key"))),
+                "has_key": bool(_row_get(r, "api_key")), "enabled": bool(_row_get(r, "enabled")), "custom": bool(_row_get(r, "custom")),
+            }
+            for r in rows
+        ]
+
+    async def upsert_own_model(
+        self, entry_key: str, *, model: Optional[str] = None, api_base: Optional[str] = None, api_key: Optional[str] = None,
+        enabled: Optional[bool] = None, custom: bool = False,
+    ) -> None:
+        """Creates or changes one row. None leaves a field as it is; an empty key keeps the saved one."""
+        entry_key = (entry_key or "").strip()
+        existing = await self._run("fetchrow", "SELECT entry_key, model, api_base, api_key, enabled, custom FROM catalog_own_models WHERE entry_key = $1", entry_key)
+        sealed = key_seal.seal(api_key, "own:" + entry_key) if api_key else (_row_get(existing, "api_key") if existing else "")
+        await self._run(
+            "execute",
+            "INSERT INTO catalog_own_models (entry_key, model, api_base, api_key, enabled, custom) VALUES ($1, $2, $3, $4, $5, $6) "
+            "ON CONFLICT (entry_key) DO UPDATE SET model = EXCLUDED.model, api_base = EXCLUDED.api_base, api_key = EXCLUDED.api_key, "
+            "enabled = EXCLUDED.enabled, updated_at = now()",
+            entry_key,
+            model if model is not None else (_row_get(existing, "model") if existing else None),
+            api_base if api_base is not None else (_row_get(existing, "api_base") if existing else None),
+            sealed or "",
+            enabled if enabled is not None else (bool(_row_get(existing, "enabled")) if existing else True),
+            bool(_row_get(existing, "custom")) if existing else custom,
+        )
+
+    async def delete_own_model(self, entry_key: str) -> None:
+        await self._run("execute", "DELETE FROM catalog_own_models WHERE entry_key = $1", (entry_key or "").strip())
+
+    async def key_status(self) -> dict[str, Any]:
+        """How many models have a key, how many of those are still plain text, and whether keys can be encrypted here."""
+        rows = await self._run("fetch", "SELECT api_key FROM catalog_models WHERE api_key <> ''")
+        plain = sum(1 for r in rows if not key_seal.is_sealed(_row_get(r, "api_key")))
+        return {"can_encrypt": key_seal.can_seal(), "keys": len(rows), "plain": plain}
+
+    async def encrypt_plain_keys(self) -> int:
+        """Seals every key still stored in plain text. Safe to repeat: sealed keys are left alone. Returns how many were sealed."""
+        if not key_seal.can_seal():
+            raise ValueError("No master key is configured (BYO_MODEL_MASTER_KEYS), so keys cannot be encrypted.")
+        rows = await self._run("fetch", "SELECT id, api_key FROM catalog_models WHERE api_key <> '' AND api_key NOT LIKE 'enc:v1:%'")
+        done = 0
+        for row in rows:
+            row_id = _row_get(row, "id")
+            plain = _row_get(row, "api_key")
+            sealed = key_seal.seal(plain, str(row_id))
+            if sealed == plain:
+                continue
+            await self._run(
+                "execute", "UPDATE catalog_models SET api_key = $1 WHERE id = $2 AND api_key = $3", sealed, row_id, plain,
+            )
+            done += 1
+        return done
+
+    async def set_provider_key(self, provider: str, api_key: str) -> int:
+        """Gives every model of one provider the same key (stored encrypted). Returns how many models were changed."""
+        key = (api_key or "").strip()
+        if not key:
+            raise ValueError("Enter the key.")
+        if not key_seal.can_seal():
+            raise ValueError("No master key is configured (BYO_MODEL_MASTER_KEYS), so a key cannot be stored safely.")
+        rows = await self._run("fetch", "SELECT id, model FROM catalog_models")
+        count = 0
+        for row in rows:
+            if self.provider_of(str(_row_get(row, "model"))) != (provider or "").strip().lower():
+                continue
+            row_id = _row_get(row, "id")
+            await self._run(
+                "execute", "UPDATE catalog_models SET api_key = $1, updated_at = now() WHERE id = $2",
+                key_seal.seal(key, str(row_id)), row_id,
+            )
+            count += 1
+        if count == 0:
+            raise ValueError("No model uses this provider.")
+        return count
+
+    async def get_model_connection(self, model_id: str) -> Optional[dict[str, Any]]:
+        """What a connection test needs for one model (the usable key included). Internal use only, never sent on the wire."""
+        row = await self._run(
+            "fetchrow",
+            "SELECT id, slug, label, model, api_base, api_key, api_version, api_style FROM catalog_models WHERE id = $1",
+            uuid.UUID(str(model_id)),
+        )
+        if row is None:
+            return None
+        return {
+            "id": str(_row_get(row, "id")), "label": _row_get(row, "label"), "model": _row_get(row, "model"),
+            "api_base": _row_get(row, "api_base") or "", "api_version": _row_get(row, "api_version") or "",
+            "api_key": key_seal.open_key(_row_get(row, "api_key") or "", str(_row_get(row, "id"))),
+        }
 
     async def list_tenant_models(self) -> list[dict[str, Any]]:
         rows = await self._run(
@@ -929,7 +1078,78 @@ class CatalogStore:
                 "fallback_slug": tenant.get("fallback_slug"),
                 "fallback2_slug": tenant.get("fallback2_slug"),
             }
+        system = await self.get_system_default(agent_slug)
+        if system and system.get("model_slug"):
+            return {
+                "default_slug": system.get("model_slug"),
+                "fallback_slug": system.get("fallback_slug"),
+                "fallback2_slug": system.get("fallback2_slug"),
+            }
         return {"default_slug": None, "fallback_slug": None, "fallback2_slug": None}
+
+    # ---- System defaults (Staff console): what an inference point uses when the customer sets nothing ----
+
+    _SYSTEM_SELECT = (
+        "SELECT s.agent_slug, s.model_id, s.fallback_model_id, s.fallback2_model_id, s.updated_at, "
+        "m.slug AS model_slug, f1.slug AS fallback_slug, f2.slug AS fallback2_slug "
+        "FROM catalog_system_agent_models s "
+        "LEFT JOIN catalog_models m ON m.id = s.model_id "
+        "LEFT JOIN catalog_models f1 ON f1.id = s.fallback_model_id "
+        "LEFT JOIN catalog_models f2 ON f2.id = s.fallback2_model_id"
+    )
+
+    @staticmethod
+    def _system_row(row: Any) -> dict[str, Any]:
+        def ident(key: str) -> Optional[str]:
+            value = _row_get(row, key)
+            return str(value) if value else None
+
+        return {
+            "agent_slug": _row_get(row, "agent_slug"),
+            "model_id": ident("model_id"),
+            "fallback_model_id": ident("fallback_model_id"),
+            "fallback2_model_id": ident("fallback2_model_id"),
+            "model_slug": _row_get(row, "model_slug"),
+            "fallback_slug": _row_get(row, "fallback_slug"),
+            "fallback2_slug": _row_get(row, "fallback2_slug"),
+        }
+
+    async def list_system_defaults(self) -> list[dict[str, Any]]:
+        rows = await self._run("fetch", self._SYSTEM_SELECT)
+        return [self._system_row(r) for r in rows]
+
+    async def get_system_default(self, agent_slug: str) -> Optional[dict[str, Any]]:
+        row = await self._run("fetchrow", self._SYSTEM_SELECT + " WHERE s.agent_slug = $1", (agent_slug or "").strip())
+        return self._system_row(row) if row else None
+
+    async def set_system_default(
+        self,
+        agent_slug: str,
+        model_id: Optional[str],
+        fallback_model_id: Optional[str] = None,
+        fallback2_model_id: Optional[str] = None,
+    ) -> None:
+        """Sets, or with no model removes, the system default of one inference point."""
+        agent_slug = normalize_slug(agent_slug)
+        if await self.get_agent_by_slug(agent_slug) is None:
+            raise ValueError(f"Unknown agent slug: {agent_slug}")
+        if not model_id:
+            await self._run("execute", "DELETE FROM catalog_system_agent_models WHERE agent_slug = $1", agent_slug)
+            return
+        chosen = [uuid.UUID(str(x)) if x else None for x in (model_id, fallback_model_id, fallback2_model_id)]
+        named = [c for c in chosen if c is not None]
+        if len(set(named)) != len(named):
+            raise ValueError("Use a different model for each choice.")
+        for item in named:
+            if await self._run("fetchrow", "SELECT id FROM catalog_models WHERE id = $1", item) is None:
+                raise ValueError("One of the models is not known.")
+        await self._run(
+            "execute",
+            "INSERT INTO catalog_system_agent_models (agent_slug, model_id, fallback_model_id, fallback2_model_id) "
+            "VALUES ($1, $2, $3, $4) ON CONFLICT (agent_slug) DO UPDATE SET model_id = EXCLUDED.model_id, "
+            "fallback_model_id = EXCLUDED.fallback_model_id, fallback2_model_id = EXCLUDED.fallback2_model_id, updated_at = now()",
+            agent_slug, *chosen,
+        )
 
 
 def _public_tenant_agent(row: Any) -> dict[str, Any]:

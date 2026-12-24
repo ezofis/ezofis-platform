@@ -124,6 +124,17 @@ async def install_agent_release(tenant_id: str, body: ReleaseInstallBody, reques
     return out
 
 
+@router.get("/{tenant_id}/agent-builder/agents")
+async def list_tenant_agents(tenant_id: str, request: Request) -> dict[str, Any]:
+    """This customer's agents with their state (names, slugs and versions only), for the staff Agents tab."""
+    from app.agent_builder.store import AgentBuilderRepository
+
+    pool, tid = await _pool(request, tenant_id)
+    rows = await AgentBuilderRepository(pool, tid).list_agents()
+    return {"agents": [{"slug": a["slug"], "name": a["name"], "status": ("published" if a.get("current_version_id") and a["status"] != "archived" else a["status"]),
+                        "updated_at": a["updated_at"].isoformat() if a.get("updated_at") else None} for a in rows]}
+
+
 @router.get("/{tenant_id}/agent-builder/releases")
 async def list_agent_releases(tenant_id: str, request: Request) -> dict[str, Any]:
     """The released agents of this tenant and the release each came from (for the staff status list)."""

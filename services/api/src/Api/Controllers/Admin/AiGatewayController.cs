@@ -116,6 +116,104 @@ public sealed class AiGatewayController : ControllerBase
     public Task<IActionResult> SetTenantPolicy(string tenantId, [FromBody] JsonElement body, CancellationToken cancellationToken) =>
         Write("tenants/{0}/policy", "AI gateway customer policy", body, cancellationToken, tenantId);
 
+    // ---- Master models: the model catalog, provider keys (kept encrypted by the agents service, never returned) and a connection test ----
+
+    /// <summary>Every catalog model with its provider, capabilities, whether it has a key (never the key), and how many keys are stored encrypted.</summary>
+    [HttpGet("models")]
+    public async Task<IActionResult> Models(CancellationToken cancellationToken) =>
+        Reply(await _client.SendAsync(HttpMethod.Get, "models", null, cancellationToken));
+
+    /// <summary>Add a model. A key in the body is stored encrypted and is not shown again.</summary>
+    [HttpPost("models")]
+    public Task<IActionResult> AddModel([FromBody] JsonElement body, CancellationToken cancellationToken) =>
+        SendModelChange(HttpMethod.Post, "models", "added an AI gateway model", body, cancellationToken);
+
+    /// <summary>Edit a model (name, address, capabilities, on/off). An empty or missing key keeps the saved one.</summary>
+    [HttpPatch("models/{modelId}")]
+    public Task<IActionResult> EditModel(string modelId, [FromBody] JsonElement body, CancellationToken cancellationToken) =>
+        SendModelChange(HttpMethod.Patch, "models/{0}", "changed an AI gateway model", body, cancellationToken, modelId);
+
+    /// <summary>Remove a model that no customer uses.</summary>
+    [HttpDelete("models/{modelId}")]
+    public Task<IActionResult> RemoveModel(string modelId, CancellationToken cancellationToken) =>
+        SendModelChange(HttpMethod.Delete, "models/{0}", "removed an AI gateway model", null, cancellationToken, modelId);
+
+    /// <summary>The fallback order: <c>{"ids": [...]}</c>, the models in the order they are tried when a call fails.</summary>
+    [HttpPut("models/order")]
+    public Task<IActionResult> SetModelOrder([FromBody] JsonElement body, CancellationToken cancellationToken) =>
+        SendModelChange(HttpMethod.Put, "models/order", "changed the AI gateway fallback order", body, cancellationToken);
+
+    /// <summary>Save one key for every model of a provider. Stored encrypted; the answer only says how many models now use it.</summary>
+    [HttpPut("models/providers/{provider}/key")]
+    public Task<IActionResult> SetProviderKey(string provider, [FromBody] JsonElement body, CancellationToken cancellationToken) =>
+        SendModelChange(HttpMethod.Put, "models/providers/{0}/key", "saved an AI gateway provider key", body, cancellationToken, provider);
+
+    /// <summary>Encrypt every key still stored in plain text. Safe to repeat.</summary>
+    [HttpPost("models/keys/encrypt")]
+    public Task<IActionResult> EncryptKeys(CancellationToken cancellationToken) =>
+        SendModelChange(HttpMethod.Post, "models/keys/encrypt", "encrypted the AI gateway provider keys", null, cancellationToken);
+
+    /// <summary>One tiny test call to the model with its own key. Nothing from any customer is sent; the answer says whether it worked and why not.</summary>
+    [HttpPost("models/{modelId}/test")]
+    public Task<IActionResult> TestModel(string modelId, CancellationToken cancellationToken) =>
+        SendModelChange(HttpMethod.Post, "models/{0}/test", "tested an AI gateway model", null, cancellationToken, modelId);
+
+    // ---- Our own models: models we host ourselves; staff can add, switch off, remove, save a key (stored encrypted) and test ----
+
+    /// <summary>Every own model with its address, whether it is on, and whether it has a key (never the key).</summary>
+    [HttpGet("own-models")]
+    public async Task<IActionResult> OwnModels(CancellationToken cancellationToken) =>
+        Reply(await _client.SendAsync(HttpMethod.Get, "own-models", null, cancellationToken));
+
+    /// <summary>Add an own model: <c>{"name","model","api_base","api_key"}</c>. The key is stored encrypted.</summary>
+    [HttpPost("own-models")]
+    public Task<IActionResult> AddOwnModel([FromBody] JsonElement body, CancellationToken cancellationToken) =>
+        SendModelChange(HttpMethod.Post, "own-models", "added an own model", body, cancellationToken);
+
+    /// <summary>Change an own model: on/off, key, and for added ones the model and address.</summary>
+    [HttpPatch("own-models/{entryId}")]
+    public Task<IActionResult> EditOwnModel(string entryId, [FromBody] JsonElement body, CancellationToken cancellationToken) =>
+        SendModelChange(HttpMethod.Patch, "own-models/{0}", "changed an own model", body, cancellationToken, entryId);
+
+    /// <summary>Remove an own model staff added. Built-in ones are switched off instead.</summary>
+    [HttpDelete("own-models/{entryId}")]
+    public Task<IActionResult> RemoveOwnModel(string entryId, CancellationToken cancellationToken) =>
+        SendModelChange(HttpMethod.Delete, "own-models/{0}", "removed an own model", null, cancellationToken, entryId);
+
+    /// <summary>One tiny test call to the own model. Nothing from any customer is sent.</summary>
+    [HttpPost("own-models/{entryId}/test")]
+    public Task<IActionResult> TestOwnModel(string entryId, CancellationToken cancellationToken) =>
+        SendModelChange(HttpMethod.Post, "own-models/{0}/test", "tested an own model", null, cancellationToken, entryId);
+
+    // ---- System defaults: the model and two fallbacks of each inference point when a customer sets nothing ----
+
+    /// <summary>Every inference point with its system default (if any), what it uses without one, and the models staff can choose.</summary>
+    [HttpGet("system-defaults")]
+    public async Task<IActionResult> SystemDefaults(CancellationToken cancellationToken) =>
+        Reply(await _client.SendAsync(HttpMethod.Get, "system-defaults", null, cancellationToken));
+
+    /// <summary>Set the system default of one inference point: <c>{"model_id", "fallback_model_id", "fallback2_model_id"}</c>. No model removes it.</summary>
+    [HttpPut("system-defaults/{agentSlug}")]
+    public Task<IActionResult> SetSystemDefault(string agentSlug, [FromBody] JsonElement body, CancellationToken cancellationToken) =>
+        Write("system-defaults/{0}", "AI gateway system default", body, cancellationToken, agentSlug);
+
+    /// <summary>Sends a change to the agents service. The body can hold a key, so it is never logged: only who did what to which model.</summary>
+    private async Task<IActionResult> SendModelChange(HttpMethod method, string template, string what, JsonElement? body, CancellationToken cancellationToken, params string[] segments)
+    {
+        var safe = new object[segments.Length];
+        for (var i = 0; i < segments.Length; i++)
+        {
+            if (SafeSegment(segments[i]) is not { } id) return BadSegment();
+            safe[i] = id;
+        }
+        if (body is { ValueKind: not JsonValueKind.Object }) return BadRequest(new { error = "Send a JSON object." });
+
+        var reply = await _client.SendAsync(method, string.Format(template, safe), body?.GetRawText() ?? (method == HttpMethod.Delete ? null : "{}"), cancellationToken);
+        if (reply.Status is >= 200 and < 300)
+            _logger.LogInformation("Staff {Staff} {What} {Target}", User.FindFirst("sub")?.Value ?? "unknown", what, string.Join("/", segments.Select(x => SafeSegment(x))));
+        return Reply(reply);
+    }
+
     private async Task<IActionResult> Write(string template, string what, JsonElement body, CancellationToken cancellationToken, params string[] segments)
     {
         var safe = new string[segments.Length];
@@ -140,6 +238,15 @@ public sealed class AiGatewayController : ControllerBase
     /// <summary>The Agent Builder flag for this customer (same switch as the rest of Agent Builder). Off = the routes do not exist.</summary>
     private bool AgentBuilderOff(string tenantId) =>
         _agentBuilder is null || !_agentBuilder.Value.Enabled || !Guid.TryParse(tenantId, out var guid) || !_agentBuilder.Value.IsTenantAllowed(guid);
+
+    /// <summary>The customer's agents (name, slug, state) for the staff console Agents tab.</summary>
+    [HttpGet("tenants/{tenantId}/agent-builder/agents")]
+    public async Task<IActionResult> ListTenantAgents(string tenantId, CancellationToken cancellationToken)
+    {
+        if (SafeSegment(tenantId) is not { } id) return BadSegment();
+        if (AgentBuilderOff(id)) return Ok(new { agents = Array.Empty<object>() });
+        return Reply(await _client.SendAsync(HttpMethod.Get, $"tenants/{id}/agent-builder/agents", null, cancellationToken));
+    }
 
     /// <summary>Install the starter agents (Document Preparation) for the customer. Safe to repeat; the answer lists installed, skipped and issues.</summary>
     [HttpPost("tenants/{tenantId}/agent-builder/starter-agents/install")]

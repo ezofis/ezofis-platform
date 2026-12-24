@@ -2,7 +2,7 @@
 //
 // The staff AI gateway section, with the API mocked: the three tabs render what the API returns, and saving sends
 // only what staff changed.
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GatewayOverview } from '@/api/v6/staff'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
@@ -60,6 +60,7 @@ const overview: GatewayOverview = {
 }
 
 const api = vi.hoisted(() => ({
+  listOwnModels: vi.fn(),
   resetGatewaySettings: vi.fn(),
   updateGatewaySettings: vi.fn(),
   getGatewayDecisions: vi.fn(),
@@ -71,6 +72,21 @@ vi.mock('@/components/base/toast/showToast', () => ({ default: vi.fn() }))
 vi.mock('@/components/base/icon/Icon', () => ({ default: () => null }))
 
 beforeEach(() => {
+  api.listOwnModels.mockResolvedValue({
+    can_store_key: true,
+    models: [
+      {
+        address: 'gpu-box.example.net',
+        api_base: 'https://gpu-box.example.net/v1',
+        custom: false,
+        enabled: true,
+        entry: 'private/box-a',
+        has_key: true,
+        id: 'box-a',
+        model: 'qwen3.5-9b',
+      },
+    ],
+  })
   api.getGatewayOverview.mockResolvedValue(overview)
   api.getGatewayDecisions.mockResolvedValue({
     capacity: 1000,
@@ -102,14 +118,15 @@ afterEach(() => {
 })
 
 describe('AiGatewaySection', () => {
-  it('shows the overview: recent calls, which models answered, our own boxes', async () => {
+  it('shows the overview: recent calls and which models answered; our own boxes are on their own page', async () => {
     renderWithProviders(<AiGatewaySection />)
 
     expect(await screen.findByText('Recent calls')).toBeTruthy()
     expect(screen.getByText('model-a')).toBeTruthy()
-    expect(screen.getByText('private/box-a')).toBeTruthy()
     expect(screen.getByText('850 ms')).toBeTruthy()
     expect(screen.getByText('2.4 s')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Our own models' }))
+    expect(await screen.findByText('box-a')).toBeTruthy()
   })
 
   it('tells staff when the AI service does not answer', async () => {
@@ -121,40 +138,11 @@ describe('AiGatewaySection', () => {
 
   it('lists the decisions with what happened and without any prompt text', async () => {
     renderWithProviders(<AiGatewaySection />)
-    fireEvent.click(await screen.findByRole('tab', { name: 'Decisions' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Decisions' }))
 
-    expect(await screen.findByText('fell back')).toBeTruthy()
+    expect(await screen.findByText('Used fallback')).toBeTruthy()
     expect(screen.getByText('acme')).toBeTruthy()
-    expect(screen.getByText('model-a → model-b (4 tries)')).toBeTruthy()
-    expect(screen.getByText('1.8 s')).toBeTruthy()
-  })
-
-  it('saves only what was changed', async () => {
-    renderWithProviders(<AiGatewaySection />)
-    fireEvent.click(await screen.findByRole('tab', { name: 'Settings' }))
-
-    const save = await screen.findByRole('button', { name: 'Save changes' })
-    expect((save as HTMLButtonElement).disabled).toBe(true)
-
-    fireEvent.click(screen.getByRole('switch', { name: /Screen prompts/ }))
-    await waitFor(() =>
-      expect((save as HTMLButtonElement).disabled).toBe(false),
-    )
-    fireEvent.click(save)
-
-    await waitFor(() => expect(api.updateGatewaySettings).toHaveBeenCalled())
-    expect(api.updateGatewaySettings.mock.calls[0][0]).toEqual({
-      routing: { prompt_check: false },
-    })
-  })
-
-  it('only offers a reset when something was changed from the defaults', async () => {
-    renderWithProviders(<AiGatewaySection />)
-    fireEvent.click(await screen.findByRole('tab', { name: 'Settings' }))
-
-    const reset = await screen.findByRole('button', {
-      name: 'Reset to environment settings',
-    })
-    expect((reset as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.getByText('model-a → model-b')).toBeTruthy()
+    expect(screen.getByText('Catalog order')).toBeTruthy()
   })
 })

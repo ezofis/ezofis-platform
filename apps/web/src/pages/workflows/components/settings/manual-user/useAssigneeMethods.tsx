@@ -48,8 +48,14 @@ export default function useAssigneeMethods({
   userOptions,
 }: HumanTaskSectionProps): AssigneeMethod[] {
   const { t } = useLingui()
+  // A person saved by id only (a workflow made from a template) comes back as "User <id>"; show the real name from the users list.
   const selectedUsers: Option[] = Array.isArray(nodeData.selectedUsers)
-    ? nodeData.selectedUsers
+    ? nodeData.selectedUsers.map((u: Option) => {
+        const known = userOptions.find((o) => String(o.id) === String(u.id))
+        return known && (!u.name || String(u.name) === `User ${u.id}`)
+          ? { ...u, name: known.name }
+          : u
+      })
     : []
   const selectedGroups: Option[] = Array.isArray(nodeData.selectedGroups)
     ? nodeData.selectedGroups
@@ -121,7 +127,11 @@ export default function useAssigneeMethods({
       key: 'isUserEnabled',
       summary: userNames ? userNames : t`the people you pick`,
       title: t`Specific people`,
-      setEnabled: (on) => updateNodeData('isUserEnabled', on),
+      setEnabled: (on) => {
+        updateNodeData('isUserEnabled', on)
+        // Removing the method also drops who was picked, so they are not saved with the step.
+        if (!on) updateNodeData('selectedUsers', [])
+      },
     },
     isStart
       ? {
@@ -155,7 +165,11 @@ export default function useAssigneeMethods({
       key: 'isGroupEnabled',
       summary: groupNames ? t`everyone in ${groupNames}` : t`a group`,
       title: t`A group`,
-      setEnabled: (on) => updateNodeData('isGroupEnabled', on),
+      setEnabled: (on) => {
+        updateNodeData('isGroupEnabled', on)
+        // Removing the method also drops who was picked, so they are not saved with the step.
+        if (!on) updateNodeData('selectedGroups', [])
+      },
     },
     {
       description: t`Their direct manager, from the org chart`,

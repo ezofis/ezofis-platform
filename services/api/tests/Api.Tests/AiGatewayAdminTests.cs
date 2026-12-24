@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using SaaSApp.Api.Controllers.Admin;
 using SaaSApp.Api.Options;
@@ -240,6 +241,104 @@ public class AiGatewayAdminTests
         Assert.Equal((HttpMethod.Post, "settings/reset"), (client.Sent.Single().Method, client.Sent.Single().Path));
     }
 
+    // ------------------------------------------------------------------------ master models
+
+    [Fact]
+    public async Task Models_AreListedFromTheAgents()
+    {
+        var client = new FakeClient();
+        await Controller(client).Models(CancellationToken.None);
+
+        Assert.Equal((HttpMethod.Get, "models"), (client.Sent.Single().Method, client.Sent.Single().Path));
+    }
+
+    [Fact]
+    public async Task AModelWithAKey_IsForwardedAsItWas_AndTheKeyIsNeverLogged()
+    {
+        var logger = new CapturingLogger();
+        var client = new FakeClient();
+        var controller = new AiGatewayController(client, logger)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("sub", "staff-1") }, "test")) } }
+        };
+        var body = JsonDocument.Parse("{\"slug\":\"m1\",\"label\":\"M1\",\"model\":\"azure/m1\",\"api_key\":\"sk-secret-value-123456\"}").RootElement;
+
+        await controller.AddModel(body, CancellationToken.None);
+
+        Assert.Contains("sk-secret-value-123456", client.Sent.Single().Body);
+        Assert.NotEmpty(logger.Lines);
+        Assert.DoesNotContain(logger.Lines, l => l.Contains("sk-secret", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ModelChanges_GoToTheRightRoutes()
+    {
+        var client = new FakeClient();
+        var c = Controller(client);
+        var id = "80fe800d-9074-441e-b2ae-c6971eb203bd";
+        var obj = JsonDocument.Parse("{\"enabled\":false}").RootElement;
+
+        await c.EditModel(id, obj, CancellationToken.None);
+        await c.RemoveModel(id, CancellationToken.None);
+        await c.TestModel(id, CancellationToken.None);
+        await c.SetProviderKey("azure", JsonDocument.Parse("{\"api_key\":\"k\"}").RootElement, CancellationToken.None);
+        await c.EncryptKeys(CancellationToken.None);
+        await c.SetModelOrder(JsonDocument.Parse("{\"ids\":[]}").RootElement, CancellationToken.None);
+        await c.AddOwnModel(obj, CancellationToken.None);
+        await c.EditOwnModel(id, obj, CancellationToken.None);
+        await c.RemoveOwnModel(id, CancellationToken.None);
+        await c.TestOwnModel(id, CancellationToken.None);
+
+        Assert.Equal(
+            new[] { "PATCH models/" + id, "DELETE models/" + id, "POST models/" + id + "/test", "PUT models/providers/azure/key", "POST models/keys/encrypt", "PUT models/order", "POST own-models", "PATCH own-models/" + id, "DELETE own-models/" + id, "POST own-models/" + id + "/test" },
+            client.Sent.Select(x => x.Method + " " + x.Path).ToArray());
+    }
+
+    [Theory]
+    [InlineData("../x")]
+    [InlineData("a/b")]
+    [InlineData("")]
+    public async Task ModelRoutes_RefuseUnsafeIds(string id)
+    {
+        var client = new FakeClient();
+        var result = await Controller(client).TestModel(id, CancellationToken.None);
+
+        Assert.Equal(400, Status(result));
+        Assert.Empty(client.Sent);
+    }
+
+    [Fact]
+    public async Task ModelBodies_MustBeAnObject()
+    {
+        var client = new FakeClient();
+        var result = await Controller(client).AddModel(JsonDocument.Parse("[1]").RootElement, CancellationToken.None);
+
+        Assert.Equal(400, Status(result));
+        Assert.Empty(client.Sent);
+    }
+
+    private sealed class CapturingLogger : ILogger<AiGatewayController>
+    {
+        public List<string> Lines { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Lines.Add(formatter(state, exception));
+    }
+
+    [Fact]
+    public async Task SystemDefaults_AreReadAndWrittenThroughTheirRoutes()
+    {
+        var client = new FakeClient();
+        var c = Controller(client);
+        await c.SystemDefaults(CancellationToken.None);
+        await c.SetSystemDefault("chat", JsonDocument.Parse("{\"model_id\":null}").RootElement, CancellationToken.None);
+        var bad = await c.SetSystemDefault("../x", JsonDocument.Parse("{}").RootElement, CancellationToken.None);
+
+        Assert.Equal(new[] { "GET system-defaults", "PUT system-defaults/chat" }, client.Sent.Select(x => x.Method + " " + x.Path).ToArray());
+        Assert.Equal(400, Status(bad));
+    }
+
     // ------------------------------------------------------------------------ per customer
 
     [Theory]
@@ -368,6 +467,6 @@ public class AiGatewayAdminTests
     [Fact]
     public void TheStaffConsole_ListsOnlyWhatWorks()
     {
-        Assert.Equal(new[] { "ai-gateway", "tenants", "license", "agent-releases", "delete-tenants" }, StaffController.Sections.Select(s => s.Id));
+        Assert.Equal(new[] { "ai-gateway", "templates", "tenant-list", "tenants", "license", "agent-releases", "delete-tenants" }, StaffController.Sections.Select(s => s.Id));
     }
 }

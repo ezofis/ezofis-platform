@@ -20,6 +20,8 @@ public sealed class StaffController : ControllerBase
     public static IReadOnlyList<StaffSection> Sections { get; } = new[]
     {
         new StaffSection("ai-gateway", "AI gateway", "Models, fallback, smart retries, governance and how requests were routed"),
+        new StaffSection("templates", "Templates", "Make and edit the system templates every tenant sees in Workflows, Agents, Folders, Forms and Tables"),
+        new StaffSection("tenant-list", "Tenants", "Every customer tenant with search and filters; suspend or resume a tenant"),
         new StaffSection("tenants", "Tenants and models", "Per customer: the model and fallback route of each inference point, a Burgr sample run, and the customer's gateway policy"),
         new StaffSection("license", "License Center", "Customers, entities and deployments; generate signed license keys; approvals and key history"),
         new StaffSection("agent-releases", "Agent releases", "Release an agent built and tested in the EZOFIS tenant to every client; preview, results per client, status and roll-back"),

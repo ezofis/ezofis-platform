@@ -21,6 +21,7 @@ import cn from '@/utils/cn'
 import type { AgentTabProps } from '../detail/tabs'
 import useAgentsModule from '../useAgentsModule'
 import EvalCases from './EvalCases'
+import EvalGuide from './EvalGuide'
 import EvalMeters from './EvalMeters'
 import EvalResults from './EvalResults'
 import { isRunning, progressPercent } from './evaluationModel'
@@ -167,6 +168,14 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
 
   return (
     <div className='space-y-5' data-testid='evaluation-tab'>
+      <EvalGuide
+        cases={readiness.data?.meters?.cases.count ?? estimateCases}
+        minimum={readiness.data?.meters?.cases.minimum ?? 5}
+        passed={Boolean(readiness.data) && readiness.data?.state !== 'blocked'}
+        ran={Boolean(evaluation)}
+        running={running}
+      />
+
       {/* Gate: the meters against the pass rules (from publish-readiness). */}
       <section aria-label={t`Pass rules`} className='space-y-2'>
         {readiness.isLoading ? (
@@ -219,6 +228,15 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
         )}
       </section>
 
+      {canEdit ? (
+        <EvalCases
+          canEdit={canEdit}
+          canRun={!running && !start.isPending}
+          slug={slug}
+          onRunCase={(caseId) => run({ cases: [caseId] })}
+          onRunSet={(setId) => run({ sets: [setId] })}
+        />
+      ) : null}
       {/* Run */}
       <section
         aria-label={t`Run the evaluation`}
@@ -379,16 +397,6 @@ export default function EvaluationTab({ slug }: AgentTabProps) {
           <EvalResults evaluation={evaluation} slug={slug} />
         ) : null}
       </section>
-
-      {canEdit ? (
-        <EvalCases
-          canEdit={canEdit}
-          canRun={!running && !start.isPending}
-          slug={slug}
-          onRunCase={(caseId) => run({ cases: [caseId] })}
-          onRunSet={(setId) => run({ sets: [setId] })}
-        />
-      ) : null}
     </div>
   )
 }
