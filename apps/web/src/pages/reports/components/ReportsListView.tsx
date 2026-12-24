@@ -15,7 +15,6 @@ import ReportSourceBadge from '@/components/common/ReportSourceBadge'
 import ReportStatusBadge from '@/components/common/ReportStatusBadge'
 import { REPORT_DOMAINS } from '@/pages/report-builder/constants'
 import {
-  useAiReportSourceNames,
   useDeleteReportBuilderReportMutation,
   useReportBuilderListQuery,
 } from '@/pages/report-builder/hooks/useReportBuilderApi'
@@ -110,9 +109,6 @@ const ReportsListView = ({
     return filteredReports.slice(start, start + pageSize)
   }, [filteredReports, page, pageSize])
 
-  // AI list rows only say "Workflow"/"Folder"; show the actual source name.
-  const sourceNames = useAiReportSourceNames(paginatedReports)
-
   // Owner/modifier may arrive as a user id; show the user's name instead.
   const { userOptions } = useUserGroupOptions()
   const userNames = useMemo(
@@ -135,14 +131,13 @@ const ReportsListView = ({
             (value && userNames.get(value.toLowerCase())) || value || ''
           return {
             ...report,
-            domain: sourceNames[report.id] || report.domain,
             modifiedBy: nameOf(report.modifiedBy),
             owner: nameOf(report.owner),
           }
         }),
       },
     ],
-    [paginatedReports, sourceNames, userNames],
+    [paginatedReports, userNames],
   )
 
   const columns: Column[] = useMemo(() => {

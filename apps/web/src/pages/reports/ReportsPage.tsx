@@ -31,7 +31,7 @@ const ReportsPage = () => {
   // AI list rows are summaries; load the saved prompt/spec by id first.
   const loadFull = async (report: Report) => {
     if (!report.isAiReport) return report
-    const { data, error } = await getAnyReportById(report.id)
+    const { data, error } = await getAnyReportById(report.id, report.isAiReport)
     if (!data) {
       showToast({
         message: error || t`Failed to load report`,

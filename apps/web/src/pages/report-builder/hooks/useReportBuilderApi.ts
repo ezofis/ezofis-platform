@@ -1,9 +1,4 @@
-import {
-  useMutation,
-  useQueries,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef } from 'react'
 import type { ReportSpecHighlight } from '@/api/v6/reportAgent'
 import type {
@@ -39,7 +34,6 @@ import {
   agentRunToReportRunResult,
   aiListItemToReport,
   aiRecordToReport,
-  hasGenericAiDomain,
   runResultFieldSettings,
 } from '../utils/agentReport'
 
@@ -69,58 +63,56 @@ export const useReportBuilderListQuery = () =>
     },
   })
 
+const loadAiReport = async (id: string) => {
+  const ai = await getReportAiReport(id)
+  return {
+    data: ai.data ? aiRecordToReport(ai.data) : null,
+    error: ai.error,
+    notFound: Boolean(ai.notFound),
+  }
+}
+
 /**
- * Loads a report by id from /report-builder, falling back to Report Agent v2
- * (AI report ids aren't known to the manual builder).
+ * Loads a report by id. Pass `isAiReport` when the caller knows (a list row
+ * does) so only the store that holds it is asked: Report Agent v2 for AI
+ * reports, /report-builder for manual ones. Unknown (a deep link) tries
+ * /report-builder first, then Report Agent v2. A hint that turns out wrong
+ * still falls back to the other store.
  */
 export const getAnyReportById = async (
   id: string,
+  isAiReport?: boolean,
 ): Promise<{ data: Report | null; error: string }> => {
+  if (isAiReport) {
+    const ai = await loadAiReport(id)
+    if (ai.data) return { data: ai.data, error: '' }
+    if (!ai.notFound) return { data: null, error: ai.error }
+  }
   const manual = await getReportBuilderReportById(id)
   if (manual.data) return { data: manual.data, error: '' }
-  const ai = await getReportAiReport(id)
-  if (ai.data) return { data: aiRecordToReport(ai.data), error: '' }
+  if (isAiReport) {
+    return { data: null, error: manual.notFound ? '' : manual.error }
+  }
+  const ai = await loadAiReport(id)
+  if (ai.data) return { data: ai.data, error: '' }
   if (manual.notFound || ai.notFound) return { data: null, error: '' }
   return { data: null, error: ai.error || manual.error }
 }
 
-export const useReportBuilderByIdQuery = (id: string | null | undefined) =>
-  useQuery({
+export const useReportBuilderByIdQuery = (id: string | null | undefined) => {
+  const queryClient = useQueryClient()
+  return useQuery({
     enabled: Boolean(id),
     queryKey: reportBuilderKeys.detail(id || ''),
     queryFn: async () => {
-      const { data, error } = await getAnyReportById(id as string)
+      // The reports list (when loaded) says which store holds this id.
+      const isAiReport = queryClient
+        .getQueryData<Report[]>(reportBuilderKeys.list())
+        ?.find((report) => report.id === id)?.isAiReport
+      const { data, error } = await getAnyReportById(id as string, isAiReport)
       if (error) throw new Error(error)
       return data
     },
-  })
-
-// Module-level so useQueries can memoize the combined result.
-const toSourceNames = (results: { data?: Report | null }[]) => {
-  const names: Record<string, string> = {}
-  results.forEach((result) => {
-    if (result.data?.domain) names[result.data.id] = result.data.domain
-  })
-  return names
-}
-
-/**
- * Workflow/folder names for AI reports whose list row only carries a scope
- * label ("Workflow"/"Folder"), keyed by report id. Loads each report's detail
- * (shared with the report page's cache).
- */
-export const useAiReportSourceNames = (reports: Report[]) => {
-  const pending = reports.filter(hasGenericAiDomain)
-  return useQueries({
-    combine: toSourceNames,
-    queries: pending.map((report) => ({
-      queryKey: reportBuilderKeys.detail(report.id),
-      staleTime: 5 * 60 * 1000,
-      queryFn: async () => {
-        const { data } = await getReportAiReport(report.id)
-        return data ? aiRecordToReport(data) : null
-      },
-    })),
   })
 }
 
