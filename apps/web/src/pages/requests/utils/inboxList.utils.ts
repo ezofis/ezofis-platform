@@ -90,10 +90,34 @@ export const isNoAgentDataInboxItem = (item: any): boolean => {
   return stage.includes('no agent') || !hasAgentPayload
 }
 
+export const isNotMatchedInboxItem = (item: unknown): boolean => {
+  const decision = getItemDecision(item).toUpperCase()
+  return decision === 'NOT MATCHED' || decision === 'NOT_MATCHED'
+}
+
 export const isExceptionInboxItem = (item: any): boolean =>
   isRejectedInboxItem(item) ||
+  isNotMatchedInboxItem(item) ||
   isDuplicatedInboxItem(item) ||
   isNoAgentDataInboxItem(item)
+
+/**
+ * Whether a request opened from this list tab offers its stage buttons.
+ * Exceptions lists open inbox items, so it acts like Inbox. `labels` are the
+ * tab names in the user's language.
+ */
+export const isActionableListTab = (
+  tab: unknown,
+  labels: readonly string[] = [],
+): boolean => {
+  const normalize = (value: unknown) =>
+    String(value || '')
+      .trim()
+      .toLowerCase()
+  return ['inbox', 'invoices', 'exceptions', ...labels.map(normalize)].includes(
+    normalize(tab),
+  )
+}
 
 export const filterInboxItemsByTab = <T extends Record<string, any>>(
   items: T[],

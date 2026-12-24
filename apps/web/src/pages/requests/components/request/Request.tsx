@@ -77,6 +77,7 @@ import {
   markApAgentJobHandled,
   wasApAgentJobFinalized,
 } from '../../utils/finalizeApAgentJobIfSucceeded'
+import { isActionableListTab } from '../../utils/inboxList.utils'
 import { getCanonicalFieldLabel } from '../../utils/localizeRequestUi'
 import {
   extractApAgentJobId,
@@ -2222,27 +2223,11 @@ const Request = ({
   ])
 
   const isInboxTab = useMemo(() => {
-    const norm = String(requestListTab || '')
-      .trim()
-      .toLowerCase()
-    const localizedInvoices = String(t`Invoices`)
-      .trim()
-      .toLowerCase()
-    const localizedInbox = String(t`Inbox`)
-      .trim()
-      .toLowerCase()
-    if (
-      norm === 'inbox' ||
-      norm === 'invoices' ||
-      norm === localizedInbox ||
-      norm === localizedInvoices
-    ) {
-      return true
-    }
-    const itemTab = String(selectedItem?._listTab || '')
-      .trim()
-      .toLowerCase()
-    return itemTab === 'inbox' || itemTab === 'invoices'
+    const labels = [t`Inbox`, t`Invoices`, t`Exceptions`].map(String)
+    return (
+      isActionableListTab(requestListTab, labels) ||
+      isActionableListTab(selectedItem?._listTab)
+    )
   }, [requestListTab, selectedItem?._listTab, t])
 
   // Whether the signed-in user can act on this request at its current stage.
@@ -2287,7 +2272,7 @@ const Request = ({
       // the activity assignee.
       return isUserEmailMatched || isAssignedToCurrentUser
     }
-    // No tab configuration: actions only from Inbox.
+    // No tab configuration: actions only from Inbox and Exceptions.
     return isInboxTab && (isAssignedToCurrentUser || isUserEmailMatched)
   }, [
     currentBlock?.type,
