@@ -1725,9 +1725,13 @@ export default function DmsFolderConfiguration({
     const trip = readFolderRoundTrip()
     if (!trip) return false
     saveFolderRoundTrip({ ...trip, folderId, returning: true })
-    void navigate({
-      params: { workflowId: trip.workflowId },
-      to: '/workflow-builder/$workflowId',
+    // Close the form first, so Settings does not reopen on it next time.
+    resetWizardUi()
+    setTimeout(() => {
+      void navigate({
+        params: { workflowId: trip.workflowId },
+        to: '/workflow-builder/$workflowId',
+      })
     })
     return true
   }
@@ -6000,7 +6004,7 @@ function WizardContent({
                     role='button'
                     tabIndex={0}
                     className={cn(
-                      'cursor-pointer rounded-[12px] border p-3.5 transition focus-visible:ring-2 focus-visible:ring-primary-7 focus-visible:outline-none',
+                      'h-full cursor-pointer rounded-[12px] border p-3.5 transition focus-visible:ring-2 focus-visible:ring-primary-7 focus-visible:outline-none',
                       isConnected
                         ? 'border-green-8 bg-green-1'
                         : isConfiguring || (isSelected && item.id === 'None')

@@ -360,7 +360,7 @@ export default function AskAiBar() {
 
   return (
     <div
-      className='pointer-events-none absolute inset-x-0 bottom-5 z-20 flex flex-col items-center px-20'
+      className='pointer-events-none absolute inset-x-0 bottom-5 z-20 flex flex-col items-center pr-3 pl-14 2xl:px-20'
       data-ask-ai-bar
     >
       {/* Drawer-style handle on the top edge: collapses the bar to a pill. */}
