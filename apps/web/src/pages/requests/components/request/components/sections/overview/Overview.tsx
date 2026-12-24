@@ -4758,7 +4758,9 @@ const Overview = (props: any) => {
         {/* Right Side - Analysis & Data (rest of the width) */}
         <div
           className={cn(
-            'flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--gray-1)]',
+            // The divider's line is 10px before this column: pull back by that, so
+            // the gap to the cards looks the same on both sides.
+            'flex min-h-0 flex-1 flex-col overflow-hidden bg-[var(--gray-1)] md:-ml-2.5',
             phonePane !== 'details' && 'max-md:hidden',
           )}
         >
@@ -5201,7 +5203,7 @@ const Overview = (props: any) => {
                 </div>
 
                 {!activeDetailView && (
-                  <div className='no-scrollbar sticky top-0 z-10 shrink-0 scrollbar-none overflow-x-auto border-b border-[var(--gray-3)] bg-surface px-3 pt-2 sm:px-6'>
+                  <div className='no-scrollbar sticky top-0 z-10 shrink-0 scrollbar-none overflow-x-auto border-b border-[var(--gray-3)] bg-surface px-4 pt-2'>
                     <div className='flex items-center justify-between gap-4'>
                       <div className='no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto sm:gap-6 md:gap-8'>
                         {[
@@ -6861,7 +6863,7 @@ const Overview = (props: any) => {
                   ) : (
                     <>
                       {activeTab === 'summary' && (
-                        <div className='grid flex-1 grid-cols-1 gap-x-4 gap-y-2 overflow-y-auto p-4 md:grid-cols-2'>
+                        <div className='minimal-scrollbar grid flex-1 [scrollbar-color:auto] [scrollbar-gutter:stable] grid-cols-1 gap-x-4 gap-y-2 overflow-y-auto py-4 pr-0 pl-1 md:grid-cols-2'>
                           {!formModel ||
                           Object.keys(formModel).length === 0 ||
                           !Object.values(formModel).some(
