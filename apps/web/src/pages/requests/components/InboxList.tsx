@@ -1923,7 +1923,7 @@ const InboxList: React.FC<InboxListProps> = ({
           'USD'
 
         const status = isCompleted
-          ? parsedAgentResponse?.decision || p.status || 'Matched'
+          ? parsedAgentResponse?.decision || p.status || ''
           : 'Progressing'
         const jobId = String(p.apAgentJobId || p.jobId || '').trim()
         const stage = jobId
