@@ -20,7 +20,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const Tone = ({ s, map }) => { const v = map[s] || { label: s || '—', tone: 'neu' }; return <span className={'pill solid ' + v.tone}>{v.label}</span>; };
 
 // ---------- 3. share by email ----------
-export function ShareSheet({ open, onClose, repoId, item }) {
+export function ShareSheet({ open, onClose, repoId, item, onPhoneShare }) {
   const { showToast } = useStore();
   const [emails, setEmails] = useState([]);
   const [draft, setDraft] = useState('');
@@ -72,6 +72,7 @@ export function ShareSheet({ open, onClose, repoId, item }) {
       {err ? <div className="notice bad" role="alert"><Icon name="warn" size={18} /><span className="grow">{err}</span></div> : null}
       <p className="muted" style={{ margin: 0, fontSize: 12 }}>They get an email with a secure link. People outside your company confirm their email with a one-time code.</p>
       <button type="button" className="btn primary" disabled={busy} onClick={send}>{busy ? <><span className="spinner" />Sharing…</> : <><Icon name="share" size={18} />Share</>}</button>
+      {onPhoneShare ? <button type="button" className="btn outline-grey" disabled={busy} onClick={onPhoneShare}><Icon name="send" size={18} /><span>Send a copy from this phone</span></button> : null}
       {done.length ? (
         <div className="share-done">
           <div className="sec-label" style={{ margin: 0 }}>Shared now</div>
