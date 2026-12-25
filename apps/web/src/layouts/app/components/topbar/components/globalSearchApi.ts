@@ -92,6 +92,17 @@ const pickString = (...candidates: unknown[]): string => {
   return ''
 }
 
+/** A match inside a form comes as raw JSON ("form_data: {…}"): show it as "name: value" text. */
+export const readableSnippet = (value: string): string =>
+  /^\s*form_?data\s*:/i.test(value)
+    ? value
+        .replace(/^\s*form_?data\s*:\s*/i, '')
+        .replace(/"\s*:\s*/g, ': ')
+        .replace(/[{}[\]"]/g, '')
+        .replace(/,(?=\S)/g, ', ')
+        .trim()
+    : value
+
 const normalizeHitId = (
   rawId: unknown,
   hit: RawSearchHit,
@@ -267,10 +278,8 @@ export function normalizeGlobalSearchHit(raw: unknown): GlobalSearchHit | null {
     hit.matchedField,
     hit.matchField,
   )
-  const matchedValue = pickString(
-    hit.matched_value,
-    hit.matchedValue,
-    hit.matchValue,
+  const matchedValue = readableSnippet(
+    pickString(hit.matched_value, hit.matchedValue, hit.matchValue),
   )
   const matchSource =
     pickString(
@@ -424,7 +433,8 @@ export function normalizeGlobalSearchHit(raw: unknown): GlobalSearchHit | null {
     needles: needles.length ? needles : undefined,
     pinned: Boolean(hit.pinned),
     requestNo: requestNo || undefined,
-    snippet: matchedValue || pickString(hit.snippet) || undefined,
+    snippet:
+      matchedValue || readableSnippet(pickString(hit.snippet)) || undefined,
     subtitle: pickString(hit.subtitle) || undefined,
     title: title || undefined,
     type,

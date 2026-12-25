@@ -251,7 +251,9 @@ describe('Monitoring', () => {
     expect(screen.getByText(/mostly SAP timeout/)).toBeTruthy()
     expect(screen.getByText('31.0 s')).toBeTruthy() // slowest 5%, over the 30 s target
     expect(screen.getByText('above the 30 s target')).toBeTruthy()
-    expect(await screen.findByText('month: 120 of 5,000')).toBeTruthy()
+    expect(
+      await screen.findByText('all AI this month: 120 of 5,000'),
+    ).toBeTruthy()
     expect(api.getMonitoring).toHaveBeenCalledWith(
       { agent: undefined, environment: 'app', range: '24h' },
       expect.anything(),

@@ -989,11 +989,13 @@ function Overview({
         }
       />
       <Tile
-        label={t`Credits used`}
+        label={t`Credits used by agents`}
         spark={series.map((s) => s.credits)}
         value={formatCredits(n.credits)}
         detail={
-          credits.data ? t`month: ${monthUsed} of ${monthAllowance}` : null
+          credits.data
+            ? t`all AI this month: ${monthUsed} of ${monthAllowance}`
+            : null
         }
       />
       {data.openAlerts != null ? (
