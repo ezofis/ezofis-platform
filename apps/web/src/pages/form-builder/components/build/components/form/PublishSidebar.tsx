@@ -13,6 +13,10 @@ import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import { mapV5LayoutToV6 } from '@/pages/form-builder/helpers/v5SchemaAdapter'
 import { useFormStore } from '@/pages/form-builder/store/formStore'
+import {
+  readFormRoundTrip,
+  saveFormRoundTrip,
+} from '@/pages/workflows/utils/formRoundTrip'
 import cn from '@/utils/cn'
 
 const PublishSidebar = () => {
@@ -41,7 +45,20 @@ const PublishSidebar = () => {
       const { createdFormId, success } = await saveForm(status, formId)
       if (success) {
         setPublishOpen(false)
-        if (createdFormId) {
+        const trip = readFormRoundTrip()
+        const publishedId = createdFormId || formId
+        if (trip && status === 'PUBLISHED' && publishedId) {
+          // Came from workflow settings: go back with the new form selected.
+          saveFormRoundTrip({
+            ...trip,
+            formId: publishedId,
+            returning: true,
+          })
+          void navigate({
+            params: { workflowId: trip.workflowId },
+            to: '/workflow-builder/$workflowId',
+          })
+        } else if (createdFormId) {
           navigate({
             params: { formId: createdFormId },
             to: '/form-builder/$formId',

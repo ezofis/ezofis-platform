@@ -13,6 +13,10 @@ import {
   useFormStore,
 } from '@/pages/form-builder/store/formStore'
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
+import {
+  readFormRoundTrip,
+  saveFormRoundTrip,
+} from '@/pages/workflows/utils/formRoundTrip'
 import useLeaveGuardStore, { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import cn from '@/utils/cn'
 
@@ -35,9 +39,19 @@ const Header = () => {
   const navigateBack = () => {
     if (isGoingBackRef.current) return
     isGoingBackRef.current = true
-    navigate({
-      to: getSettingsReturnPath('form-configuration') ?? '/forms',
-    })
+    const trip = readFormRoundTrip()
+    if (trip) {
+      // Opened from workflow settings: go back there.
+      saveFormRoundTrip({ ...trip, returning: true })
+      void navigate({
+        params: { workflowId: trip.workflowId },
+        to: '/workflow-builder/$workflowId',
+      })
+    } else {
+      navigate({
+        to: getSettingsReturnPath('form-configuration') ?? '/forms',
+      })
+    }
     globalThis.setTimeout(() => {
       isGoingBackRef.current = false
     }, 1000)
@@ -84,8 +98,17 @@ const Header = () => {
   const handleQuickSave = async () => {
     setIsSaving(true)
     try {
-      const { createdFormId } = await saveForm(publishStatus, formId)
-      if (createdFormId) {
+      const { createdFormId, success } = await saveForm(publishStatus, formId)
+      const trip = readFormRoundTrip()
+      const savedId = createdFormId || formId
+      if (trip && success && publishStatus === 'PUBLISHED' && savedId) {
+        // Came from workflow settings: go back with the new form selected.
+        saveFormRoundTrip({ ...trip, formId: savedId, returning: true })
+        void navigate({
+          params: { workflowId: trip.workflowId },
+          to: '/workflow-builder/$workflowId',
+        })
+      } else if (createdFormId) {
         navigate({
           params: { formId: createdFormId },
           to: '/form-builder/$formId',
