@@ -36,6 +36,7 @@ import {
 } from '../hooks/useAllWorkflowsInbox'
 import { transformProcess } from '../hooks/useInboxData'
 import { inboxQueue, type InboxQueueEntry } from '../utils/inboxQueue'
+import { isStartedFromDocument } from '../utils/newRequestAccess'
 import { loadOverviewWorkflow } from '../utils/requestOverviewLoader'
 import { workflowDotClass } from '../utils/workflowColors'
 import { GridRowItem } from './GridView'
@@ -143,6 +144,9 @@ export default function AllWorkflowsInbox({
   }
 
   const groups = useMemo(() => inbox.data?.workflows || [], [inbox.data])
+  const newRequestWorkflows = workflows.filter(
+    (workflow) => !isStartedFromDocument(workflow.name),
+  )
   const expandedIds = useMemo(
     () =>
       expanded ?? new Set(groups[0]?.workflowId ? [groups[0].workflowId] : []),
@@ -414,7 +418,7 @@ export default function AllWorkflowsInbox({
                 target={
                   <Button
                     data-view-only={viewOnly || undefined}
-                    disabled={!workflows.length || viewOnly}
+                    disabled={!newRequestWorkflows.length || viewOnly}
                     icon='tabler:plus'
                     label={t`New`}
                     size='lg'
@@ -424,7 +428,7 @@ export default function AllWorkflowsInbox({
                 <p className='px-3 pt-2 pb-1 text-[11px] font-semibold tracking-wider text-gray-9 uppercase'>
                   {t`New request in`}
                 </p>
-                {workflows.map((workflow) => (
+                {newRequestWorkflows.map((workflow) => (
                   <MenuItem
                     key={workflow.id}
                     label={String(workflow.name || '')}
