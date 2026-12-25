@@ -1172,37 +1172,41 @@ const FieldRendererBase = ({
   // The current user stays listed when the field fills itself in with them.
   const keepCurrentUser =
     getAutoFillMode(field.settings?.specific) === 'USER_EMAIL'
-  const { data: userFieldOptions = [], isFetching: isUserOptionsLoading } =
-    useQuery({
-      enabled: optionsType === 'USER_LIST',
-      queryKey: ['userListForDropdown', keepCurrentUser],
-      queryFn: async () => {
-        const res = await getUsers()
-        const session = getCurrentFormUser()
-        const currentUserEmail = session.email.trim().toLowerCase()
-        const currentUserId = session.id || undefined
+  const {
+    data: userFieldOptions = [],
+    isFetching: isUserOptionsLoading,
+    isSuccess: isUserOptionsLoaded,
+  } = useQuery({
+    enabled: optionsType === 'USER_LIST',
+    queryKey: ['userListForDropdown', keepCurrentUser],
+    queryFn: async () => {
+      const res = await getUsers()
+      if (res.error) throw new Error(String(res.error))
+      const session = getCurrentFormUser()
+      const currentUserEmail = session.email.trim().toLowerCase()
+      const currentUserId = session.id || undefined
 
-        return res.data
-          .filter((user) => {
-            const userEmail = user.email?.trim().toLowerCase()
-            if (
-              !keepCurrentUser &&
-              currentUserEmail &&
-              userEmail === currentUserEmail
-            )
-              return false
-            if (
-              !keepCurrentUser &&
-              currentUserId &&
-              user.id &&
-              String(user.id) === currentUserId
-            )
-              return false
-            return true
-          })
-          .map((user) => ({ id: user.email, name: user.email }))
-      },
-    })
+      return res.data
+        .filter((user) => {
+          const userEmail = user.email?.trim().toLowerCase()
+          if (
+            !keepCurrentUser &&
+            currentUserEmail &&
+            userEmail === currentUserEmail
+          )
+            return false
+          if (
+            !keepCurrentUser &&
+            currentUserId &&
+            user.id &&
+            String(user.id) === currentUserId
+          )
+            return false
+          return true
+        })
+        .map((user) => ({ id: user.email, name: user.email }))
+    },
+  })
 
   const parentField = useMemo(() => {
     if (!masterInfo.masterFormParentColumn) return null
@@ -1288,6 +1292,25 @@ const FieldRendererBase = ({
     uniqueFieldOptions,
     field,
   ])
+
+  // People pickers leave out the signed-in user (nobody approves their own
+  // request), so say why the list is empty when there is nobody else.
+  const withPeopleHint = (input: ReactNode) =>
+    optionsType === 'USER_LIST' &&
+    !keepCurrentUser &&
+    !readOnly &&
+    isUserOptionsLoaded &&
+    !isUserOptionsLoading &&
+    userFieldOptions.length === 0 ? (
+      <div className='w-full'>
+        {input}
+        <p className='mt-1 text-12 text-gray-10'>
+          {t`There is nobody else to choose yet. You can't pick yourself, so ask your administrator to invite a teammate under Settings, Users.`}
+        </p>
+      </div>
+    ) : (
+      input
+    )
 
   const runtimeType = resolveRuntimeFieldType(field)
   const effectiveLabel = getEffectiveFieldLabel(field)
@@ -1788,7 +1811,7 @@ const FieldRendererBase = ({
           field.settings?.specific?.qrValue ||
           field.settings?.specific?.qrCodeEnabled,
         )
-      if (!selectQr) return selectInput
+      if (!selectQr) return withPeopleHint(selectInput)
       return (
         <div className='relative w-full'>
           <div className='flex w-full items-end gap-1.5'>
@@ -1883,7 +1906,7 @@ const FieldRendererBase = ({
           </>
         )
       }
-      return (
+      return withPeopleHint(
         <>
           {preselectSync}
           <InputSelectMultiple
@@ -1900,7 +1923,7 @@ const FieldRendererBase = ({
               )
             }
           />
-        </>
+        </>,
       )
     }
 
