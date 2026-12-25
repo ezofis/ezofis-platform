@@ -90,11 +90,11 @@ function FieldInput({ f, value, options, onChange, error, required, ocrBusy, onF
     input = <div className="input locked calc" id={id}>{value === undefined || value === '' ? '0.00' : Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>;
   } else if (f.choice && (f.type === 'MULTI_SELECT' || f.type === 'MULTIPLE_CHOICE')) {
     const arr = Array.isArray(value) ? value : value ? String(value).split(',').map((x) => x.trim()).filter(Boolean) : [];
-    input = options === null ? <div className="input locked">Loading options…</div> : <div className="choice-row">{opts.map((o) => { const on = arr.includes(o.value); return <button key={o.value} type="button" disabled={ro} aria-pressed={on} className={'chip' + (on ? ' on' : '')} onClick={() => onChange(on ? arr.filter((x) => x !== o.value) : [...arr, o.value])}>{o.label}</button>; })}</div>;
+    input = options === null ? <div className="input locked">Loading options…</div> : <div className="choice-row">{opts.map((o) => { const on = arr.includes(o.value); return <button key={o.value} type="button" disabled={ro} aria-pressed={on} className={'chip' + (on ? ' on' : '')} onClick={() => onChange(on ? arr.filter((x) => x !== o.value) : [...arr, o.value])}>{spaced(o.label)}</button>; })}</div>;
   } else if (f.choice) {
     if (options === null) input = <div className="input locked"><span className="spinner" style={{ width: 14, height: 14 }} /> Loading options…</div>;
     else if (ro) input = <div className="input locked" id={id}>{value || '—'}</div>;
-    else if (f.type === 'SINGLE_CHOICE' && opts.length && opts.length <= 5) input = <div className="choice-row" role="radiogroup">{opts.map((o) => <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={'chip' + (value === o.value ? ' on' : '')} onClick={() => onChange(value === o.value ? '' : o.value)}>{o.label}</button>)}</div>;
+    else if (f.type === 'SINGLE_CHOICE' && opts.length && opts.length <= 5) input = <div className="choice-row" role="radiogroup">{opts.map((o) => <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={'chip' + (value === o.value ? ' on' : '')} onClick={() => onChange(value === o.value ? '' : o.value)}>{spaced(o.label)}</button>)}</div>;
     else input = <select id={id} className="input strong" value={value || ''} onChange={(e) => onChange(e.target.value)} disabled={!opts.length}><option value="">{opts.length ? 'Select…' : (f.parent || (f.repo && f.repo.parent)) ? 'Choose the field above first' : 'No options'}</option>{opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>;
   } else {
     input = <Control kind={f.kind} id={id} value={value} readOnly={ro} error={!!error} settings={f.settings} label={f.kind === 'consent' ? undefined : f.label} placeholder={f.placeholder || (f.fill ? 'Filled from master data' : '')} onChange={onChange} />;
@@ -411,6 +411,9 @@ function StartForm({ workflowId }) {
 
 // Controls the app can fill in on New request: the shared control kinds plus choices, files and tables.
 const SUPPORTED = new Set([...KNOWN_TYPES, 'SINGLE_SELECT', 'SINGLE_CHOICE', 'MULTI_SELECT', 'MULTIPLE_CHOICE', 'TABLE', 'FILE_UPLOAD', 'IMAGE_UPLOAD']);
+
+// an option like "a@x.com,b@x.com" is shown as "a@x.com, b@x.com" so a long one wraps after a comma, not inside an email
+const spaced = (l) => String(l == null ? '' : l).replace(/,(?=\S)/g, ', ');
 
 export default function NewRequest() {
   const { wfId } = useParams();

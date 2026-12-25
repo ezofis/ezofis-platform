@@ -71,6 +71,11 @@ export async function saveFile(blob, name) {
  * Android and iOS apps: @capacitor/share with the file written to the app's cache (Android reads it through the
  * app's FileProvider, cache-path in res/xml/file_paths.xml). Browser: the Web Share API when it can share files.
  */
+// true when the phone can hand a file to other apps (the native share sheet, or Web Share with files)
+export function canShareFiles() {
+  try { return isNative() || !!(navigator.canShare && navigator.canShare({ files: [new File([''], 'x.txt', { type: 'text/plain' })] })); } catch (e) { return false; }
+}
+
 export async function shareFile(blob, name) {
   const fileName = safeFileName(name);
   try {

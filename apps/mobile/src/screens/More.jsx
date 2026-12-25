@@ -53,23 +53,22 @@ export function Notifications() {
   const isToday = (n) => (n.server ? n.today : !/yesterday/i.test(n.time));
   const today = list.filter(isToday);
   const earlier = list.filter((n) => !isToday(n));
+  // One card per notification: icon, title, "workflow · time" and a small delete button, all inside the card
   const Item = ({ n }) => (
-    <div className="notif-row">
-    <button type="button" className={'card' + (n.unread ? '' : ' read')} aria-label={n.unread ? t('Unread: {title}', { title: n.title }) : n.title} onClick={() => { markRead(n.id); nav(n.to); }} style={{ background: n.unread ? TONE_BG[n.tone] : '#fff', display: 'flex', gap: 12, position: 'relative', flex: 1, minWidth: 0, textAlign: 'left' }}>
-      <span style={{ flex: 'none', width: 38, height: 38, borderRadius: 999, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ width: 12, height: 12, borderRadius: 999, background: n.unread ? TONE_DOT[n.tone] : '#D6D0E2' }} /></span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: 'block', fontSize: 14, fontWeight: n.unread ? 600 : 500, color: n.unread ? TONE_FG[n.tone] : 'var(--body)', overflowWrap: 'anywhere' }}>{n.title}</span>
-        <span style={{ display: 'block', fontSize: 13, color: 'var(--body)', marginTop: 2, lineHeight: 1.4, overflowWrap: 'anywhere' }}>{n.body}</span>
-        <span className="muted" style={{ display: 'block', fontSize: 11, marginTop: 4 }}>{n.time}</span>
-      </span>
-      {n.unread ? <span aria-label={t('Unread')} style={{ position: 'absolute', left: 6, top: 6, width: 8, height: 8, borderRadius: 999, background: '#8300E6' }} /> : null}
-    </button>
-    {n.server ? <button type="button" className="icon-btn notif-del" aria-label={t('Delete {title}', { title: n.title })} onClick={() => { removeNotif(n.id); showToast(t('Notification deleted')); }}><Icon name="close" size={16} color="#9C96AB" /></button> : null}
+    <div className={'notif-row' + (n.unread ? ' unread' : '')} style={n.unread ? { background: TONE_BG[n.tone] } : null}>
+      <button type="button" className="notif-main" aria-label={n.unread ? t('Unread: {title}', { title: n.title }) : n.title} onClick={() => { markRead(n.id); nav(n.to); }}>
+        <span className="notif-ic" style={{ color: n.unread ? TONE_DOT[n.tone] : '#9C96AB' }}><Icon name="bell" size={18} />{n.unread ? <i aria-hidden="true" style={{ background: TONE_DOT[n.tone] }} /> : null}</span>
+        <span className="notif-tx">
+          <span className="notif-t" style={n.unread ? { color: TONE_FG[n.tone] } : null}>{n.title}</span>
+          <span className="notif-m">{n.body}{n.body && n.time ? ' · ' : ''}{n.time ? <span className="nw">{n.time}</span> : null}</span>
+        </span>
+      </button>
+      {n.server ? <button type="button" className="notif-del" aria-label={t('Delete {title}', { title: n.title })} onClick={() => { removeNotif(n.id); showToast(t('Notification deleted')); }}><Icon name="close" size={14} stroke={2.4} /></button> : null}
     </div>
   );
   return (
     <div className="screen">
-      <TopBar title={t('Notifications')} back right={<button type="button" className="text-btn" onClick={markAllRead} disabled={!unread}>{t('Mark all read')}</button>} />
+      <TopBar title={t('Notifications')} back right={<span />} />
       <div style={{ background: 'var(--surface)', padding: '0 var(--gutter) 14px' }}>
         <div className="chips">
           {(live ? [['all', t('All')], ['unread', t('Unread') + (unread ? ' · ' + unread : '')], ['wf', t('Workflow')]] : [['all', t('All') + (unread ? ' · ' + t('{n} new', { n: unread }) : '')], ['wf', t('Workflow')], ['files', t('Files')]]).map(([k, l]) => <button key={k} type="button" className={'chip' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{l}</button>)}
@@ -79,10 +78,13 @@ export function Notifications() {
         {live && perm === 'prompt' ? (
           <div className="notice info" style={{ alignItems: "center" }}><Icon name="bell" size={18} /><span className="grow">{t('Get new requests on your phone, even when EZOFIS is closed.')}</span><button type="button" onClick={allow}>{t('Turn on')}</button></div>
         ) : null}
-        {today.length ? <div className="sec-label">{t('Today')}</div> : null}
-        {today.map((n) => <Item key={n.id} n={n} />)}
-        {earlier.length ? <div className="sec-label">{t('Earlier')}</div> : null}
-        {earlier.map((n) => <Item key={n.id} n={n} />)}
+        {/* "Mark all read" sits on the first section's label row, so the filters and the title keep their room */}
+        {[[today, t('Today')], [earlier, t('Earlier')]].filter(([l]) => l.length).map(([l, label], i) => (
+          <React.Fragment key={label}>
+            <div className="notif-sec"><span className="sec-label">{label}</span>{i === 0 && unread ? <button type="button" className="notif-all" onClick={markAllRead}><Icon name="check" size={16} stroke={2.6} />{t('Mark all read')}</button> : null}</div>
+            {l.map((n) => <Item key={n.id} n={n} />)}
+          </React.Fragment>
+        ))}
         {loading && !notifs.length ? <div className="notice info"><span className="spinner" /><span className="grow">{t('Loading notifications…')}</span></div> : null}
         {!list.length && !loading ? <div className="empty"><Icon name="bell" size={40} color="#CFC8DC" />{f === 'unread' ? t("You're all caught up.") : t('No notifications here.')}</div> : null}
       </div>
@@ -157,7 +159,7 @@ export function Settings() {
           <button type="button" className="setting-row" onClick={openHelp}><span className="ic"><Icon name="help" size={20} /></span><span className="tx">{t('Help & docs')}<small>{t('Guides and documentation on docs.ezofis.com')}</small></span><Icon name="ext" size={18} color="#5E5873" /></button>
           <button type="button" className="setting-row" onClick={signOut}><span className="ic" style={{ background: 'var(--tint-r)', color: 'var(--bad)' }}><Icon name="logout" size={20} /></span><span className="tx" style={{ color: 'var(--bad)' }}>{t('Sign out')}</span></button>
         </div>
-        <p className="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 10 }}>EZOFIS Mobile · V6 · 6.3.4</p>
+        <p className="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 10 }}>EZOFIS Mobile · V6 · 6.3.5</p>
       </div>
       <Sheet open={lang} onClose={() => setLang(false)} title={t('Choose the app language')}>
         <div className="sheet-list">{LANGUAGES.map((l) => <button key={l.code} type="button" lang={l.code} dir={l.dir || 'ltr'} className={'opt' + (l.code === language ? ' on' : '')} onClick={() => { setAppLang(l.code); setLang(false); }}>{l.name}{l.code !== 'en' ? <small className="opt-sub" lang="en" dir="ltr">{l.english}</small> : null}</button>)}</div>
