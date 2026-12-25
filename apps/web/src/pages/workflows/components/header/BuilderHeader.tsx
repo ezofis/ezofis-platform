@@ -8,6 +8,7 @@ import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import emailIngestApi from '@/api/emailIngest'
 import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
 import workflowsApiV6 from '@/api/v6/workflows'
+import { getWorkflowQueryOptions } from '@/api/workflow/queries'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
@@ -17,10 +18,15 @@ import {
   getSettingsReturnPath,
   openSettingsPage,
 } from '@/pages/settings/helpers/settingsNavigation'
+import { useFormStore } from '@/pages/form-builder/store/formStore'
 import {
   CREATE_FOLDER_EVENT,
   saveFolderRoundTrip,
 } from '@/pages/workflows/utils/folderRoundTrip'
+import {
+  CREATE_FORM_EVENT,
+  saveFormRoundTrip,
+} from '@/pages/workflows/utils/formRoundTrip'
 import cn from '@/utils/cn'
 import useAskAiStore from '../../stores/useAskAiStore'
 import useBuildWithCodeStore from '../../stores/useBuildWithCodeStore'
@@ -406,12 +412,21 @@ const BuilderHeader = () => {
     }
   }
 
+  // Drop the cached copy before leaving, so coming back loads once. A second load
+  // from the server would wipe the folder or form picked on return.
+  const forgetCachedWorkflow = (id: string) =>
+    queryClient.removeQueries({
+      exact: true,
+      queryKey: getWorkflowQueryOptions(id).queryKey,
+    })
+
   // Workflow settings asked for a new folder: keep the work as saved, then create it.
   const createFolderRef = useRef<() => void>(() => {})
   createFolderRef.current = () =>
     void handleSave(undefined, {
       onSaved: (id) => {
         saveFolderRoundTrip({ workflowId: id })
+        forgetCachedWorkflow(id)
         openSettingsPage('folder-configuration')
       },
     })
@@ -419,6 +434,25 @@ const BuilderHeader = () => {
     const listener = () => createFolderRef.current()
     window.addEventListener(CREATE_FOLDER_EVENT, listener)
     return () => window.removeEventListener(CREATE_FOLDER_EVENT, listener)
+  }, [])
+
+  // Same trip for a new form: the form builder brings the person back once it is published.
+  const createFormRef = useRef<() => void>(() => {})
+  createFormRef.current = () =>
+    void handleSave(undefined, {
+      onSaved: (id) => {
+        saveFormRoundTrip({ workflowId: id })
+        forgetCachedWorkflow(id)
+        useFormStore.getState().resetForm()
+        // A workflow can only use a published form, so Save publishes this one.
+        useFormStore.getState().setPublishStatus('PUBLISHED')
+        void navigate({ to: '/form-builder' })
+      },
+    })
+  useEffect(() => {
+    const listener = () => createFormRef.current()
+    window.addEventListener(CREATE_FORM_EVENT, listener)
+    return () => window.removeEventListener(CREATE_FORM_EVENT, listener)
   }, [])
 
   const isPublished = String(workflowStatus).toLowerCase() === 'published'

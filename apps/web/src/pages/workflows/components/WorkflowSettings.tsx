@@ -28,6 +28,11 @@ import {
   readFolderRoundTrip,
   saveFolderRoundTrip,
 } from '@/pages/workflows/utils/folderRoundTrip'
+import {
+  CREATE_FORM_EVENT,
+  readFormRoundTrip,
+  saveFormRoundTrip,
+} from '@/pages/workflows/utils/formRoundTrip'
 import cn from '@/utils/cn'
 import type { PrefixSegment } from '../stores/useWorkflowStore'
 import useWorkflowStore from '../stores/useWorkflowStore'
@@ -239,7 +244,11 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
         userOptions.find((option) => option.id === id) || { id, name: id },
     )
 
-  const { data: workflowFormsData } = useQuery(getWorkflowFormsQueryOptions())
+  const { data: workflowFormsData } = useQuery({
+    ...getWorkflowFormsQueryOptions(),
+    // Back from creating a form: the list must include it.
+    refetchOnMount: 'always',
+  })
   const { data: folderOptionsData } = useQuery({
     ...getRepositoriesQueryOptions(),
     // Back from creating a folder: the list must include it.
@@ -461,6 +470,18 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     if (trip.folderId) store.setFolder(trip.folderId as unknown as number)
   }, [loadedNodes])
 
+  // Back from the form builder: the same, with the published form selected.
+  useEffect(() => {
+    const trip = readFormRoundTrip()
+    if (!trip || !loadedNodes) return
+    saveFormRoundTrip(null)
+    // A trip left over from a reload or a typed address is dropped.
+    if (!trip.returning) return
+    const store = useWorkflowStore.getState()
+    store.openSettings('general')
+    if (trip.formId) store.setForm(trip.formId as unknown as number)
+  }, [loadedNodes])
+
   if (!isSettingsOpen) return null
 
   const folderField = (
@@ -537,6 +558,15 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
             }
           }}
         />
+      )}
+      {!(isFormRequired && isMultiForm) && (
+        <button
+          className='self-start text-13 font-medium text-primary-9 hover:underline'
+          type='button'
+          onClick={() => window.dispatchEvent(new Event(CREATE_FORM_EVENT))}
+        >
+          {t`Create a new form`}
+        </button>
       )}
     </>
   )
