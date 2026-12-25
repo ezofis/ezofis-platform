@@ -117,7 +117,7 @@ public sealed class WorkflowInsightService : IWorkflowInsightService
             ["request_no"] = owner.ReferenceNumber,
             ["current_step"] = new { name = step?.Name ?? owner.Stage, stage_type = owner.StageType },
             ["request_status"] = completed ? "Completed" : "In progress",
-            ["available_actions"] = completed ? null : ParseJsonOrText(step?.ActionsJson, 1500),
+            ["available_actions"] = completed ? null : ActionNames(step?.ActionsJson),
             ["submitted_data"] = ParseJsonOrText(owner.FormData, MaxFormDataChars),
             ["history"] = history,
             ["user_input"] = string.IsNullOrWhiteSpace(request.UserInput) ? null : request.UserInput.Trim()
@@ -456,6 +456,18 @@ VALUES
             "AI insight {Status} for workflow {WorkflowId} instance {InstanceId} step {Step} ({Count} assignee row(s)).",
             failed ? "failed" : "stored", request.WorkflowId, request.InstanceId, stepName, assignees.Count);
     }
+
+    /// <summary>
+    /// The button names of a step. The stored routing rules also hold block ids ("b4"), which the agent
+    /// would copy into the insight the user reads.
+    /// </summary>
+    internal static IReadOnlyList<string> ActionNames(string? actionsJson) =>
+        SaaSApp.Workflow.Application.Workflows.WorkflowStepActionsHelper.ParseActions(actionsJson)
+            .Select(a => a.ProceedAction?.Trim())
+            .Where(name => !string.IsNullOrEmpty(name))
+            .Select(name => name!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
     /// <summary>Parses JSON text into a JSON value so the agent sees structure; falls back to truncated text.</summary>
     private static object? ParseJsonOrText(string? value, int maxChars)
