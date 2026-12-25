@@ -106,7 +106,7 @@ const FieldSettings = () => {
   if (selectionType === 'question' && !activeQuestion) return null
 
   return (
-    <div className='animate-in slide-in-from-right flex h-full w-[400px] flex-col border-l border-gray-3 bg-surface font-inter shadow-xl transition-all duration-300'>
+    <div className='animate-in slide-in-from-right flex h-full w-full flex-col border-l border-gray-3 bg-surface font-inter shadow-xl transition-all duration-300'>
       <SettingsHeader
         activeQuestion={activeQuestion}
         handleLabelSave={handleLabelSave}
