@@ -45,8 +45,7 @@ const applyClientGrouping = (
 
   for (const item of items) {
     const rawKey = getGroupableFieldValue(item, columnId)
-    const key =
-      !rawKey || rawKey.toLowerCase() === 'root' ? 'No Group' : rawKey
+    const key = !rawKey || rawKey.toLowerCase() === 'root' ? 'No Group' : rawKey
     if (!byGroup.has(key)) {
       byGroup.set(key, [])
       order.push(key)
@@ -408,7 +407,7 @@ export const transformProcess = (
           const isCompleted = matchedJobStatus?.isCompleted || false
           const stage = matchedJobStatus?.stage || process.stage || 'Start'
           const statusVal = isCompleted
-            ? matchedJobStatus?.decision || (hasAgentResponse ? 'Matched' : '')
+            ? matchedJobStatus?.decision || ''
             : 'Progressing'
 
           return {
@@ -717,9 +716,7 @@ const handleGroupedInner = (
 
   const rawKey = inner.key
   const isRootOrMissing =
-    !rawKey ||
-    rawKey === '-' ||
-    String(rawKey).trim().toLowerCase() === 'root'
+    !rawKey || rawKey === '-' || String(rawKey).trim().toLowerCase() === 'root'
   const displayKey = isRootOrMissing ? 'No Group' : String(rawKey).trim()
 
   const groupItems = validItems.map((p) => {
@@ -737,7 +734,7 @@ const handleGroupedInner = (
   if (groupItems.length > 0) {
     groupedData.push({
       groupCount: groupItems.length,
-      groupId: isRootOrMissing ? 'no-group' : (inner.key || `group-${idx}`),
+      groupId: isRootOrMissing ? 'no-group' : inner.key || `group-${idx}`,
       groupKey: displayKey,
       groupValue: displayKey,
       items: groupItems,

@@ -84,8 +84,7 @@ async def test_folder_report_joins_on_file_item(monkeypatch):
     assert "al0.repository_item_id = (e.id)::text" in text
 
 
-AI_DEFAULT_LABELS = ["AI Agent", "AI Model", "Burgr Suggested Model", "AI Status", "AI Duration (s)",
-                     "AI Tokens", "AI Cost (USD)", "AI Credits", "AI Runs"]
+AI_DEFAULT_LABELS = ["AI Agent", "AI Status", "AI Duration (s)", "AI Credits", "AI Runs"]
 
 
 def _grouped() -> ReportSpec:
@@ -100,7 +99,7 @@ async def test_all_ai_columns_are_added_last_to_list_reports(monkeypatch):
     c = await _with_ai_fields(_workflow(), monkeypatch)
     spec = with_ticket_columns(_spec("supplier"), c)
     labels = [col.label for col in spec.columns]
-    assert labels[0] == "supplier" and labels[-9:] == AI_DEFAULT_LABELS
+    assert labels[0] == "supplier" and labels[-5:] == AI_DEFAULT_LABELS
     assert "agent_request_logs" in compile_spec(spec, c, max_rows=100).query.as_string(None)
 
 
@@ -171,7 +170,7 @@ async def test_refresh_adds_new_defaults_and_keeps_the_reports_own_columns(monke
     c = await _with_ai_fields(_workflow(), monkeypatch)
     saved = _spec("supplier")  # saved before the AI defaults existed
     refreshed = refresh_default_columns(saved, c)
-    assert refreshed.columns[0].ref == "supplier" and [col.label for col in refreshed.columns][-9:] == AI_DEFAULT_LABELS
+    assert refreshed.columns[0].ref == "supplier" and [col.label for col in refreshed.columns][-5:] == AI_DEFAULT_LABELS
     assert refresh_default_columns(refreshed, c).dump() == refreshed.dump()  # idempotent
 
 
@@ -207,14 +206,14 @@ async def test_refresh_saves_a_new_version_for_the_owner(monkeypatch):
     (spec, row, changed, saved), saves = await _refresh(monkeypatch, c, ReportAccess(True, True, "owner"), _spec("supplier"))
     assert changed and saved and row["Version"] == 7 and len(saves) == 1
     assert saves[0]["prompt"] == "invoices" and saves[0]["model"] == "gpt-4.1-nano"  # no new prompt, no LLM
-    assert [col.label for col in saves[0]["spec"].columns][-9:] == AI_DEFAULT_LABELS
+    assert [col.label for col in saves[0]["spec"].columns][-5:] == AI_DEFAULT_LABELS
 
 
 async def test_refresh_is_show_only_for_viewers(monkeypatch):
     c = await _with_ai_fields(_workflow(), monkeypatch)
     (spec, row, changed, saved), saves = await _refresh(monkeypatch, c, ReportAccess(True, False, "shared"), _spec("supplier"))
     assert changed and not saved and not saves and row["Version"] == 3
-    assert [col.label for col in spec.columns][-9:] == AI_DEFAULT_LABELS
+    assert [col.label for col in spec.columns][-5:] == AI_DEFAULT_LABELS
 
 
 async def test_refresh_does_nothing_when_defaults_are_current(monkeypatch):

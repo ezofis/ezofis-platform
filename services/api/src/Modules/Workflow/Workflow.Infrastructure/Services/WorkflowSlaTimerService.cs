@@ -586,23 +586,23 @@ public sealed partial class WorkflowSlaTimerService
         var stage = string.IsNullOrWhiteSpace(ticket.StageName) ? "a stage" : ticket.StageName;
         var message = isResponse
             ? new WorkflowSlaNotifier.Message(
-                $"SLA breached: ticket {reference} at {stage}",
-                $"Ticket {reference} is waiting longer than {limit}",
-                $"Ticket <strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
+                $"SLA breached: request {reference} at {stage}",
+                $"Request {reference} is waiting longer than {limit}",
+                $"Request <strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
                     + $"<strong>{WorkflowSlaNotifier.Encode(workflow.Name)}</strong> has been waiting at "
                     + $"<strong>{WorkflowSlaNotifier.Encode(stage)}</strong> for more than "
                     + $"<strong>{WorkflowSlaNotifier.Encode(limit)}</strong> without action "
                     + $"(SLA rule <strong>{WorkflowSlaNotifier.Encode(rule.Name)}</strong>)."
                     + EscalationSentence(rule),
-                $"EZOFIS SLA: ticket {reference} ({workflow.Name}) waiting at {stage} over {limit}.")
+                $"EZOFIS SLA: request {reference} ({workflow.Name}) waiting at {stage} over {limit}.")
             : new WorkflowSlaNotifier.Message(
-                $"Resolution SLA breached: ticket {reference}",
-                $"Ticket {reference} is not resolved within {limit}",
-                $"Ticket <strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
+                $"Resolution SLA breached: request {reference}",
+                $"Request {reference} is not resolved within {limit}",
+                $"Request <strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
                     + $"<strong>{WorkflowSlaNotifier.Encode(workflow.Name)}</strong> was created more than "
                     + $"<strong>{WorkflowSlaNotifier.Encode(limit)}</strong> ago and has not reached the end of the workflow "
                     + $"(SLA rule <strong>{WorkflowSlaNotifier.Encode(rule.Name)}</strong>).",
-                $"EZOFIS SLA: ticket {reference} ({workflow.Name}) not resolved within {limit}.");
+                $"EZOFIS SLA: request {reference} ({workflow.Name}) not resolved within {limit}.");
 
         // 1) Notifications go to the outbox first, so they survive a failed escalation.
         var (email, sms) = WorkflowSlaSchedule.Channels(rule, sla!);

@@ -165,6 +165,8 @@ export default function SettingsMain() {
     const linked = new URLSearchParams(globalThis.location?.search ?? '').get(
       'page',
     )
+    // Short names people type for the configuration pages.
+    if (linked === 'forms') return 'form-configuration'
     if (linked && SETTINGS_PAGES.has(linked)) return linked
     try {
       const stored = sessionStorage.getItem('ezofis_settings_state')

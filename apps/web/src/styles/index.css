@@ -25,6 +25,12 @@
     cursor: pointer;
   }
 
+  /* React rewrites an icon's shapes when its button re-renders. A press that starts
+     on a shape then never becomes a click, so presses go to the <svg> itself. */
+  svg.iconify * {
+    pointer-events: none;
+  }
+
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { getNewRequestAccess } from './newRequestAccess'
+import { getNewRequestAccess, isStartedFromDocument } from './newRequestAccess'
+
+describe('isStartedFromDocument', () => {
+  it('matches only Document Approval, whatever the casing', () => {
+    expect(isStartedFromDocument(' Document approval ')).toBe(true)
+    expect(isStartedFromDocument('Leave Request')).toBe(false)
+    expect(isStartedFromDocument(undefined)).toBe(false)
+  })
+})
 
 describe('getNewRequestAccess', () => {
   it('offers New on a Gmail or Outlook start, ignoring a stored user list', () => {

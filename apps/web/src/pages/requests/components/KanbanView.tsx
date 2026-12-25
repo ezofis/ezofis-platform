@@ -11,6 +11,11 @@ import Icon from '@/components/base/icon/Icon'
 import showToast from '@/components/base/toast/showToast'
 import Tooltip from '@/components/base/Tooltip'
 import ListEmptyState from '@/components/common/ListEmptyState'
+import { isRejectLikeAction } from '@/pages/requests/components/request/components/actionButtonStyle'
+import {
+  getActionPromptNeeds,
+  hasActionPrompts,
+} from '@/pages/requests/components/request/components/ActionPrompts'
 import { readAttachmentList } from '@/pages/requests/hooks/useAttachments'
 import requestStore from '@/pages/requests/stores/useRequestStore'
 import { isRaisedByEmail } from '@/pages/requests/utils/emailRequest'
@@ -287,6 +292,21 @@ export default function KanbanView({
     const action = String(rule.proceedAction || rule.action || 'Submit')
     if (fromId === String(rule.toBlockId || rule.to || targetColumnId)) return
 
+    // A drag cannot ask for a confirmation, remarks, password or signature, and
+    // one slip must not reject: those actions are taken inside the request.
+    if (
+      isRejectLikeAction(action.toLowerCase()) ||
+      hasActionPrompts(getActionPromptNeeds(rule))
+    ) {
+      showToast({
+        message: t`Use the "${action}" button inside the request to finish this.`,
+        toastTitle: t`Confirmation needed`,
+        variant: 'info',
+      })
+      onRowClick(item, 'Overview')
+      return
+    }
+
     let missing = isKanbanReturnAction(action)
       ? []
       : getKanbanMissingRequiredFields(item, workflow, fromId)
@@ -461,7 +481,7 @@ export default function KanbanView({
 
   return (
     <div className='flex h-full min-h-0 w-full min-w-0 pt-0.5 pb-2'>
-      <div className='min-h-0 min-w-0 flex-1 overflow-x-auto overflow-y-visible [scrollbar-color:var(--gray-8)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-8 [&::-webkit-scrollbar-track]:bg-transparent'>
+      <div className='min-h-0 min-w-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--gray-8)_transparent] overflow-x-auto overflow-y-visible [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-8 [&::-webkit-scrollbar-track]:bg-transparent'>
         <div className='flex h-full min-h-0 w-max items-stretch gap-4 px-1'>
           {grouped.map((column) => {
             const stageBuckets = splitItemsByStage(column)
@@ -629,7 +649,7 @@ export default function KanbanView({
                   </header>
 
                   {isGrouped ? (
-                    <div className='flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-visible overflow-y-auto px-2.5 py-1.5 [scrollbar-color:var(--gray-8)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-8 [&::-webkit-scrollbar-track]:bg-transparent'>
+                    <div className='flex min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--gray-8)_transparent] flex-col gap-0.5 overflow-x-visible overflow-y-auto px-2.5 py-1.5 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-8 [&::-webkit-scrollbar-track]:bg-transparent'>
                       {stageBuckets.map((stage) => {
                         const groupKey = `${column.id}:${stage.id}`
                         const collapsed = Boolean(collapsedGroups[groupKey])
@@ -696,7 +716,7 @@ export default function KanbanView({
                       })}
                     </div>
                   ) : (
-                    <div className='flex min-h-0 flex-1 flex-col gap-0.5 overflow-x-visible overflow-y-auto px-2.5 pt-1 pb-2 [scrollbar-color:var(--gray-8)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-8 [&::-webkit-scrollbar-track]:bg-transparent'>
+                    <div className='flex min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:var(--gray-8)_transparent] flex-col gap-0.5 overflow-x-visible overflow-y-auto px-2.5 pt-1 pb-2 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-8 [&::-webkit-scrollbar-track]:bg-transparent'>
                       {renderCards(column.items, column.name, column.terminal)}
                     </div>
                   )}
@@ -721,6 +741,7 @@ function KanbanCard({
   isMoving,
   item,
   locked,
+  previewValues,
   rawWorkflowData,
   role,
   stageName,
@@ -729,7 +750,6 @@ function KanbanCard({
   setDropTargetId,
   onHoverChange,
   onRowClick,
-  previewValues,
 }: {
   color?: string
   columnId: string
@@ -741,13 +761,13 @@ function KanbanCard({
   isMoving: boolean
   item: any
   locked: boolean
+  previewValues: string[]
   rawWorkflowData?: any
   role: KanbanColumnRole
   stageName: string
   workflow: WorkflowOption | null
   onHoverChange?: (hovered: boolean) => void
   onRowClick: (item: any, tab: string, missingFieldIds?: string[]) => void
-  previewValues: string[]
   setDraggingId: (id: string | null) => void
   setDropTargetId: (id: string | null) => void
 }) {
@@ -928,10 +948,7 @@ function KanbanCard({
             )}
           >
             <Icon
-              className={cn(
-                'size-3.5',
-                isJobProcessing && 'animate-spin',
-              )}
+              className={cn('size-3.5', isJobProcessing && 'animate-spin')}
               name={
                 isJobProcessing
                   ? 'tabler:loader-2'

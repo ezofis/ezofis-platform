@@ -381,21 +381,21 @@ public sealed partial class WorkflowSlaTimerService
             ? StepMessage(snapshot, breachType, reference, workflow.Name, isResponse, limit, deadline)
             : isDue
             ? new WorkflowSlaNotifier.Message(
-                $"{what} SLA breached: ticket {reference}",
-                $"Ticket {reference} missed its {what.ToLowerInvariant()} SLA ({limit})",
-                $"Ticket <strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
+                $"{what} SLA breached: request {reference}",
+                $"Request {reference} missed its {what.ToLowerInvariant()} SLA ({limit})",
+                $"Request <strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
                     + $"<strong>{WorkflowSlaNotifier.Encode(workflow.Name)}</strong> passed its "
                     + $"{what.ToLowerInvariant()} deadline of <strong>{WorkflowSlaNotifier.Encode(deadline)}</strong> "
                     + $"({WorkflowSlaNotifier.Encode(limit)}; {source})." + BreachSentence(breachType),
-                $"EZOFIS SLA: ticket {reference} ({workflow.Name}) missed its {what.ToLowerInvariant()} SLA, due {deadline}.")
+                $"EZOFIS SLA: request {reference} ({workflow.Name}) missed its {what.ToLowerInvariant()} SLA, due {deadline}.")
             : new WorkflowSlaNotifier.Message(
-                $"{what} SLA due soon: ticket {reference}",
-                $"Ticket {reference}: {what.ToLowerInvariant()} due {deadline}",
-                $"Ticket <strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
+                $"{what} SLA due soon: request {reference}",
+                $"Request {reference}: {what.ToLowerInvariant()} due {deadline}",
+                $"Request <strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
                     + $"<strong>{WorkflowSlaNotifier.Encode(workflow.Name)}</strong> must get its "
                     + $"{what.ToLowerInvariant()} by <strong>{WorkflowSlaNotifier.Encode(deadline)}</strong> "
                     + $"({WorkflowSlaNotifier.Encode(limit)}; {source}).",
-                $"EZOFIS SLA: ticket {reference} ({workflow.Name}) {what.ToLowerInvariant()} due {deadline}.");
+                $"EZOFIS SLA: request {reference} ({workflow.Name}) {what.ToLowerInvariant()} due {deadline}.");
 
         var outcome = new List<string> { $"{snapshot.Kind} {timer.Scope} entry '{snapshot.EntryName}'" };
         outcome.AddRange(stepProblems);
@@ -601,21 +601,21 @@ public sealed partial class WorkflowSlaTimerService
         AdvancedSnapshot snapshot, string? breachType, string reference, string workflowName, bool isStage, string limit, string deadline)
     {
         var since = isStage ? "since it reached this stage" : "since it was created";
-        var body = $"Ticket <strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
+        var body = $"Request <strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
             + $"<strong>{WorkflowSlaNotifier.Encode(workflowName)}</strong> has reached "
             + $"<strong>{WorkflowSlaNotifier.Encode(limit)}</strong> {since} ({WorkflowSlaNotifier.Encode(deadline)}; "
             + $"SLA <strong>{WorkflowSlaNotifier.Encode(snapshot.EntryName)}</strong>).";
         return breachType == null
             ? new WorkflowSlaNotifier.Message(
-                $"SLA reminder: ticket {reference}",
-                $"Ticket {reference}: {limit} {since}",
+                $"SLA reminder: request {reference}",
+                $"Request {reference}: {limit} {since}",
                 body,
-                $"EZOFIS SLA: ticket {reference} ({workflowName}) reached {limit} {since}.")
+                $"EZOFIS SLA: request {reference} ({workflowName}) reached {limit} {since}.")
             : new WorkflowSlaNotifier.Message(
-                $"SLA escalation: ticket {reference}",
-                $"Ticket {reference} is escalated after {limit}",
+                $"SLA escalation: request {reference}",
+                $"Request {reference} is escalated after {limit}",
                 body + BreachSentence(breachType),
-                $"EZOFIS SLA: ticket {reference} ({workflowName}) escalated after {limit} {since}.");
+                $"EZOFIS SLA: request {reference} ({workflowName}) escalated after {limit} {since}.");
     }
 
     private static string DescribeAdvanced(AdvancedSnapshot snapshot)

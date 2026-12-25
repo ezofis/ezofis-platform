@@ -12,13 +12,14 @@ import { getWorkflowQueryOptions } from '@/api/workflow/queries'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import Modal from '@/components/base/Modal'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
+import { useFormStore } from '@/pages/form-builder/store/formStore'
 import {
   getSettingsReturnPath,
   openSettingsPage,
 } from '@/pages/settings/helpers/settingsNavigation'
-import { useFormStore } from '@/pages/form-builder/store/formStore'
 import {
   CREATE_FOLDER_EVENT,
   saveFolderRoundTrip,
@@ -39,8 +40,10 @@ import { exportWorkflow } from '../../utils/exportWorkflow'
 import { linkWorkflowMailbox } from '../../utils/linkWorkflowMailbox'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../../utils/nodeToolTypes'
 import { diffSlaSettings, getWorkflowSlaError } from '../../utils/slaSettings'
+import { countStepIssues } from '../../utils/stepIssues'
 import {
   getAgentNodeErrors,
+  isFilledValue,
   validateWorkflowSettings,
 } from '../../utils/validateWorkflowSettings'
 import {
@@ -462,6 +465,19 @@ const BuilderHeader = () => {
       ? t`Unsaved changes`
       : t`All changes saved`
 
+  // Publishing with orange-bordered steps is allowed, but never by accident.
+  const [unfinishedSteps, setUnfinishedSteps] = useState(0)
+  const handlePublish = () => {
+    const nodes = getNodes()
+    const edges = getEdges()
+    const hasFolder = isFilledValue(useWorkflowStore.getState().folder)
+    const count = nodes.filter(
+      (node) => countStepIssues(node, nodes, edges, { hasFolder }) > 0,
+    ).length
+    if (count > 0) setUnfinishedSteps(count)
+    else void handleSave('published')
+  }
+
   return (
     <header className='flex h-16 shrink-0 items-center gap-3 border-b border-gray-3 bg-surface px-5'>
       <IconButton
@@ -548,10 +564,38 @@ const BuilderHeader = () => {
             disabled={isSaving}
             icon='lucide:rocket'
             label={t`Publish`}
-            onClick={() => handleSave('published')}
+            onClick={handlePublish}
           />
         )}
       </div>
+      <Modal
+        opened={unfinishedSteps > 0}
+        width={480}
+        onClose={() => setUnfinishedSteps(0)}
+      >
+        <div className='flex flex-col gap-4 p-5'>
+          <h3 className='text-15 font-semibold text-gray-13'>
+            {t`Publish with unfinished steps?`}
+          </h3>
+          <p className='text-13 text-gray-12'>
+            {t`Steps with things to finish: ${unfinishedSteps}. They have an orange border and may not work as expected.`}
+          </p>
+          <div className='flex justify-end gap-2'>
+            <Button
+              label={t`Keep editing`}
+              variant='outline'
+              onClick={() => setUnfinishedSteps(0)}
+            />
+            <Button
+              label={t`Publish anyway`}
+              onClick={() => {
+                setUnfinishedSteps(0)
+                void handleSave('published')
+              }}
+            />
+          </div>
+        </div>
+      </Modal>
       <LeaveWorkflowDialog
         isNew={isNewWorkflow}
         opened={leaveOpen}

@@ -55,11 +55,11 @@ const Page = ({ panel, panelIndex }: Props) => {
   const getColumnSpan = (size: string) => {
     switch (size) {
       case 'col-6':
-        return 'col-span-12 md:col-span-6'
+        return 'col-span-12 @lg:col-span-6'
       case 'col-4':
-        return 'col-span-12 md:col-span-4'
+        return 'col-span-12 @lg:col-span-4'
       case 'col-3':
-        return 'col-span-12 md:col-span-3'
+        return 'col-span-12 @lg:col-span-3'
       default:
         return 'col-span-12'
     }
@@ -79,7 +79,10 @@ const Page = ({ panel, panelIndex }: Props) => {
     setLeftSidebarCollapsed(false)
   }
 
-  const handleFieldDrop = (e: React.DragEvent<HTMLDivElement>, targetIndex?: number) => {
+  const handleFieldDrop = (
+    e: React.DragEvent<HTMLDivElement>,
+    targetIndex?: number,
+  ) => {
     e.preventDefault()
     e.stopPropagation()
     setIsDragOverSection(false)
@@ -104,14 +107,14 @@ const Page = ({ panel, panelIndex }: Props) => {
 
   return (
     <div
+      id={panel.id}
+      ref={pageRef}
       className={cn(
         'group/page relative rounded-xl border font-inter shadow-md transition-all duration-200 focus-within:z-30 hover:shadow-lg',
         isDragOverSection
-          ? 'border-primary-9 ring-2 ring-primary-5/40 bg-primary-1/30'
+          ? 'border-primary-9 bg-primary-1/30 ring-2 ring-primary-5/40'
           : 'border-gray-3 bg-surface',
       )}
-      id={panel.id}
-      ref={pageRef}
       onDragEnter={(e) => {
         if (e.dataTransfer.types.includes('application/x-form-field-type')) {
           e.preventDefault()
@@ -246,10 +249,10 @@ const Page = ({ panel, panelIndex }: Props) => {
         isLocked={isLocked}
         isLogicOpen={isLogicOpen}
         panel={panel}
-        onToggleLogic={() => setIsLogicOpen((v) => !v)}
         onToggleCollapse={() =>
           updatePanel(panel.id, { isCollapsed: !isCollapsed })
         }
+        onToggleLogic={() => setIsLogicOpen((v) => !v)}
       />
 
       {/* 2. Page Canvas / Field Grid */}
@@ -262,7 +265,7 @@ const Page = ({ panel, panelIndex }: Props) => {
             items={panel.fields.map((q) => q.id)}
             strategy={rectSortingStrategy}
           >
-            <div className='grid w-full grid-cols-12 gap-x-3 gap-y-2.5'>
+            <div className='@container grid w-full grid-cols-12 gap-x-3 gap-y-2.5'>
               {/* Render Fields */}
               {panel.fields.map((q: Question, i: number) => (
                 <div
@@ -276,7 +279,11 @@ const Page = ({ panel, panelIndex }: Props) => {
                   <div
                     className='group/insert pointer-events-none absolute -top-2 left-0 z-20 flex h-4 w-full items-center justify-center opacity-0 transition-all hover:opacity-100'
                     onDragOver={(e) => {
-                      if (e.dataTransfer.types.includes('application/x-form-field-type')) {
+                      if (
+                        e.dataTransfer.types.includes(
+                          'application/x-form-field-type',
+                        )
+                      ) {
                         e.preventDefault()
                         e.stopPropagation()
                         e.dataTransfer.dropEffect = 'copy'

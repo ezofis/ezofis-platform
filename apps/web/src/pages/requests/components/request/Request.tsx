@@ -67,7 +67,6 @@ import {
 } from '../../utils/dynamicTable.utils'
 import { isRaisedByEmail } from '../../utils/emailRequest'
 import { setFieldForAttachment } from '../../utils/fieldAttachmentMap'
-import { isForwardAction, isMismatchDecision } from '../../utils/mismatch'
 import {
   finalizeApAgentJobIfSucceeded,
   markApAgentJobHandled,
@@ -75,6 +74,7 @@ import {
 } from '../../utils/finalizeApAgentJobIfSucceeded'
 import { isActionableListTab } from '../../utils/inboxList.utils'
 import { getCanonicalFieldLabel } from '../../utils/localizeRequestUi'
+import { isForwardAction, isMismatchDecision } from '../../utils/mismatch'
 import {
   extractApAgentJobId,
   registerApAgentJobProcessing,
@@ -122,6 +122,7 @@ import {
   seedWorkflowFileFieldsFromAttachments,
   shouldSeedFirstFileUploadFromAttachment,
 } from '../workflow-request/utils/gmailFormAttachment'
+import { isRejectLikeAction } from './components/actionButtonStyle'
 import ActionPrompts, {
   type ActionPromptNeeds,
   type ActionPromptResult,
@@ -3030,6 +3031,8 @@ const Request = ({
       const needs = getActionPromptNeeds(rule)
       // A mismatched invoice is never passed on without a second look.
       if (isMismatch && isForwardAction(action)) needs.confirm = true
+      // Rejecting ends the request's path, so one stray click must not do it.
+      if (isRejectLikeAction(action.toLowerCase())) needs.confirm = true
       if (hasActionPrompts(needs)) {
         setPendingPrompt({ action, needs })
         setActiveAction(null)

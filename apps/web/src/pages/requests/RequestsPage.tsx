@@ -45,7 +45,10 @@ import {
   type InboxQueueEntry,
   queueNeighbours,
 } from './utils/inboxQueue'
-import { getNewRequestAccess } from './utils/newRequestAccess'
+import {
+  getNewRequestAccess,
+  isStartedFromDocument,
+} from './utils/newRequestAccess'
 import {
   findRequestRow,
   loadOverviewWorkflow,
@@ -1432,11 +1435,7 @@ const RequestsPage = () => {
       selectedWorkflow?.id === 'procurement'
     )
       return false
-    // Document Approval requests are started from a document, not "+ New".
-    if (
-      (selectedWorkflow?.name || workflow?.name || '').trim().toLowerCase() ===
-      'document approval'
-    )
+    if (isStartedFromDocument(selectedWorkflow?.name || workflow?.name))
       return false
 
     return startAccess === 'new'

@@ -4229,7 +4229,7 @@ export function DocumentDetailsView({
                       className='h-4 w-4 text-blue-11'
                       name='fileText'
                     />
-                    Ticket Information
+                    Request Information
                   </h3>
                   <div className='space-y-3 p-4'>
                     {ticketList.length > 1 ? (
