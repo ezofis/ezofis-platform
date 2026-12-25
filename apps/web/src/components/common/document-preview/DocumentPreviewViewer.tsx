@@ -1390,7 +1390,7 @@ async function extractDocxDocumentXmlFallback(
   view: DataView,
   decoder: TextDecoder,
 ): Promise<string | null> {
-  for (let offset = 0; offset + 30 < bytes.length; ) {
+  for (let offset = 0; offset + 30 < bytes.length;) {
     if (
       bytes[offset] !== 0x50 ||
       bytes[offset + 1] !== 0x4b ||
@@ -1699,6 +1699,7 @@ function PdfViewer({
 
   const [documentReady, setDocumentReady] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const handleViewerFailed = useCallback(() => setLoadError('viewer'), [])
   const [probeDone, setProbeDone] = useState(
     !probeTerms || probeTerms.length === 0,
   )
@@ -2163,12 +2164,7 @@ function PdfViewer({
               fileUrl={fileUrl}
               plugins={[searchPluginInstance, zoomPluginInstance]}
               renderError={() => (
-                <div className='flex h-full min-h-[320px] flex-col items-center justify-center gap-2 bg-[var(--gray-1)] text-center'>
-                  <FileText className='text-[var(--gray-4)]' size={40} />
-                  <p className='text-sm font-semibold text-[var(--gray-11)]'>
-                    No document preview available
-                  </p>
-                </div>
+                <ViewerLoadFailed onFail={handleViewerFailed} />
               )}
               renderPage={(props) => (
                 <>
@@ -2214,4 +2210,10 @@ function PdfViewer({
       ) : null}
     </div>
   )
+}
+
+/** Tells the viewer its document failed: the message below is drawn inside the still-hidden page area. */
+function ViewerLoadFailed({ onFail }: { onFail: () => void }) {
+  useEffect(() => onFail(), [onFail])
+  return null
 }
