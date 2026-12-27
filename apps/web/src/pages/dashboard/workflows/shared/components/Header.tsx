@@ -1710,7 +1710,8 @@ export default function DashboardCharts({
               <div className='flex flex-wrap items-center gap-6'>
                 <div className='flex flex-col gap-0.5 text-center md:text-right'>
                   <span className='font-poppins text-[10px] font-medium tracking-wider text-text-secondary uppercase'>
-                    {activeSuppliersKpi?.label || 'Active Suppliers'}
+                    {activeSuppliersKpi?.label ||
+                      'Suppliers With Open Invoices'}
                   </span>
                   <span className='text-15 font-semibold text-primary-9'>
                     {_isLoading ? (
