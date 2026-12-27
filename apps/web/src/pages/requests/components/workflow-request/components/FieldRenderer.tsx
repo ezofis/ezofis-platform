@@ -35,6 +35,8 @@ import {
   getFileIcon,
   getFileIconClasses,
 } from '@/pages/requests/components/request/components/sections/attachment/Attachments'
+import authUserStore from '@/stores/authUserStore'
+import { isAdminRole } from '@/utils/sessionPermissions'
 import cn from '@/utils/cn'
 import { getCurrentFormUser } from '@/utils/currentFormUser'
 import {
@@ -1305,7 +1307,9 @@ const FieldRendererBase = ({
       <div className='w-full'>
         {input}
         <p className='mt-1 text-12 text-gray-10'>
-          {t`There is nobody else to choose yet. You can't pick yourself, so ask your administrator to invite a teammate under Settings, Users.`}
+          {isAdminRole(authUserStore.getState().session?.role)
+            ? t`There is nobody else to choose yet. You can't pick yourself, so invite a teammate under Settings, Users.`
+            : t`There is nobody else to choose yet. You can't pick yourself, so ask your administrator to invite a teammate under Settings, Users.`}
         </p>
       </div>
     ) : (

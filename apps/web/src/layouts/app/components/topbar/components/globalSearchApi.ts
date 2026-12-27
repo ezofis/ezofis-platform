@@ -92,16 +92,40 @@ const pickString = (...candidates: unknown[]): string => {
   return ''
 }
 
-/** A match inside a form comes as raw JSON ("form_data: {…}"): show it as "name: value" text. */
-export const readableSnippet = (value: string): string =>
-  /^\s*form_?data\s*:/i.test(value)
-    ? value
-        .replace(/^\s*form_?data\s*:\s*/i, '')
-        .replace(/"\s*:\s*/g, ': ')
-        .replace(/[{}[\]"]/g, '')
-        .replace(/,(?=\S)/g, ', ')
-        .trim()
-    : value
+const isFormMatch = (value: string, field = '') =>
+  /^\s*form_?data\s*$/i.test(field) || /^\s*form_?data\s*:/i.test(value)
+
+/** Generated field ids ("RXwLGHILLrreMmRqlk9mj") mean nothing to a reader. */
+const isFieldId = (key: string) => /^[A-Za-z0-9_-]{16,}$/.test(key)
+
+const JSON_PAIR =
+  /"((?:[^"\\]|\\.)*)"\s*:\s*(?:"((?:[^"\\]|\\.)*)"?|([^,{}[\]"]+))/g
+
+/** "AI Agent: PARTIALLY_MATCHED (0.98)." reads as "AI Agent: Partially matched." */
+const readableAgentStatus = (value: string) =>
+  value.replace(
+    /^(\s*AI Agent:\s*)([A-Z]+(?:_[A-Z]+)*)(?:\s*\(\d*\.?\d+\))?/,
+    (_match, prefix: string, status: string) =>
+      `${prefix}${status[0]}${status.slice(1).toLowerCase().replace(/_/g, ' ')}`,
+  )
+
+/**
+ * A match inside a form comes as raw, often cut-off JSON: show its values, with
+ * the name only where it is a real one.
+ */
+export const readableSnippet = (value: string, field = ''): string => {
+  if (!isFormMatch(value, field)) return readableAgentStatus(value)
+  const body = value.replace(/^\s*form_?data\s*:\s*/i, '').trim()
+  if (!body.startsWith('{') && !body.startsWith('[')) return body
+  return Array.from(body.matchAll(JSON_PAIR))
+    .map(([, key, text, raw]) => {
+      const shown = (text ?? raw ?? '').trim()
+      if (!shown || shown === 'null') return ''
+      return isFieldId(key) ? shown : `${key}: ${shown}`
+    })
+    .filter(Boolean)
+    .join(', ')
+}
 
 const normalizeHitId = (
   rawId: unknown,
@@ -273,14 +297,18 @@ export function normalizeGlobalSearchHit(raw: unknown): GlobalSearchHit | null {
   const hit = raw as RawSearchHit
 
   const type = pickString(hit.type, hit.entity_type, hit.entityType, 'document')
-  const matchedField = pickString(
+  const rawMatchedField = pickString(
     hit.matched_field,
     hit.matchedField,
     hit.matchField,
   )
   const matchedValue = readableSnippet(
     pickString(hit.matched_value, hit.matchedValue, hit.matchValue),
+    rawMatchedField,
   )
+  const matchedField = isFormMatch('', rawMatchedField)
+    ? 'Form'
+    : rawMatchedField
   const matchSource =
     pickString(
       hit.matchSource,
@@ -367,7 +395,7 @@ export function normalizeGlobalSearchHit(raw: unknown): GlobalSearchHit | null {
   )
   // A comment hit can carry its own text as the folder; that is not a folder.
   const folder =
-    isRedundant(rawFolder, title) || rawFolder === matchedValue
+    isRedundant(rawFolder, title) || readableSnippet(rawFolder) === matchedValue
       ? undefined
       : rawFolder
 

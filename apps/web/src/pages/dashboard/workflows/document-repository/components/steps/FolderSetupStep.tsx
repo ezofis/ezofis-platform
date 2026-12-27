@@ -1,6 +1,8 @@
 import { useLingui } from '@lingui/react/macro'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProfileAnswers } from '@/api/v6/profileAnswers'
+import { getRepositorys } from '@/api/v6/folder/folder'
 import { getMyProfileAnswers } from '@/api/v6/profileAnswers'
 import Button from '@/components/base/button/Button'
 import Divider from '@/components/base/Divider'
@@ -70,7 +72,20 @@ const FolderSetupStep = () => {
   const setStep = useDmsSetupStore((state) => state.setStep)
 
   const canGenerate = Boolean(prompt.trim()) && !isGenerating
-  const canContinue = Boolean(folderName.trim())
+  // Say a name is taken here, not after the last setup step.
+  const { data: takenNames = [] } = useQuery({
+    queryKey: ['dms-setup', 'folder-names'],
+    staleTime: 0,
+    queryFn: async () => {
+      const res = await getRepositorys()
+      const list: Array<{ name?: string }> = Array.isArray(res.data)
+        ? res.data
+        : []
+      return list.map((repo) => String(repo.name ?? '').toLowerCase())
+    },
+  })
+  const isNameTaken = takenNames.includes(folderName.trim().toLowerCase())
+  const canContinue = Boolean(folderName.trim()) && !isNameTaken
   const showGeneratedDetails = Boolean(folderName.trim() || description.trim())
 
   useEffect(() => {
@@ -179,7 +194,7 @@ const FolderSetupStep = () => {
     suggestion: (typeof commonFolderSuggestions)[number],
   ) => {
     if (isGenerating) return
-    setPrompt(suggestion.prompt)
+    void handleGenerate(suggestion.prompt)
   }
 
   return (
@@ -284,6 +299,11 @@ const FolderSetupStep = () => {
               placeholder='e.g. Vendor contracts 2026'
               value={folderName}
               required
+              error={
+                isNameTaken
+                  ? 'A folder with this name already exists. Choose another name.'
+                  : undefined
+              }
               onChange={setFolderName}
             />
             <InputTextarea

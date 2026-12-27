@@ -570,7 +570,7 @@ internal static class ApDashboardBuilder
       [
         new ApDashboardKpiDto(
           "active_suppliers",
-          "Active Suppliers",
+          "Suppliers With Open Invoices",
           activeSuppliers.ToString(CultureInfo.InvariantCulture),
           activeSuppliers,
           null,

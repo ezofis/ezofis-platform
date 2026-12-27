@@ -61,8 +61,7 @@ const isSupportedDocument = (file: File): boolean => {
     isPdf(file) ||
     isImage(file) ||
     isCsv(file) ||
-    isXlsx(file) ||
-    Boolean(file.type)
+    isXlsx(file)
   )
 }
 

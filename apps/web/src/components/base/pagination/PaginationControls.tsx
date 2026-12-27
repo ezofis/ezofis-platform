@@ -24,7 +24,7 @@ const PaginationControls = ({ page, totalPages, onPageChange }: Props) => {
       <div className='flex items-center gap-2'>
         <IconButton
           color='gray'
-          disabled={page === 1}
+          disabled={page <= 1}
           icon='lucide:chevron-left'
           variant='ghost'
           onClick={previous}
@@ -55,7 +55,7 @@ const PaginationControls = ({ page, totalPages, onPageChange }: Props) => {
         )}
         <IconButton
           color='gray'
-          disabled={page === totalPages}
+          disabled={page >= totalPages}
           icon='lucide:chevron-right'
           variant='ghost'
           onClick={next}

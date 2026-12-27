@@ -197,7 +197,11 @@ const ActionPrompts = ({
           <Button
             loading={busy}
             label={
-              index + 1 < steps.length ? t`Continue` : t`Confirm and ${action}`
+              index + 1 < steps.length
+                ? t`Continue`
+                : /(ed|^paid)$/i.test(action)
+                  ? t`Mark as ${action}`
+                  : t`Confirm and ${action}`
             }
             onClick={() => void onContinue()}
           />
