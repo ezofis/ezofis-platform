@@ -6,6 +6,7 @@ import formApi from '@/api/form/form'
 import { getField } from '@/helpers/new-field'
 import {
   describeMissingSettings,
+  getFieldsWithoutChoices,
   getMissingRequiredSettings,
 } from '../helpers/requiredSettings'
 import {
@@ -1323,6 +1324,15 @@ export const useFormStore = create<FormStore>()(
               title: 'Error Saving Form',
             })
             return { success: false }
+          }
+
+          const noChoices = getFieldsWithoutChoices(state.panels)
+          if (noChoices.length > 0) {
+            notifications.show({
+              color: 'orange',
+              message: `Add choices to: ${noChoices.join(', ')}.`,
+              title: 'Some lists have nothing to choose',
+            })
           }
 
           // Saved: this is what "unsaved changes" is measured against from now on.
