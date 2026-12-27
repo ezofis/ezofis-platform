@@ -2226,7 +2226,8 @@ const RequestsPage = () => {
   return (
     <>
       <div className='flex h-full min-h-0 w-full overflow-hidden'>
-        <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
+        {/* Short screens (zoomed in) scroll, so the list below the header keeps room for rows. */}
+        <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden [@media(max-height:600px)]:overflow-y-auto'>
           {/* Kept mounted (hidden) while a request is open, so Back returns
               to the same open sections and scroll position. */}
           {showAllWorkflows ? (
@@ -2315,38 +2316,40 @@ const RequestsPage = () => {
             ) : showWorkflowEmpty ? (
               <PageEmptyState page='requests' variant='unavailable' />
             ) : (
-              <InboxList
-                activeTab={activeTab}
-                canCreateNewRequest={canCreateNewRequest}
-                // Mid-switch the list still holds the previous workflow's
-                // rows; drop them so its filter bar and total don't show.
-                data={isSwitchingWorkflow ? [] : inboxResult?.data || []}
-                filterFields={filterFields}
-                isFilterFieldsLoaded={isFilterFieldsLoaded}
-                isLoading={inboxIsLoading}
-                isRefetching={isWorkflowReady && isFetching}
-                page={page}
-                pageSize={pageSize}
-                selectedItem={selectedItem}
-                viewMode={viewMode}
-                workflow={selectedWorkflow}
-                totalItems={
-                  isSwitchingWorkflow ? 0 : inboxResult?.totalItems || 0
-                }
-                setPage={setPage}
-                setPageSize={setPageSize}
-                setViewMode={setViewMode}
-                onFilterClausesChange={handleFilterClausesChange}
-                onGroupByChange={setGroupBy}
-                onRefresh={() => {
-                  refetch()
-                  const wfId = selectedWorkflow?.id || workflow?.id
-                  if (wfId) {
-                    void refreshInstanceCounts(String(wfId))
+              <div className='flex min-h-0 flex-1 flex-col [@media(max-height:600px)]:min-h-96 [@media(max-height:600px)]:shrink-0'>
+                <InboxList
+                  activeTab={activeTab}
+                  canCreateNewRequest={canCreateNewRequest}
+                  // Mid-switch the list still holds the previous workflow's
+                  // rows; drop them so its filter bar and total don't show.
+                  data={isSwitchingWorkflow ? [] : inboxResult?.data || []}
+                  filterFields={filterFields}
+                  isFilterFieldsLoaded={isFilterFieldsLoaded}
+                  isLoading={inboxIsLoading}
+                  isRefetching={isWorkflowReady && isFetching}
+                  page={page}
+                  pageSize={pageSize}
+                  selectedItem={selectedItem}
+                  viewMode={viewMode}
+                  workflow={selectedWorkflow}
+                  totalItems={
+                    isSwitchingWorkflow ? 0 : inboxResult?.totalItems || 0
                   }
-                }}
-                onRowClick={handleRowClick}
-              />
+                  setPage={setPage}
+                  setPageSize={setPageSize}
+                  setViewMode={setViewMode}
+                  onFilterClausesChange={handleFilterClausesChange}
+                  onGroupByChange={setGroupBy}
+                  onRefresh={() => {
+                    refetch()
+                    const wfId = selectedWorkflow?.id || workflow?.id
+                    if (wfId) {
+                      void refreshInstanceCounts(String(wfId))
+                    }
+                  }}
+                  onRowClick={handleRowClick}
+                />
+              </div>
             ))}
         </div>
       </div>
