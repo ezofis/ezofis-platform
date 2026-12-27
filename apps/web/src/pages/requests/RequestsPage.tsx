@@ -746,15 +746,22 @@ const RequestsPage = () => {
       if (options.length > 0) {
         setAllWorkflow(options)
 
-        // First published workflow is the default for initial load / login.
+        // First published workflow is the default for initial load / login,
+        // skipping ones that only start from a document in a folder.
         // Procurement is an extra appended option and should never load by default on login.
         const defaultWorkflow =
-          publishedOptions.length > 0 ? publishedOptions[0] : options[0]
+          publishedOptions.find(
+            (option) => !isStartedFromDocument(option.name),
+          ) ??
+          publishedOptions[0] ??
+          options[0]
         const userSelectedId = getManuallySelectedWorkflowId()
 
         let selectedOpt: Option = defaultWorkflow
         if (preferAccountsPayable && accountsPayableOption) {
           selectedOpt = accountsPayableOption
+          // Remembered, so closing a request comes back here.
+          setManuallySelectedWorkflowId(accountsPayableOption.id)
         } else if (userSelectedId) {
           const match = options.find(
             (opt) => String(opt.id) === String(userSelectedId),
