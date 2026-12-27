@@ -46,6 +46,8 @@ interface Props {
   pageIndex: number
   selectedCount: number
   template: DocTemplate
+  /** Set in the template library, where the name is changed from the list. */
+  fixedName?: string
   onAlign: (mode: AlignMode) => void
   onBind: (field: WorkflowField | null) => void
   onChange: (update: ElementUpdate, coalesceKey?: string) => void
@@ -1167,11 +1169,15 @@ function FontControls({
 }
 
 function PageSettings({
+  fixedName,
   pageCount,
   pageIndex,
   template,
   onTemplateChange,
-}: Pick<Props, 'onTemplateChange' | 'pageCount' | 'pageIndex' | 'template'>) {
+}: Pick<
+  Props,
+  'fixedName' | 'onTemplateChange' | 'pageCount' | 'pageIndex' | 'template'
+>) {
   const { t } = useLingui()
   const size = getPageSize(template)
   const pageNumber = pageIndex + 1
@@ -1205,15 +1211,19 @@ function PageSettings({
       <Group title={t`Document`}>
         <div>
           <FieldLabel>{t`Template name`}</FieldLabel>
-          <InputText
-            value={String(template.template ?? '')}
-            onChange={(v) =>
-              onTemplateChange(
-                (tpl) => ({ ...tpl, template: v }),
-                'template-name',
-              )
-            }
-          />
+          {fixedName ? (
+            <p className='text-13 break-words text-gray-12'>{fixedName}</p>
+          ) : (
+            <InputText
+              value={String(template.template ?? '')}
+              onChange={(v) =>
+                onTemplateChange(
+                  (tpl) => ({ ...tpl, template: v }),
+                  'template-name',
+                )
+              }
+            />
+          )}
         </div>
         <p className='text-12 text-gray-10'>
           {t`Page ${pageNumber} of ${pageCount}`}
