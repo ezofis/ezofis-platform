@@ -5247,7 +5247,7 @@ export default function Upload({
               ) : null}
             </div>
 
-            <div className='grid h-full min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(470px,0.95fr)]'>
+            <div className='grid h-full min-h-0 flex-1 auto-rows-[minmax(22rem,1fr)] grid-cols-1 gap-3 overflow-y-auto lg:auto-rows-fr lg:grid-cols-[minmax(0,1fr)_minmax(470px,0.95fr)] lg:overflow-hidden'>
               <AnimateSlideUp className='flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[var(--gray-3)] bg-surface shadow-sm'>
                 <div className='flex h-[60px] shrink-0 items-center justify-between border-b border-[var(--gray-3)] px-5'>
                   <div className='flex min-w-0 items-center gap-3'>

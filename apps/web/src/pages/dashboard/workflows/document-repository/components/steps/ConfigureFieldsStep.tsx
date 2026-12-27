@@ -9,6 +9,7 @@ import InputCheckbox from '@/components/base/inputs/InputCheckbox'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import SortableContainer from '@/components/base/sortable/SortableContainer'
+import showToast from '@/components/base/toast/showToast'
 import {
   StepFooter,
   StepLayout,
@@ -311,7 +312,10 @@ const ConfigureFieldsStep = () => {
 
   const addField = () => {
     const trimmedName = newFieldName.trim()
-    if (!trimmedName) return
+    if (!trimmedName) {
+      showToast({ message: 'Enter a field name first.', variant: 'error' })
+      return
+    }
 
     setFields(
       recalculateFieldHierarchy([
