@@ -1233,30 +1233,39 @@ export default function DashboardCharts({
                     t`Which vendors carry the most risk exposure?`}
                 </div>
                 <div className='h-56'>
-                  <ResponsiveContainer height='100%' width='100%'>
-                    <PieChart>
-                      <Pie
-                        cx='50%'
-                        cy='50%'
-                        data={radarData}
-                        dataKey='value'
-                        innerRadius={45}
-                        outerRadius={65}
-                        paddingAngle={3}
-                      >
-                        {radarData.map((_entry: any, idx: number) => {
-                          const colors = ['#1E8E6F', '#0f7a86', '#B3261E']
-                          return (
-                            <Cell
-                              fill={colors[idx % colors.length]}
-                              key={idx}
-                            />
-                          )
-                        })}
-                      </Pie>
-                      <Tooltip formatter={(v: any) => [`${v}%`, t`Exposure`]} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  {!_isLoading &&
+                  !radarData.some((d: any) => Number(d.value) > 0) ? (
+                    <div className='flex h-full items-center justify-center text-center font-inter text-12 text-text-muted'>
+                      {t`No unpaid invoices, so there is no supplier risk to show.`}
+                    </div>
+                  ) : (
+                    <ResponsiveContainer height='100%' width='100%'>
+                      <PieChart>
+                        <Pie
+                          cx='50%'
+                          cy='50%'
+                          data={radarData}
+                          dataKey='value'
+                          innerRadius={45}
+                          outerRadius={65}
+                          paddingAngle={3}
+                        >
+                          {radarData.map((_entry: any, idx: number) => {
+                            const colors = ['#1E8E6F', '#0f7a86', '#B3261E']
+                            return (
+                              <Cell
+                                fill={colors[idx % colors.length]}
+                                key={idx}
+                              />
+                            )
+                          })}
+                        </Pie>
+                        <Tooltip
+                          formatter={(v: any) => [`${v}%`, t`Exposure`]}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  )}
                 </div>
                 <div className='mt-2 flex justify-around font-inter text-11'>
                   <span className='flex items-center gap-1.5'>

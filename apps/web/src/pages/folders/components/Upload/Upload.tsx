@@ -5414,7 +5414,7 @@ export default function Upload({
                                 className='size-3 text-green-9'
                                 name='lucide:check'
                               />
-                              <span>{t`Saved`}</span>
+                              <span>{t`Draft saved`}</span>
                             </span>
                           ) : autoSaveStatus === 'error' ? (
                             <span className='inline-flex items-center gap-1 rounded-full border border-red-6 bg-red-2 px-2.5 py-0.5 text-[11px] font-medium text-red-11'>
@@ -5549,7 +5549,9 @@ export default function Upload({
                               title={
                                 requiredDone
                                   ? t`All Mandatory fields are filled.`
-                                  : t`${requiredTotal - requiredFilled} Mandatory fields need to be filled.`
+                                  : requiredTotal - requiredFilled === 1
+                                    ? t`1 mandatory field needs to be filled.`
+                                    : t`${requiredTotal - requiredFilled} mandatory fields need to be filled.`
                               }
                             />
                           ) : null}
