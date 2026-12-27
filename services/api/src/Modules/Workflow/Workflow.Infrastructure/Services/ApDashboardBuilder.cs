@@ -19,13 +19,15 @@ internal static class ApDashboardBuilder
     var header = BuildHeader(currentInvoices, request, periodLabel, rangeStartUtc, rangeEndUtc);
     var kpis = BuildKpis(request.Period, currentInvoices, previousInvoices);
     var riskRadar = BuildSupplierRiskRadar(currentInvoices);
-    var profitVsAp = BuildProfitVsAp(currentInvoices);
+    // Spend leaves out what will never be paid: rejected invoices and held duplicates.
+    var spend = currentInvoices.Where(i => IsSpend(i.PaymentStatus)).ToList();
+    var profitVsAp = BuildProfitVsAp(spend);
     var monthlyTrend = BuildMonthlyPaymentTrend(currentInvoices);
     var cashFlow = BuildCashFlowForecast(currentInvoices, rangeEndUtc);
-    var topSuppliers = BuildTopSuppliers(currentInvoices, outstandingOnly: false);
+    var topSuppliers = BuildTopSuppliers(spend, outstandingOnly: false);
     var outstandingSuppliers = BuildTopSuppliers(currentInvoices, outstandingOnly: true);
-    var departments = BuildDepartmentSpend(currentInvoices);
-    var geography = BuildGeography(currentInvoices);
+    var departments = BuildDepartmentSpend(spend);
+    var geography = BuildGeography(spend);
     var activeFilters = ApDashboardFilterSupport.BuildActiveFilters(request);
     var profitability = BuildProfitabilityCashPosition(currentInvoices, rangeEndUtc);
     var supplierConcentration = BuildSupplierConcentrationRisk(currentInvoices, riskRadar);
@@ -96,7 +98,7 @@ internal static class ApDashboardBuilder
     DateTime rangeStartUtc,
     DateTime rangeEndUtc)
   {
-    var invoiced = invoices.Where(i => !IsDuplicate(i.PaymentStatus)).Sum(i => i.Amount);
+    var invoiced = invoices.Where(i => IsSpend(i.PaymentStatus)).Sum(i => i.Amount);
     if (invoiced <= 0)
       return null;
 
@@ -808,6 +810,10 @@ internal static class ApDashboardBuilder
   private static bool IsOpen(string status) =>
     !IsPaid(status)
     && !string.Equals(status, "rejected", StringComparison.OrdinalIgnoreCase)
+    && !IsDuplicate(status);
+
+  private static bool IsSpend(string status) =>
+    !string.Equals(status, "rejected", StringComparison.OrdinalIgnoreCase)
     && !IsDuplicate(status);
 
   private static bool IsDuplicate(string status) =>

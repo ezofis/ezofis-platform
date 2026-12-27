@@ -66,6 +66,16 @@ public sealed class ApDashboardNumbersTests
     }
 
     [Fact]
+    public void Spend_leaves_out_rejected_and_duplicate_invoices()
+    {
+        var r = Build(ApDashboardPeriod.ThisMonth,
+            [Invoice(100m, "paid"), Invoice(40m, "pending"), Invoice(900m, "rejected"), Invoice(70m, "duplicate")], []);
+
+        Assert.Equal(140m, r.TopSuppliersByInvoice.Single().Amount);
+        Assert.Equal(140m, r.DepartmentSpend.Single().Amount);
+    }
+
+    [Fact]
     public void A_rejected_request_on_an_end_step_is_not_paid() =>
         Assert.Equal("rejected", ApDashboardQueryService.ResolvePaymentStatus("Completed", "Reject", "END", null));
 
