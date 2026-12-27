@@ -715,7 +715,9 @@ export default function DraftAttachmentFields({
               title={
                 requiredComplete
                   ? t`All Mandatory fields are filled.`
-                  : t`${missingRequiredFields.length} Mandatory fields need to be filled.`
+                  : missingRequiredFields.length === 1
+                    ? t`1 mandatory field needs to be filled.`
+                    : t`${missingRequiredFields.length} mandatory fields need to be filled.`
               }
             />
           ) : null}

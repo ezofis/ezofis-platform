@@ -1035,7 +1035,7 @@ export default function FolderTableDataTableSplit({
         </div>
       ) : null}
 
-      <div className='flex min-h-0 flex-1 flex-col gap-0 overflow-hidden bg-surface px-4 pt-2 pb-1'>
+      <div className='flex min-h-0 flex-1 flex-col gap-0 overflow-hidden bg-surface px-4 pt-2 pb-1 [@media(max-height:600px)]:overflow-y-auto'>
         {showFoldersPane ? (
           <FolderDataTableSection
             effectiveFolderTotal={effectiveFolderTotal}
@@ -1622,7 +1622,7 @@ function FileDataTableSection({
   if (!showFiles) return null
 
   return (
-    <section className='flex min-h-0 flex-1 flex-col overflow-hidden'>
+    <section className='flex min-h-0 flex-1 flex-col overflow-hidden [@media(max-height:600px)]:min-h-72 [@media(max-height:600px)]:shrink-0'>
       {/* The table fills the space left under the folders, so its own
           scroll area (and horizontal scrollbar) stays fully on screen. */}
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>

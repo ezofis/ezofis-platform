@@ -233,6 +233,11 @@ function SortableFieldRow({
             onChange={(value) => onUpdate(field.id, { fieldName: value })}
           />
         </div>
+        {field.isFileNameField ? (
+          <span className='shrink-0 rounded-full bg-blue-3 px-2 py-0.5 text-11 font-semibold text-blue-9'>
+            File name
+          </span>
+        ) : null}
       </div>
 
       <InputSelect
@@ -395,7 +400,7 @@ const ConfigureFieldsStep = () => {
 
   return (
     <StepLayout
-      description='Choose the fields each document should have, like vendor name, date, or document type. Mark fields as structure to build your folder hierarchy.'
+      description='Choose the fields each document should have, like vendor name, date, or document type. Mark fields as structure to build your folder hierarchy. The last structure field names each file.'
       title='Configure fields'
       footer={
         <StepFooter>

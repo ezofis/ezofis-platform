@@ -19,7 +19,8 @@ const SidebarCTA = ({ className }: { className?: string }) => {
   return (
     <div
       className={cn(
-        'mx-3 mb-3 rounded-xl bg-gradient-to-br from-primary-9 to-primary-11 p-4 shadow-md transition-all duration-300 hover:shadow-lg',
+        // Short screens: the menu needs the room, or Settings ends up out of sight.
+        'mx-3 mb-3 rounded-xl bg-gradient-to-br from-primary-9 to-primary-11 p-4 shadow-md transition-all duration-300 hover:shadow-lg [@media(max-height:640px)]:hidden',
         isDemoFormOpen &&
           'ring-2 ring-yellow-3 ring-offset-2 ring-offset-white',
         className,

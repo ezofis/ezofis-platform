@@ -4,6 +4,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import formApi from '@/api/form/form'
 import { getField } from '@/helpers/new-field'
+import authUserStore from '@/stores/authUserStore'
 import {
   describeMissingSettings,
   getFieldsWithoutChoices,
@@ -1494,6 +1495,25 @@ export const useFormStore = create<FormStore>()(
     },
   ),
 )
+
+const DRAFT_OWNER_KEY = 'form-builder-draft-owner'
+
+/**
+ * The builder keeps its draft in the browser. Drop it when a different account (user or organisation) signs in
+ * here, so one company never sees another's unsaved form. Runs as soon as this store loads, before anything can
+ * fill it in.
+ */
+export const dropOtherAccountDraft = () => {
+  const session = authUserStore.getState().session
+  if (!session?.id || !session.tenantId) return
+  const owner = `${session.tenantId}:${session.id}`
+  if (globalThis.localStorage.getItem(DRAFT_OWNER_KEY) === owner) return
+  useFormStore.getState().resetForm()
+  globalThis.localStorage.setItem(DRAFT_OWNER_KEY, owner)
+}
+
+dropOtherAccountDraft()
+authUserStore.subscribe(dropOtherAccountDraft)
 
 export const cleanField = (field: Question) => serializeFieldForSave(field)
 
