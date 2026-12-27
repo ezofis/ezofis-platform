@@ -21,9 +21,11 @@ import {
 } from '@/pages/settings/helpers/folderSuggestions'
 import { generateFolderConfig } from '@/services/ai/folderConfig'
 import cn from '@/utils/cn'
+import { fixSuggestedFields } from '../../helpers/fileNameField'
 import useDmsSetupStore from '../../stores/useDmsSetupStore'
 
 const VISIBLE_TEMPLATE_COUNT = 4
+const NO_NAMES: string[] = []
 
 const commonFolderSuggestions = [
   {
@@ -73,7 +75,7 @@ const FolderSetupStep = () => {
 
   const canGenerate = Boolean(prompt.trim()) && !isGenerating
   // Say a name is taken here, not after the last setup step.
-  const { data: takenNames = [] } = useQuery({
+  const { data: takenNames = NO_NAMES } = useQuery({
     queryKey: ['dms-setup', 'folder-names'],
     staleTime: 0,
     queryFn: async () => {
@@ -108,11 +110,12 @@ const FolderSetupStep = () => {
   const summary = profile ? profileSummary(profile) : ''
   const templates = useMemo(() => {
     const taken = new Set(personal.map((p) => p.prompt))
+    // A suggestion named like an existing folder could only end in "name already exists".
     return [
       ...personal,
       ...commonFolderSuggestions.filter((c) => !taken.has(c.prompt)),
-    ]
-  }, [personal])
+    ].filter((s) => !takenNames.includes(s.label.toLowerCase()))
+  }, [personal, takenNames])
   const visibleTemplates = showAllTemplates
     ? templates
     : templates.slice(0, VISIBLE_TEMPLATE_COUNT)
@@ -121,7 +124,7 @@ const FolderSetupStep = () => {
   const applyGeneratedFields = (
     fields: Awaited<ReturnType<typeof generateFolderConfig>>['fields'],
   ) => {
-    const generatedFields = fields.map((field, index) => ({
+    const generatedFields = fixSuggestedFields(fields).map((field, index) => ({
       ...field,
       id: `${field.fieldName}-${index}`,
       level: 0,
