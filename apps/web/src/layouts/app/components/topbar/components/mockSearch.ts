@@ -203,6 +203,10 @@ const esc = (s: any) =>
       )[c] || c,
   )
 
+/** A column name such as "EmployeeID" reads as "Employee ID". */
+const fieldLabel = (name: unknown) =>
+  String(name ?? '').replace(/([a-z])([A-Z])/g, '$1 $2')
+
 export function foundLine(f: any, needles: any) {
   const q = (t: any) => '“…' + hl(t, needles) + '…”'
   switch (f.kind) {
@@ -223,7 +227,7 @@ export function foundLine(f: any, needles: any) {
     case 'form':
       return `<span class="txt">${esc(f.field)}: ${hl(f.value, needles)}</span>`
     default:
-      return `<span class="txt">${esc(f.field)}: ${hl(f.value, needles)}</span>`
+      return `<span class="txt">${esc(fieldLabel(f.field))}: ${hl(f.value, needles)}</span>`
   }
 }
 

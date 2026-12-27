@@ -1,3 +1,4 @@
+import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import type {
   Question,
@@ -87,10 +88,13 @@ const STANDARD_FOLDER_FIELDS: Question[] = [
   createField('version', 'Version', 'SHORT_TEXT'),
 ]
 
+/** "Request No" and "request_no" name the same column. */
+const nameKey = (label: string) => label.toLowerCase().replace(/[^a-z0-9]/g, '')
+
 /**
  * Loads the field list (Question[]) for a Report Builder source.
  * Supports:
- * - Workflow: resolves the workflow's form and extracts form fields.
+ * - Workflow: the request's number, stage and status, then its form's fields.
  * - Folder: loads repository metadata fields + standard document fields.
  * - Master/Custom forms: loads form panels and extracts fields.
  */
@@ -99,6 +103,7 @@ const useReportSourceFields = (
   sourceType?: ReportSourceType,
   sourceId?: string,
 ): { fields: Question[]; isError: boolean; isLoading: boolean } => {
+  const { t } = useLingui()
   const isFolder = sourceType === 'Folder'
   const isWorkflow = sourceType === 'Workflow'
   const targetFolderId = isFolder ? sourceId || formIdOrSourceId : ''
@@ -132,9 +137,7 @@ const useReportSourceFields = (
       if (error) throw new Error(error)
       const panels: Array<{ fields?: Question[] }> =
         data?.formJson?.panels ?? []
-      return panels
-        .flatMap((p) => p.fields ?? [])
-        .filter(isInputControlField)
+      return panels.flatMap((p) => p.fields ?? []).filter(isInputControlField)
     },
   })
 
@@ -165,8 +168,24 @@ const useReportSourceFields = (
     }
   }
 
+  // The report service reads these from the request itself, by id.
+  const requestFields = isWorkflow
+    ? [
+        createField('requestNo', t`Request No`, 'SHORT_TEXT'),
+        createField('stage', t`Stage`, 'SHORT_TEXT'),
+        createField('status', t`Status`, 'SHORT_TEXT'),
+      ]
+    : []
+  const formFields: Question[] = formQuery.data ?? []
+  const taken = new Set(formFields.map((f) => nameKey(f.label || '')))
+
   return {
-    fields: formQuery.data ?? [],
+    fields: formQuery.data
+      ? [
+          ...requestFields.filter((f) => !taken.has(nameKey(f.label))),
+          ...formFields,
+        ]
+      : [],
     isError: formQuery.isError,
     isLoading: Boolean(formIdOrSourceId || sourceId) && formQuery.isLoading,
   }

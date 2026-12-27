@@ -90,7 +90,7 @@ public sealed class WorkflowMoveNotificationService : IWorkflowMoveNotificationS
                 if (requester != Guid.Empty)
                 {
                     var text = WorkflowNotificationMessageMapper.CompletedMessage(
-                        context.WorkflowName, context.RequestNo, context.InstanceId);
+                        context.WorkflowName, context.RequestNo, context.InstanceId, review, context.NextStageName);
                     await InsertAsync(connection, TicketCompleted, text, context, currentStageName,
                         currentStageType ?? string.Empty, review, submittedTxn, requester, null, category,
                         cancellationToken);

@@ -1163,7 +1163,7 @@ function EmptyState({
         </div>
 
         <h3 className='mt-5 text-[16px] font-bold text-gray-13'>
-          {t`No repository items found`}
+          {t`No files yet`}
         </h3>
 
         <p className='mt-2 max-w-[460px] text-[14px] leading-6 font-medium text-gray-10'>
