@@ -17,7 +17,7 @@
     <!-- Direct reference now that Microsoft.Data.SqlClient (Phase 9 removal) no longer pulls this
          in transitively; CurrentUserProvider.cs uses System.IdentityModel.Tokens.Jwt directly.
          Version matches SaaSApp.Api.csproj's own direct reference. -->
-    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.25.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.26.0" />
     <PackageReference Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageReference Include="Hangfire.Core" Version="1.8.25" />
     <!-- EML parsing for attachment extraction (RunEmlAttachmentExtractionService). -->
