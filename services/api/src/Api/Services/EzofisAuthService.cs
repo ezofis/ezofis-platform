@@ -527,8 +527,7 @@ public sealed class EzofisAuthService : IEzofisAuthService
         // A Google / Microsoft sign-in had no password, so it keeps the claims of a normal social sign-in.
         var amr = cached.Social ? null : AuthenticationMethods.PasswordAndSecondStep;
         var success = BuildLoginSuccess(user, cached.TenantId, amr);
-        if (!cached.Social)
-            await RecordLoginHistoryAsync(
+        await RecordLoginHistoryAsync(
                 user.Id, cached.TenantId, user.Email, cached.LoggedFrom, cached.IpAddress, cached.UserAgent, cancellationToken);
         return await WithRefreshTokenAsync(
             success, cached.TenantId, cached.LoggedFrom, cached.UserAgent, cached.IpAddress, amr, cancellationToken);
@@ -609,6 +608,8 @@ public sealed class EzofisAuthService : IEzofisAuthService
         if (user is { TwoFactorAuthentication: true })
             return await StartTwoFactorAsync(user, tenantId, loggedFrom, null, null, social: true, cancellationToken);
 
+        // A Google / Microsoft sign-in counts in the login history and reports like a password one.
+        await RecordLoginHistoryAsync(success.UserId, tenantId, email.Trim(), loggedFrom, null, null, cancellationToken);
         return await WithRefreshTokenAsync(success, tenantId, loggedFrom, null, null, null, cancellationToken);
     }
 

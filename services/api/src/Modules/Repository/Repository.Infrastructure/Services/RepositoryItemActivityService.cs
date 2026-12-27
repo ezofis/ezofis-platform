@@ -142,6 +142,7 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
 
         events = await ResolveActorNamesAsync(connection, events, cancellationToken);
         events = DeduplicateTimelineEvents(events)
+            .Select(e => ShowRequestNumber(e, linkedReference))
             .OrderBy(e => e.CreatedAtUtc)
             .ThenBy(e => e.Title, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -1029,6 +1030,15 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
     /// <summary>
     /// Prefer stored "Request initiated" over derived duplicate from WorkflowInstanceId column.
     /// </summary>
+    /// <summary>"Request initiated" rows carry the instance id; users know the request by its number.</summary>
+    internal static RepositoryItemTimelineEventDto ShowRequestNumber(
+        RepositoryItemTimelineEventDto timelineEvent,
+        string? referenceNumber) =>
+        Guid.TryParse(timelineEvent.Description, out _)
+        && timelineEvent.Title.StartsWith("Request initiated", StringComparison.OrdinalIgnoreCase)
+            ? timelineEvent with { Description = referenceNumber }
+            : timelineEvent;
+
     private static List<RepositoryItemTimelineEventDto> DeduplicateTimelineEvents(
         List<RepositoryItemTimelineEventDto> events)
     {

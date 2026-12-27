@@ -25,13 +25,29 @@ internal static class WorkflowNotificationMessageMapper
         return $"Request {TicketLabel(requestNo, instanceId)} received{ForWorkflow(workflowName)}{stagePart}";
     }
 
-    /// <summary>e.g. "Request EXP-2026-103 requested for Expense Reimbursement".</summary>
+    /// <summary>e.g. "Request EXP-2026-103 submitted for Expense Reimbursement".</summary>
     public static string RequestedMessage(string? workflowName, string? requestNo, Guid instanceId) =>
-        $"Request {TicketLabel(requestNo, instanceId)} requested{ForWorkflow(workflowName)}";
+        $"Request {TicketLabel(requestNo, instanceId)} submitted{ForWorkflow(workflowName)}";
 
-    /// <summary>e.g. "Request EXP-2026-103 for Expense Reimbursement has been completed".</summary>
-    public static string CompletedMessage(string? workflowName, string? requestNo, Guid instanceId) =>
-        $"Request {TicketLabel(requestNo, instanceId)}{ForWorkflow(workflowName)} has been completed";
+    /// <summary>
+    /// e.g. "Request EXP-2026-103 for Expense Reimbursement has been completed", or "has been rejected"
+    /// when the action taken or the end step it reached says so.
+    /// </summary>
+    public static string CompletedMessage(
+        string? workflowName,
+        string? requestNo,
+        Guid instanceId,
+        string? action = null,
+        string? endStageName = null)
+    {
+        var outcome = IsRejection(action) || IsRejection(endStageName) ? "rejected" : "completed";
+        return $"Request {TicketLabel(requestNo, instanceId)}{ForWorkflow(workflowName)} has been {outcome}";
+    }
+
+    private static bool IsRejection(string? value) =>
+        value != null
+        && (value.Contains("reject", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("disqualif", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The ticket's reference number; the short instance id only when there is none.</summary>
     private static string TicketLabel(string? requestNo, Guid instanceId) =>
