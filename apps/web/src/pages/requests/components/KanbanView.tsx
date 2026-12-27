@@ -789,16 +789,21 @@ function KanbanCard({
       (isDocumentApproval
         ? item?.repositoryItem?.fileName || extractGenericRequestNumber(item)
         : extractGenericRequestNumber(item))
-  const { currentLabel, isTerminal } = getGenericStageInfo(workflow, item)
+  const { currentLabel, isRejected, isTerminal } = getGenericStageInfo(
+    workflow,
+    item,
+  )
   const pillLabel = isJobProcessing
     ? `JOB-${activeJobId}`
     : currentLabel || stageName
   const cardRole: KanbanColumnRole = isTerminal || locked ? 'success' : role
   const accentColor = isJobProcessing
     ? 'orange'
-    : cardRole === 'success'
-      ? 'green'
-      : color || undefined
+    : isRejected
+      ? 'red'
+      : cardRole === 'success'
+        ? 'green'
+        : color || undefined
   const pillClass =
     (accentColor && colorPillClass[accentColor]) || rolePillClass[cardRole]
   const iconWrapClass = isJobProcessing
@@ -952,9 +957,11 @@ function KanbanCard({
               name={
                 isJobProcessing
                   ? 'tabler:loader-2'
-                  : cardRole === 'success'
-                    ? 'tabler:check'
-                    : 'tabler:clock'
+                  : isRejected
+                    ? 'tabler:x'
+                    : cardRole === 'success'
+                      ? 'tabler:check'
+                      : 'tabler:clock'
               }
             />
           </span>

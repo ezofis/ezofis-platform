@@ -1291,7 +1291,7 @@ const Header: React.FC<HeaderProps> = ({
     }
 
     return (
-      <OverlayHeaderWrapper className='relative min-h-14 w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 md:flex-nowrap'>
+      <OverlayHeaderWrapper className='relative min-h-14 w-full min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2 xl:flex-nowrap'>
         <div className='flex max-w-full min-w-[8rem] shrink flex-nowrap items-center gap-2 sm:gap-2.5'>
           {/* Navigation & Request Group */}
           <div className='flex min-w-0 items-center gap-1 sm:gap-1.5'>
