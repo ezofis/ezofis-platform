@@ -36,6 +36,7 @@ const STAGE_TONE: Record<string, { bg: string; text: string }> = {
   green: { bg: 'bg-green-2', text: 'text-green-9' },
   orange: { bg: 'bg-orange-2', text: 'text-orange-9' },
   primary: { bg: 'bg-primary-2', text: 'text-primary-9' },
+  red: { bg: 'bg-red-2', text: 'text-red-9' },
   secondary: { bg: 'bg-secondary-2', text: 'text-secondary-9' },
 }
 
@@ -227,7 +228,7 @@ const GenericGridCard = ({
     row?.actionDate ||
     startedAt
 
-  const { color, currentLabel, isEnd, isTerminal, previousLabel } =
+  const { color, currentLabel, isEnd, isRejected, isTerminal, previousLabel } =
     getGenericStageInfo(workflow, row)
   // Same color as the stage in the request header's stage trail.
   const stageTone = color ? STAGE_TONE[color] : undefined
@@ -328,9 +329,11 @@ const GenericGridCard = ({
             name={
               isJobProcessing
                 ? 'tabler:loader-2'
-                : isTerminal
-                  ? 'tabler:check'
-                  : 'tabler:clock'
+                : isRejected
+                  ? 'tabler:x'
+                  : isTerminal
+                    ? 'tabler:check'
+                    : 'tabler:clock'
             }
           />
         </div>

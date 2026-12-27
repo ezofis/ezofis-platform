@@ -87,8 +87,7 @@ public sealed class RepositoryArchiveFileUploadService : IRepositoryArchiveFileU
         RepositoryNamingFieldMetadataInjector.ApplyFallbackIfMissing(
             repo.Fields,
             fieldValues,
-            request.NamingFieldFallback,
-            request.FileName);
+            request.NamingFieldFallback);
 
         var folderFieldDefs = repo.Fields
             .Where(f => f.IncludeInFolderStructure)
