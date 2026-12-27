@@ -263,7 +263,7 @@ public sealed class WorkflowAttachmentArchiveService : IWorkflowAttachmentArchiv
             resolvedName = $"{itemId:D}.bin";
 
         // Pre-archived (OCR/export) items never had the ticket reference number at archive time.
-        // Fill Request Number / naming field now when still empty or only holding the file name.
+        // Fill Request Number / naming field now when still empty.
         var fallback = namingFieldFallback;
         if (string.IsNullOrWhiteSpace(fallback))
             fallback = await FindReferenceNumberAsync(workflowId, instanceId, cancellationToken);
@@ -275,7 +275,6 @@ public sealed class WorkflowAttachmentArchiveService : IWorkflowAttachmentArchiv
                 tenantId,
                 item.Id,
                 fallback,
-                resolvedName,
                 userId,
                 cancellationToken);
         }

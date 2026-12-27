@@ -78,7 +78,7 @@ public interface IRepositoryUploadIndexService
 
     /// <summary>
     /// Fills the repository naming field (e.g. Request Number) on an already-archived item when it
-    /// is still empty or only holds the upload file name. Used when start/json attaches a pre-archived
+    /// is still empty. Used when start/json attaches a pre-archived
     /// item and the ticket reference number was not known at archive time.
     /// </summary>
     Task BackfillNamingFieldIfMissingAsync(
@@ -86,7 +86,6 @@ public interface IRepositoryUploadIndexService
         Guid tenantId,
         Guid itemId,
         string? namingFieldFallback,
-        string? originalFileName = null,
         Guid? userId = null,
         CancellationToken cancellationToken = default);
 

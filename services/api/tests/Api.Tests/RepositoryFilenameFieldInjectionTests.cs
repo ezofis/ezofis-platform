@@ -93,4 +93,18 @@ public sealed class RepositoryFilenameFieldInjectionTests
 
         Assert.Empty(metadata);
     }
+
+    [Theory]
+    [InlineData("EMP-001", "EMP-001")]
+    [InlineData("", "REQ-2")]
+    public void TicketReference_FillsNamingFieldOnlyWhenEmpty(string current, string expected)
+    {
+        // The file is named after Employee ID, so the value matching the file name is normal.
+        var fields = new[] { Field("Employee", "Employee", 1, folder: true), Field("Employee ID", "EmployeeId", 2, folder: true) };
+        var metadata = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["EmployeeId"] = current };
+
+        RepositoryNamingFieldMetadataInjector.ApplyFallbackIfMissing(fields, metadata, "REQ-2");
+
+        Assert.Equal(expected, metadata["EmployeeId"]);
+    }
 }
