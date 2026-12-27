@@ -233,6 +233,7 @@ public sealed partial class DataTableService : IDataTableService
             throw new DataTableForbiddenException("Only an Admin or the table's creator can change this table.");
 
         await using var tx = await connection.BeginTransactionAsync(cancellationToken);
+        await EnsureNewKeysHaveNoRepeatsAsync(connection, tx, id, existing.Columns, columns, cancellationToken);
         const string sql = """
             UPDATE workflow.data_tables
             SET name = @Name, description = @Description, columns_json = @Columns, source_type = @SourceType,
@@ -882,6 +883,44 @@ public sealed partial class DataTableService : IDataTableService
             throw new ArgumentException(
                 $"A row with the same {string.Join(" and ", keys.Select(k => k.Label))} already exists.");
     }
+
+    /// <summary>
+    /// Refuses turning Unique on (or changing which columns are Unique) while the rows already repeat those values.
+    /// Columns that stay as they were are not checked, so a table can still be edited.
+    /// </summary>
+    private static async Task EnsureNewKeysHaveNoRepeatsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid tableId, IReadOnlyList<DataTableColumnDto> before,
+        IReadOnlyList<DataTableColumnDto> after, CancellationToken cancellationToken)
+    {
+        var keys = KeyColumns(after);
+        if (keys.Count == 0 || !KeysChanged(before, after))
+            return;
+        await LockWriteAsync(connection, tx, tableId);
+        await using var cmd = new NpgsqlCommand { Connection = connection, Transaction = tx, CommandTimeout = 120 };
+        cmd.Parameters.AddWithValue("@TableId", tableId);
+        var filled = new List<string>(keys.Count);
+        var grouped = new List<string>(keys.Count);
+        for (var i = 0; i < keys.Count; i++)
+        {
+            filled.Add($"btrim(coalesce(r.data->>@K{i}, '')) <> ''");
+            grouped.Add($"lower(btrim(r.data->>@K{i}))");
+            cmd.Parameters.AddWithValue($"@K{i}", keys[i].Key);
+        }
+
+        cmd.CommandText =
+            $"SELECT 1 FROM workflow.data_table_rows r WHERE r.table_id = @TableId AND {string.Join(" AND ", filled)} "
+            + $"GROUP BY {string.Join(", ", grouped)} HAVING count(*) > 1 LIMIT 1;";
+        if (await cmd.ExecuteScalarAsync(cancellationToken) is null)
+            return;
+
+        var names = string.Join(" and ", keys.Select(k => k.Label));
+        throw new ArgumentException(
+            $"{names} already has repeated values in this table. Remove the duplicate rows first, or turn Unique off.");
+    }
+
+    internal static bool KeysChanged(IReadOnlyList<DataTableColumnDto> before, IReadOnlyList<DataTableColumnDto> after) =>
+        !KeyColumns(before).Select(c => c.Key).ToHashSet(StringComparer.Ordinal)
+            .SetEquals(KeyColumns(after).Select(c => c.Key));
 
     // ── Validation and values ─────────────────────────────────────────────────
 
