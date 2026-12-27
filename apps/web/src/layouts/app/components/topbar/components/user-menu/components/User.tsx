@@ -7,7 +7,7 @@ const User = () => {
   const imageUrl = useProfileImage()
 
   const name =
-    session?.firstName ||
+    [session?.firstName, session?.lastName].filter(Boolean).join(' ') ||
     session?.name ||
     session?.email?.split('@')[0] ||
     'User'
