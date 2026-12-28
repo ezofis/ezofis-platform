@@ -357,21 +357,27 @@ describe('AgentNodeSettingsPanel: "Save step" and unsaved agent changes', () => 
     expect(c.onSave).toHaveBeenCalledTimes(1)
   })
 
-  it('warns instead of dropping changed instructions, and goes on only when asked', async () => {
+  it('greys out Save step while the agent has unsaved changes, and warns before closing', async () => {
     const c = chrome()
     mountWith(c)
     await openInstructions()
     fireEvent.change(instructionBox(), { target: { value: 'New text' } })
 
-    fireEvent.click(screen.getByText('Save step'))
+    expect(screen.getByTestId('save-blocked-reason').textContent).toBe(
+      'Save the agent changes first (Agent tab).',
+    )
+    const save = screen.getByText('Save step').closest('button')!
+    expect(save.disabled).toBe(true)
+    fireEvent.click(save)
+    expect(c.onSave).not.toHaveBeenCalled()
+    expect(http.put).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByLabelText('Close settings'))
     expect(
       await screen.findByText('Your changes to the agent are not saved yet'),
     ).toBeTruthy()
-    expect(c.onSave).not.toHaveBeenCalled()
-
     fireEvent.click(screen.getByText('Go back and save them'))
-    expect(c.onSave).not.toHaveBeenCalled()
-    expect(http.put).not.toHaveBeenCalled()
+    expect(c.onClose).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByLabelText('Close settings'))
     fireEvent.click(await screen.findByText('Continue without them'))
