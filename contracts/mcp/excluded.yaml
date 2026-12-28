@@ -30,6 +30,9 @@ routes:
   - route: POST /api/admin/ai-gateway/settings/reset
     include: false
     reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/byo-models
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
   - route: GET /api/admin/ai-gateway/tenants
     include: false
     reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)

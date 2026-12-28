@@ -135,6 +135,18 @@ async def list_tenant_agents(tenant_id: str, request: Request) -> dict[str, Any]
                         "updated_at": a["updated_at"].isoformat() if a.get("updated_at") else None} for a in rows]}
 
 
+@router.get("/{tenant_id}/agent-builder/byo-models")
+async def list_tenant_byo_models(tenant_id: str, request: Request) -> dict[str, Any]:
+    """The models this customer added themselves in Agent Builder, for staff to verify. Read only: the public columns, never a key."""
+    from app.agent_builder.byo.repo import ByoModelRepository
+
+    pool, tid = await _pool(request, tenant_id)
+    # No secret box: listing never decrypts.
+    models = await ByoModelRepository(pool, tid, None).list()
+    keep = ("id", "label", "provider", "endpoint", "deployment", "has_key", "key_hint", "is_default", "enabled", "last_test_ok", "last_test_at")
+    return {"models": [{k: m.get(k) for k in keep} for m in models]}
+
+
 @router.get("/{tenant_id}/agent-builder/releases")
 async def list_agent_releases(tenant_id: str, request: Request) -> dict[str, Any]:
     """The released agents of this tenant and the release each came from (for the staff status list)."""

@@ -181,6 +181,17 @@ public class AiGatewayAdminTests
     }
 
     [Fact]
+    public async Task TenantByoModels_RefusesABadCustomerId_AndCallsNothing()
+    {
+        var client = new FakeClient();
+
+        var result = await Controller(client).ListTenantByoModels("..", CancellationToken.None);
+
+        Assert.Equal(400, Status(result));
+        Assert.Empty(client.Sent);
+    }
+
+    [Fact]
     public async Task Decisions_NeverAskForLessThanOne()
     {
         var client = new FakeClient();

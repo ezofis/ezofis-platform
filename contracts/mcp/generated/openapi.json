@@ -5413,6 +5413,38 @@
         }
       }
     },
+    "/api/admin/ai-gateway/tenants/{tenantId}/agent-builder/byo-models": {
+      "get": {
+        "tags": [
+          "AiGateway"
+        ],
+        "summary": "The models the customer added themselves in Agent Builder (no keys), for staff to verify.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/admin/ai-gateway/tenants/{tenantId}/agent-builder/starter-agents/install": {
       "post": {
         "tags": [

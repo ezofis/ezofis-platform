@@ -248,6 +248,15 @@ public sealed class AiGatewayController : ControllerBase
         return Reply(await _client.SendAsync(HttpMethod.Get, $"tenants/{id}/agent-builder/agents", null, cancellationToken));
     }
 
+    /// <summary>The models the customer added themselves in Agent Builder (no keys), for staff to verify.</summary>
+    [HttpGet("tenants/{tenantId}/agent-builder/byo-models")]
+    public async Task<IActionResult> ListTenantByoModels(string tenantId, CancellationToken cancellationToken)
+    {
+        if (SafeSegment(tenantId) is not { } id) return BadSegment();
+        if (AgentBuilderOff(id)) return Ok(new { models = Array.Empty<object>() });
+        return Reply(await _client.SendAsync(HttpMethod.Get, $"tenants/{id}/agent-builder/byo-models", null, cancellationToken));
+    }
+
     /// <summary>Install the starter agents (Document Preparation) for the customer. Safe to repeat; the answer lists installed, skipped and issues.</summary>
     [HttpPost("tenants/{tenantId}/agent-builder/starter-agents/install")]
     public async Task<IActionResult> InstallStarterAgents(string tenantId, CancellationToken cancellationToken)

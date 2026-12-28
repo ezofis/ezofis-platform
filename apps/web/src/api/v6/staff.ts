@@ -649,6 +649,30 @@ export type TenantAgent = {
   updated_at: null | string
 }
 
+export type TenantByoModel = {
+  deployment: string
+  enabled: boolean
+  endpoint: string
+  has_key: boolean
+  id: string
+  is_default: boolean
+  key_hint: null | string
+  label: string
+  last_test_at: null | string
+  last_test_ok: boolean | null
+  provider: string
+}
+
+/** The models a customer added themselves in Agent Builder. Keys are never returned. */
+export const listTenantByoModels = async (
+  tenantId: string,
+): Promise<{ models: TenantByoModel[] }> =>
+  (
+    await axiosV6.get<{ models: TenantByoModel[] }>(
+      `${tenantBase}/${seg(tenantId)}/agent-builder/byo-models`,
+    )
+  ).data
+
 export const listTenantAgents = async (
   tenantId: string,
 ): Promise<{ agents: TenantAgent[] }> =>
