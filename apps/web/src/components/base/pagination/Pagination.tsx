@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
+import { useEffect } from 'react'
 import IconButton from '@/components/base/button/IconButton'
 import cn from '@/utils/cn'
 import PaginationControls from './PaginationControls'
@@ -29,6 +30,12 @@ const Pagination = ({
   const { t } = useLingui()
   const resolvedItemLabel = itemLabel || t`Items`
   const totalPages = pageSize === 0 ? 1 : Math.ceil(totalItems / pageSize)
+
+  // A remembered page can be past the end of the list, which then looks empty.
+  // Not while there are no items: the list may still be loading.
+  useEffect(() => {
+    if (totalItems > 0 && page > totalPages) onPageChange(totalPages)
+  }, [page, totalItems, totalPages, onPageChange])
 
   const handlePageSizeChange = (value: number) => {
     onPageSizeChange(value)
@@ -77,14 +84,14 @@ const Pagination = ({
           />
           <IconButton
             color='gray'
-            disabled={page === 1}
+            disabled={page <= 1}
             icon='lucide:chevron-left'
             variant='ghost'
             onClick={() => onPageChange(page - 1)}
           />
           <IconButton
             color='gray'
-            disabled={page === totalPages}
+            disabled={page >= totalPages}
             icon='lucide:chevron-right'
             variant='ghost'
             onClick={() => onPageChange(page + 1)}

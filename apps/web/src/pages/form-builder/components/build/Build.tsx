@@ -31,7 +31,7 @@ const Build = () => {
       </div>
 
       {(isSidebarOpen || isPublishOpen || isAskAIOpen) && (
-        <div className='animate-in slide-in-from-right relative z-20 h-full w-[400px] shrink-0 border-l border-gray-2 bg-surface shadow-xl duration-300'>
+        <div className='animate-in slide-in-from-right relative z-20 h-full w-[320px] shrink-0 border-l border-gray-2 bg-surface shadow-xl duration-300 xl:w-[400px]'>
           {isPublishOpen ? (
             <div
               className='animate-in fade-in slide-in-from-right-4 h-full duration-500'

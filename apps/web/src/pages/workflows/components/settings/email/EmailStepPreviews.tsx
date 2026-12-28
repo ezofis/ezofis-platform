@@ -259,43 +259,45 @@ export function EmailModeChoice({
 
   return (
     <div className='grid grid-cols-2 gap-2' role='radiogroup'>
-      {choices.map((c) => {
-        const disabled = c.preview && !previewOn
-        const active = mode === c.id
-        return (
-          <button
-            aria-checked={active}
-            disabled={disabled}
-            key={c.id}
-            role='radio'
-            type='button'
-            className={cn(
-              'animate-in fade-in flex flex-col gap-1 rounded-xl border p-3 text-left transition-colors duration-150',
-              active
-                ? 'border-primary-8 bg-primary-1 ring-2 ring-primary-3'
-                : 'border-gray-3 bg-surface hover:border-primary-6 active:bg-primary-1',
-              disabled && 'cursor-not-allowed opacity-60 hover:border-gray-3',
-            )}
-            onClick={() => onChange(c.id)}
-          >
-            <span className='flex items-center gap-2'>
-              <Icon className='size-4 text-primary-10' name={c.icon} />
-              <span className='text-13 font-semibold text-gray-13'>
-                {c.title}
+      {choices
+        .filter((c) => !c.preview || previewOn)
+        .map((c) => {
+          const disabled = c.preview && !previewOn
+          const active = mode === c.id
+          return (
+            <button
+              aria-checked={active}
+              disabled={disabled}
+              key={c.id}
+              role='radio'
+              type='button'
+              className={cn(
+                'animate-in fade-in flex flex-col gap-1 rounded-xl border p-3 text-left transition-colors duration-150',
+                active
+                  ? 'border-primary-8 bg-primary-1 ring-2 ring-primary-3'
+                  : 'border-gray-3 bg-surface hover:border-primary-6 active:bg-primary-1',
+                disabled && 'cursor-not-allowed opacity-60 hover:border-gray-3',
+              )}
+              onClick={() => onChange(c.id)}
+            >
+              <span className='flex items-center gap-2'>
+                <Icon className='size-4 text-primary-10' name={c.icon} />
+                <span className='text-13 font-semibold text-gray-13'>
+                  {c.title}
+                </span>
               </span>
-            </span>
-            <span className='text-12 text-gray-10'>{c.desc}</span>
-            {c.preview && (
-              <span className='pt-1'>
-                <Badge
-                  color='gold'
-                  label={previewOn ? t`Preview` : t`Coming soon`}
-                />
-              </span>
-            )}
-          </button>
-        )
-      })}
+              <span className='text-12 text-gray-10'>{c.desc}</span>
+              {c.preview && (
+                <span className='pt-1'>
+                  <Badge
+                    color='gold'
+                    label={previewOn ? t`Preview` : t`Coming soon`}
+                  />
+                </span>
+              )}
+            </button>
+          )
+        })}
     </div>
   )
 }

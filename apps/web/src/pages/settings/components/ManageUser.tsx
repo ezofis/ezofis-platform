@@ -56,7 +56,6 @@ import PasswordRequirements, {
 import cn from '@/utils/cn'
 import { formatDatetime } from '@/utils/dayjs'
 import { matchesCategoryFilterValue } from '@/utils/filterUtils'
-import { dummySettingsUsers } from '../data/settingsDummyData'
 import {
   countryDialCodeOptions,
   getCountrySelectValue,
@@ -568,7 +567,7 @@ export default function ManageUser({ onBack }: ManageUserProps) {
 
       if (response.error) {
         showToast({ message: response.error, variant: 'error' })
-        setUsers(dummySettingsUsers)
+        setUsers([])
         return
       }
 
@@ -1201,9 +1200,9 @@ export default function ManageUser({ onBack }: ManageUserProps) {
           label: t`Role`,
         },
         minSize: 40,
-        size: 130,
+        size: 170,
         cell: ({ getValue }) => (
-          <span className='inline-flex items-center rounded-[10px] border border-[var(--border-default)] bg-surface px-2.5 py-0.5 font-medium text-[var(--gray-13)]'>
+          <span className='inline-flex items-center rounded-[10px] border border-[var(--border-default)] bg-surface px-2.5 py-0.5 font-medium whitespace-nowrap text-[var(--gray-13)]'>
             {String(getValue())}
           </span>
         ),
@@ -2238,7 +2237,7 @@ function GroupAssignment({
       {!isLoadingGroups && !groupOptions.length ? (
         <AnimateFadeIn delay={0.15}>
           <div className='rounded-[10px] border border-dashed border-[var(--border-default)] bg-surface px-5 py-8 text-center text-sm text-[var(--gray-10)]'>
-            {t`No groups available from the API yet.`}
+            {t`No groups yet. You can add this user to a group later.`}
           </div>
         </AnimateFadeIn>
       ) : null}

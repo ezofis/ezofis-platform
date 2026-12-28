@@ -2861,7 +2861,10 @@ export function DocumentDetailsView({
                 className='size-5 shrink-0 text-gray-10'
                 name={getFileIcon(data.fileName)}
               />
-              <span className='min-w-0 truncate text-[14px] font-semibold text-gray-12'>
+              <span
+                className='min-w-0 truncate text-[14px] font-semibold text-gray-12'
+                title={data.fileName}
+              >
                 {data.fileName}
               </span>
             </div>
@@ -2982,22 +2985,24 @@ export function DocumentDetailsView({
                   aria-label={t`Edit Metadata`}
                   className='inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-gray-3 bg-surface px-2.5 text-[13px] font-semibold text-gray-11 transition-all hover:border-gray-5 hover:bg-gray-2 hover:text-gray-13 hover:shadow-sm active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3.5'
                   disabled={loading || !data || isSigning}
+                  title={t`Edit Metadata`}
                   type='button'
                   onClick={startMetadataEdit}
                 >
                   <Icon className='size-4 text-blue-9' name='lucide:pencil' />
-                  <span className='hidden sm:inline'>{t`Edit Metadata`}</span>
+                  <span className='hidden xl:inline'>{t`Edit Metadata`}</span>
                 </button>
               ) : null}
               {onWorkflow && !isGuestShare ? (
                 <button
                   aria-label={t`Start Workflow`}
                   className='inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-gray-3 bg-surface px-2.5 text-[13px] font-semibold text-gray-11 transition-all hover:border-gray-5 hover:bg-gray-2 hover:text-gray-13 hover:shadow-sm active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3.5'
+                  title={t`Start Workflow`}
                   type='button'
                   onClick={() => onWorkflow?.()}
                 >
                   <DynamicIcon className='h-4 w-4 text-blue-9' name='play' />
-                  <span className='hidden sm:inline'>{t`Start Workflow`}</span>
+                  <span className='hidden xl:inline'>{t`Start Workflow`}</span>
                 </button>
               ) : null}
               {isGuestShare ? null : (
@@ -3005,17 +3010,19 @@ export function DocumentDetailsView({
                   aria-label={t`AI Summary`}
                   className='inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-gray-3 bg-surface px-2.5 text-[13px] font-semibold text-gray-11 transition-all hover:border-gray-5 hover:bg-gray-2 hover:text-gray-13 hover:shadow-sm active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3.5'
                   disabled={!onAiSummary}
+                  title={t`AI Summary`}
                   type='button'
                   onClick={() => onAiSummary?.()}
                 >
                   <DynamicIcon className='h-4 w-4 text-violet-9' name='bot' />
-                  <span className='hidden sm:inline'>{t`AI Summary`}</span>
+                  <span className='hidden xl:inline'>{t`AI Summary`}</span>
                 </button>
               )}
               {(isGuestShare ? guestShareCanSign : canSendForSignature) ? (
                 <button
                   aria-label={isSigning ? t`Exit Signing` : t`Sign Document`}
                   disabled={isPreviewLoading}
+                  title={isSigning ? t`Exit Signing` : t`Sign Document`}
                   type='button'
                   className={`inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-semibold transition-all hover:shadow-sm active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:px-3.5 ${
                     isSigning
@@ -3034,7 +3041,7 @@ export function DocumentDetailsView({
                     className={`h-4 w-4 ${isSigning ? 'text-red-9' : 'text-accent-primary'}`}
                     name='pen-tool'
                   />
-                  <span className='hidden sm:inline'>
+                  <span className='hidden xl:inline'>
                     {isSigning ? t`Exit Signing` : t`Sign Document`}
                   </span>
                 </button>
@@ -4229,7 +4236,7 @@ export function DocumentDetailsView({
                       className='h-4 w-4 text-blue-11'
                       name='fileText'
                     />
-                    Ticket Information
+                    Request Information
                   </h3>
                   <div className='space-y-3 p-4'>
                     {ticketList.length > 1 ? (

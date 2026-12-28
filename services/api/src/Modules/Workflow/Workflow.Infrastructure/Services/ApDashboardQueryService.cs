@@ -324,6 +324,7 @@ WHERE a.is_deleted = false;
         inst?.InstanceStatus,
         tx?.Review,
         tx?.StageType,
+        tx?.Accepted ?? false,
         inst?.StartedAt,
         inst?.CompletedAt,
         row.AgentCreatedAt));
@@ -338,7 +339,28 @@ WHERE a.is_deleted = false;
     DateTime? StartedAt,
     DateTime? CompletedAt);
 
-  private sealed record TransactionRow(string? Review, string? StageType);
+  internal sealed record TransactionRow(string? Review, string? StageType, bool Accepted = false);
+
+  /// <summary>
+  /// Where a request stands, from its history rows ordered newest first. A finished request ends on an
+  /// END row that carries no review, so the decision (approve, reject, paid) is read from the row
+  /// before it. Forward rows only record a reassignment and are not decisions.
+  /// </summary>
+  internal static TransactionRow LatestState(IReadOnlyList<TransactionRow> newestFirst)
+  {
+    var accepted = newestFirst.Any(row =>
+      row.Review?.Contains("approv", StringComparison.OrdinalIgnoreCase) == true
+      || row.Review?.Contains("verif", StringComparison.OrdinalIgnoreCase) == true);
+    var latest = newestFirst[0] with { Accepted = accepted };
+    if (!string.IsNullOrWhiteSpace(latest.Review)
+        || !string.Equals(latest.StageType?.Trim(), "END", StringComparison.OrdinalIgnoreCase))
+      return latest;
+
+    var decision = newestFirst.FirstOrDefault(row =>
+      !string.IsNullOrWhiteSpace(row.Review)
+      && !WorkflowLegacyTransactionSyncService.IsForwardReview(row.Review));
+    return latest with { Review = decision?.Review };
+  }
 
   private async Task<Dictionary<Guid, InstanceRow>> TryLoadInstancesBulkAsync(
     NpgsqlConnection connection,
@@ -392,7 +414,7 @@ WHERE i.id = ANY(@Ids);
         return result;
 
       var sql = $"""
-SELECT DISTINCT ON (t.workflow_instance_id) t.workflow_instance_id, t.review, t.stage_type
+SELECT t.workflow_instance_id, t.review, t.stage_type
 FROM workflow.{table} t
 WHERE t.is_deleted = false AND t.workflow_instance_id = ANY(@Ids)
 ORDER BY t.workflow_instance_id, t.created_at DESC, t.id DESC;
@@ -400,8 +422,13 @@ ORDER BY t.workflow_instance_id, t.created_at DESC, t.id DESC;
       await using var cmd = new NpgsqlCommand(sql, connection) { CommandTimeout = 60 };
       cmd.Parameters.AddWithValue("@Ids", ids);
       await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+      var rows = new List<(Guid InstanceId, TransactionRow Row)>();
       while (await reader.ReadAsync(cancellationToken))
-        result[reader.GetGuid(0)] = new TransactionRow(ReadScalarString(reader, 1), ReadScalarString(reader, 2));
+        rows.Add((reader.GetGuid(0), new TransactionRow(ReadScalarString(reader, 1), ReadScalarString(reader, 2))));
+
+      // GroupBy keeps the newest-first order inside each request.
+      foreach (var request in rows.GroupBy(r => r.InstanceId, r => r.Row))
+        result[request.Key] = LatestState(request.ToList());
     }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
@@ -522,6 +549,14 @@ LIMIT 1;
       : tableName;
   }
 
+  private const string DuplicateFlagField = "__duplicate_invoice";
+
+  internal static bool IsFlaggedDuplicate(JsonElement agentResponse) =>
+    agentResponse.ValueKind == JsonValueKind.Object
+    && TryGetPropertyIgnoreCase(agentResponse, "invoice_errors", out var errors)
+    && errors.ValueKind == JsonValueKind.Object
+    && string.Equals(ReadJsonString(errors, "severity"), "DUPLICATE", StringComparison.OrdinalIgnoreCase);
+
   private static Dictionary<string, string> ParseAgentFields(string? agentJson)
   {
     var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -544,6 +579,8 @@ LIMIT 1;
 
       MergeMatchingAgentDebugFields(doc.RootElement, fields);
       ApplyApFieldAliases(fields);
+      if (IsFlaggedDuplicate(doc.RootElement))
+        fields[DuplicateFlagField] = "true";
     }
     catch (JsonException)
     {
@@ -605,6 +642,7 @@ LIMIT 1;
     string? instanceStatus,
     string? review,
     string? stageType,
+    bool accepted,
     DateTime? startedAt,
     DateTime? completedAt,
     DateTime? agentCreatedAt)
@@ -619,7 +657,9 @@ LIMIT 1;
     var department = FirstField(fields, "Department", "Cost Center", "CostCenter", "GL Category", "GlCategory") ?? "General";
     var matchedStatus = FirstField(fields, "MatchedStatus", "Matched Status", "decision", "AiStatus");
     var country = ResolveCountry(fields, currency);
-    var paymentStatus = ResolvePaymentStatus(instanceStatus, review, stageType, dueDate);
+    // A flagged duplicate is not owed until someone verifies or approves it anyway.
+    var heldAsDuplicate = fields.ContainsKey(DuplicateFlagField) && !accepted;
+    var paymentStatus = ResolvePaymentStatus(instanceStatus, review, stageType, dueDate, heldAsDuplicate);
     var approvalStatus = ApDashboardFilterSupport.ResolveApprovalStatus(paymentStatus, matchedStatus, review);
     var requestStatus = ApDashboardFilterSupport.ResolveRequestStatus(instanceStatus);
     var processingDays = ComputeProcessingDays(startedAt, completedAt, agentCreatedAt);
@@ -694,20 +734,28 @@ LIMIT 1;
     return "low";
   }
 
-  private static string ResolvePaymentStatus(
+  internal static string ResolvePaymentStatus(
     string? instanceStatus,
     string? review,
     string? stageType,
-    DateTime? dueDate)
+    DateTime? dueDate,
+    bool heldAsDuplicate = false)
   {
     var reviewNorm = review?.Trim() ?? string.Empty;
     var stageNorm = stageType?.Trim() ?? string.Empty;
     var statusNorm = instanceStatus?.Trim() ?? string.Empty;
 
+    // A rejected invoice ends on an END step too, but no money moves for it.
+    if (reviewNorm.Contains("reject", StringComparison.OrdinalIgnoreCase))
+      return "rejected";
+
     if (reviewNorm.Contains("paid", StringComparison.OrdinalIgnoreCase)
         || statusNorm.Equals("Completed", StringComparison.OrdinalIgnoreCase)
         && stageNorm.Equals("END", StringComparison.OrdinalIgnoreCase))
       return "paid";
+
+    if (heldAsDuplicate)
+      return "duplicate";
 
     if (dueDate.HasValue)
     {

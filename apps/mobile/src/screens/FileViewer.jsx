@@ -4,7 +4,8 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Icon, FileThumb, Sparkle } from '../ui.jsx';
 import { useStore } from '../store.jsx';
-import { saveFile, shareFile } from '../download.js';
+import { canShareFiles, saveFile, shareFile } from '../download.js';
+import { ShareSheet } from './DocActions.jsx';
 import { t } from '../i18n.js';
 import { wfApi, isTechnicalKey, toGuid } from '../wf.js';
 import { docApi, parseSummary, hasSummary } from '../repo.js';
@@ -311,6 +312,7 @@ export default function FileViewer({ file, onClose, actions }) {
   const [item, setItem] = useState(undefined);
   const [metaTick, setMetaTick] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   useEffect(() => {
     if (!file) return undefined;
@@ -348,11 +350,15 @@ export default function FileViewer({ file, onClose, actions }) {
     setSaving(false);
     if (r.message) showToast(r.message, r.ok ? (r.open ? { action: t('Open'), onAction: r.open, duration: 6000 } : {}) : { tone: 'bad' });
   };
-  const share = async () => {
+  const phoneShare = async () => {
     if (!blob) return;
     const r = await shareFile(blob, file.fileName || 'file');
     if (r.message) showToast(r.message, r.ok ? {} : { tone: 'bad' });
   };
+  // Share works like the web app: a file of your repository is shared with people by email (can view / can edit).
+  // A file without a repository item (or one shared with you) can only be sent from the phone.
+  const canInvite = !!(file.repositoryId && file.itemId && !file.shareToken);
+  const share = canInvite ? () => setShareOpen(true) : phoneShare;
   const kind = kindOf(file.fileName, file.contentType);
   const typeLabel = { email: 'Email', msg: 'Outlook email', pdf: 'PDF', image: 'Image', docx: 'Word document', sheet: 'Spreadsheet', pptx: 'Presentation' }[kind] || file.contentType;
   const fields = item && item.fields ? Object.entries(item.fields).filter(([k, v]) => !isTechnicalKey(k) && fmtMeta(k, v)).map(([k, v]) => [prettyKey(k), fmtMeta(k, v)]) : [];
@@ -380,6 +386,8 @@ export default function FileViewer({ file, onClose, actions }) {
         onDownload={save} canDownload={!!blob && !saving} onShare={share} preview={preview} meta={meta}
         ai={file.ai || (file.repositoryId && file.itemId && !file.shareToken) ? <AiSummaryBody file={file} saved={item && item.fields ? item.fields.SummaryJson || item.fields.summaryJson : null} /> : null} />
       {child ? <FileViewer file={child} onClose={() => setChild(null)} /> : null}
+      {canInvite ? <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} repoId={file.repositoryId} item={{ id: toGuid(file.itemId), fileName: file.fileName }}
+        onPhoneShare={blob && canShareFiles() ? () => { setShareOpen(false); phoneShare(); } : null} /> : null}
     </>
   );
 }

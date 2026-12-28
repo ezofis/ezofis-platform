@@ -30,9 +30,11 @@ export interface GenerateWorkflowConfigOptions {
 export function buildLocalWorkflowConfig(promptText: string): any {
   const lower = (promptText || '').toLowerCase()
   const meta = generateSimpleWorkflowMeta(promptText)
-  const basePayload = JSON.parse(
-    JSON.stringify(apSetupPayloads.workflowPayload),
-  )
+  const isAp = isAccountsPayablePrompt(promptText)
+  // Only an AP prompt starts from the AP setup.
+  const basePayload = isAp
+    ? JSON.parse(JSON.stringify(apSetupPayloads.workflowPayload))
+    : blankWorkflowPayload(meta.name, meta.description)
 
   basePayload.name = meta.name
   basePayload.description = meta.description
@@ -448,10 +450,39 @@ export function buildLocalWorkflowConfig(promptText: string): any {
     return { ...basePayload, blocks, rules }
   }
 
-  return basePayload
+  if (isAp) return basePayload
+
+  const step = (id: string, type: string, label: string, left: number) => ({
+    height: 90,
+    id,
+    left,
+    settings: { label },
+    top: 70,
+    type,
+    width: 175,
+  })
+
+  return {
+    ...basePayload,
+    blocks: [
+      step('start_1', 'START', 'Submit Request', 50),
+      step('approval_1', 'INTERNAL_ACTOR', 'Approval', 280),
+      step('end_1', 'END', 'Approved', 510),
+    ],
+    rules: [
+      { from: 'start_1', id: 'rule_1', to: 'approval_1' },
+      { from: 'approval_1', id: 'rule_2', to: 'end_1' },
+    ],
+  }
 }
 
 import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/constants/apSetupPayloads.json'
+
+import {
+  addApprovalActions,
+  blankWorkflowPayload,
+  isAccountsPayablePrompt,
+} from './workflowDraft'
 
 export function ensureStartAndEndNodes(
   rawBlocks: any[],
@@ -757,11 +788,7 @@ export async function generateWorkflowConfigViaQwen(
   const promptText = options.prompt || options.description || options.name
   const meta = generateSimpleWorkflowMeta(promptText)
 
-  if (!isQwenConfigured()) {
-    const raw = buildLocalWorkflowConfig(promptText)
-    const { blocks, rules } = ensureStartAndEndNodes(raw.blocks, raw.rules)
-    return { ...raw, blocks, rules }
-  }
+  if (!isQwenConfigured()) return localWorkflow(promptText)
 
   const messages = [
     {
@@ -780,8 +807,8 @@ Return a JSON object with:
 STRICT NODE TYPE RULES:
 1. The first block MUST be type "START" (e.g. label: "Start Workflow" or "Submit Request").
 2. The last block MUST be type "END" (e.g. label: "Completed" or "Approved").
-3. Intermediate steps MUST be type "INTERNAL_ACTOR" or "CONDITION".
-4. DO NOT use type "ACTION". Only use "START", "INTERNAL_ACTOR", "CONDITION", or "END".
+3. Intermediate steps MUST be type "INTERNAL_ACTOR". Do not add condition or decision steps: approving and rejecting are actions of an approval step.
+4. DO NOT use type "ACTION". Only use "START", "INTERNAL_ACTOR", or "END".
 5. Connect all nodes sequentially from START -> intermediate steps -> END using rules.
 
 Each block should have: { "id": "b1", "type": "START", "settings": { "label": "Step Name" }, "left": 50, "top": 70, "width": 175, "height": 90, "color": "#2BCCBA", "icon": "mdi-flag" }
@@ -801,27 +828,22 @@ Respond ONLY with JSON shape: { "name": string, "description": string, "blocks":
 
     const parsed = parseJsonFromModelContent<any>(content)
     if (parsed && Array.isArray(parsed.blocks) && parsed.blocks.length > 0) {
-      const basePayload = JSON.parse(
-        JSON.stringify(apSetupPayloads.workflowPayload),
-      )
       const rawWfName = parsed.name || meta.name
       const wfName = shortenWorkflowName(rawWfName)
       const rawWfDesc =
         parsed.description || options.description || meta.description
       const wfDesc = shortenDescription(rawWfDesc)
-      if (!basePayload.settings) basePayload.settings = {}
-      if (!basePayload.settings.general) basePayload.settings.general = {}
-      basePayload.settings.general.name = wfName
-      basePayload.settings.general.description = wfDesc
-      basePayload.settings.publish = {
-        ...basePayload.settings.publish,
-        publishOption: 'DRAFT',
-      }
+      const basePayload = blankWorkflowPayload(
+        wfName,
+        wfDesc,
+        isAccountsPayablePrompt(promptText) ? 'DOCUMENT_FORM' : 'FORM',
+      )
 
-      const { blocks, rules } = ensureStartAndEndNodes(
+      const linked = ensureStartAndEndNodes(
         parsed.blocks,
         Array.isArray(parsed.rules) ? parsed.rules : [],
       )
+      const { blocks, rules } = addApprovalActions(linked.blocks, linked.rules)
 
       return {
         ...basePayload,
@@ -835,12 +857,7 @@ Respond ONLY with JSON shape: { "name": string, "description": string, "blocks":
     console.warn('Qwen workflow generation error, using local fallback:', e)
   }
 
-  const fallback = buildLocalWorkflowConfig(promptText)
-  const { blocks, rules } = ensureStartAndEndNodes(
-    fallback.blocks,
-    fallback.rules,
-  )
-  return { ...fallback, blocks, rules }
+  return localWorkflow(promptText)
 }
 
 export function shortenDescription(input: string, maxChars = 75): string {
@@ -936,4 +953,15 @@ export function shortenWorkflowName(input: string): string {
       return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
     })
     .join(' ')
+}
+
+/** The built-in drafts, used when the AI service is not set up or fails. */
+function localWorkflow(promptText: string): any {
+  const draft = buildLocalWorkflowConfig(promptText)
+  const linked = ensureStartAndEndNodes(draft.blocks, draft.rules)
+  // The AP setup already names its own actions.
+  const steps = isAccountsPayablePrompt(promptText)
+    ? linked
+    : addApprovalActions(linked.blocks, linked.rules)
+  return { ...draft, ...steps }
 }

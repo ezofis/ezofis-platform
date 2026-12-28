@@ -1,6 +1,8 @@
 import { useLingui } from '@lingui/react/macro'
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ProfileAnswers } from '@/api/v6/profileAnswers'
+import { getRepositorys } from '@/api/v6/folder/folder'
 import { getMyProfileAnswers } from '@/api/v6/profileAnswers'
 import Button from '@/components/base/button/Button'
 import Divider from '@/components/base/Divider'
@@ -19,9 +21,11 @@ import {
 } from '@/pages/settings/helpers/folderSuggestions'
 import { generateFolderConfig } from '@/services/ai/folderConfig'
 import cn from '@/utils/cn'
+import { fixSuggestedFields } from '../../helpers/fileNameField'
 import useDmsSetupStore from '../../stores/useDmsSetupStore'
 
 const VISIBLE_TEMPLATE_COUNT = 4
+const NO_NAMES: string[] = []
 
 const commonFolderSuggestions = [
   {
@@ -70,7 +74,20 @@ const FolderSetupStep = () => {
   const setStep = useDmsSetupStore((state) => state.setStep)
 
   const canGenerate = Boolean(prompt.trim()) && !isGenerating
-  const canContinue = Boolean(folderName.trim())
+  // Say a name is taken here, not after the last setup step.
+  const { data: takenNames = NO_NAMES } = useQuery({
+    queryKey: ['dms-setup', 'folder-names'],
+    staleTime: 0,
+    queryFn: async () => {
+      const res = await getRepositorys()
+      const list: Array<{ name?: string }> = Array.isArray(res.data)
+        ? res.data
+        : []
+      return list.map((repo) => String(repo.name ?? '').toLowerCase())
+    },
+  })
+  const isNameTaken = takenNames.includes(folderName.trim().toLowerCase())
+  const canContinue = Boolean(folderName.trim()) && !isNameTaken
   const showGeneratedDetails = Boolean(folderName.trim() || description.trim())
 
   useEffect(() => {
@@ -93,11 +110,12 @@ const FolderSetupStep = () => {
   const summary = profile ? profileSummary(profile) : ''
   const templates = useMemo(() => {
     const taken = new Set(personal.map((p) => p.prompt))
+    // A suggestion named like an existing folder could only end in "name already exists".
     return [
       ...personal,
       ...commonFolderSuggestions.filter((c) => !taken.has(c.prompt)),
-    ]
-  }, [personal])
+    ].filter((s) => !takenNames.includes(s.label.toLowerCase()))
+  }, [personal, takenNames])
   const visibleTemplates = showAllTemplates
     ? templates
     : templates.slice(0, VISIBLE_TEMPLATE_COUNT)
@@ -106,7 +124,7 @@ const FolderSetupStep = () => {
   const applyGeneratedFields = (
     fields: Awaited<ReturnType<typeof generateFolderConfig>>['fields'],
   ) => {
-    const generatedFields = fields.map((field, index) => ({
+    const generatedFields = fixSuggestedFields(fields).map((field, index) => ({
       ...field,
       id: `${field.fieldName}-${index}`,
       level: 0,
@@ -179,7 +197,7 @@ const FolderSetupStep = () => {
     suggestion: (typeof commonFolderSuggestions)[number],
   ) => {
     if (isGenerating) return
-    setPrompt(suggestion.prompt)
+    void handleGenerate(suggestion.prompt)
   }
 
   return (
@@ -284,6 +302,11 @@ const FolderSetupStep = () => {
               placeholder='e.g. Vendor contracts 2026'
               value={folderName}
               required
+              error={
+                isNameTaken
+                  ? 'A folder with this name already exists. Choose another name.'
+                  : undefined
+              }
               onChange={setFolderName}
             />
             <InputTextarea

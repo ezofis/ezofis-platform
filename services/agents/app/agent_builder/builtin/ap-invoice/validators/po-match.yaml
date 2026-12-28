@@ -24,19 +24,23 @@ validators:
   expect: size(po_adds) > 0 || reason.matches('(?i)could not be added')
   message: "This is a sandbox: a PO that find_record did not find is added from the invoice. Call add_record now with source po_master, then fill po from what it answered. Only if add_record keeps failing, say in reason that the PO could not be added."
   applies_to: po
+# A duplicate goes to a person whatever the PO pairing says, so a wrong pairing must not discard the answer (it left an
+# empty ticket with no duplicate warning). ap_duplicate_of is the platform's own duplicate check.
 - id: A2-FOUND-PO-HAS-NUMBER
   severity: error
-  when: po.found
+  when: po.found && (type(ap_duplicate_of) != string || ap_duplicate_of == '')
   expect: po.po_number != '' && po.record_id != ''
   message: "A found PO has its po_number and the record_id find_record returned."
   applies_to: po
 - id: A2-PO-LINE-EXISTS
   severity: error
+  when: "(type(ap_duplicate_of) != string || ap_duplicate_of == '')"
   expect: invoice.lines.all(l, l.po_line == null || int(l.po_line) <= size(po.lines))
   message: "Each po_line is the number (1-based) of a line in po.lines."
   applies_to: invoice.lines
 - id: A2-NO-PO-LINE-NO-SIMILARITY
   severity: error
+  when: "(type(ap_duplicate_of) != string || ap_duplicate_of == '')"
   expect: invoice.lines.all(l, l.po_line != null || l.description_similarity == 0.0)
   message: "An invoice line with no PO line has description_similarity 0."
   applies_to: invoice.lines

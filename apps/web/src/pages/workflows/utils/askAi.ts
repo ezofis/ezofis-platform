@@ -5,7 +5,7 @@ import type { Edge, Node } from '@xyflow/react'
  * sent anywhere. Turn this off to hide the ask bar, the header button and the
  * per-step AI box.
  */
-export const ASK_AI_ENABLED = true
+export const ASK_AI_ENABLED = false
 
 export type AskKind = 'explain' | 'fix' | 'plan'
 

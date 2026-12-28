@@ -41,6 +41,18 @@ export const useProcessingStatusText = (startTime?: string) => {
   return text
 }
 
+// A `blob:` address dies with the page that made it. Kept across a refresh it
+// points at nothing and the preview stays empty, so it is not stored; the file
+// is then read from the server.
+export const withoutLocalFile = <T>(item: T): T => {
+  if (!item || typeof item !== 'object') return item
+  const rest = { ...item } as Record<string, unknown>
+  for (const key of ['_localFileUrl', 'localUrl']) {
+    if (String(rest[key] ?? '').startsWith('blob:')) delete rest[key]
+  }
+  return rest as T
+}
+
 const getInitialJobMappings = () => {
   try {
     const data = localStorage.getItem('v6_job_mappings')
@@ -339,7 +351,7 @@ const requestStore = create<Store>()(
         newRequestMeta: state.newRequestMeta,
         rawWorkflowData: state.rawWorkflowData,
         requestListTab: state.requestListTab,
-        selectedItem: state.selectedItem,
+        selectedItem: withoutLocalFile(state.selectedItem),
         selectedWorkflow: state.selectedWorkflow,
         selectedWorkflowId: state.selectedWorkflowId,
       }),

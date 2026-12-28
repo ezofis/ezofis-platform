@@ -107,6 +107,12 @@ const ComboboxOptions = ({
           </div>
         )}
 
+        {!hasOptions && creatable && !trimmedSearch && (
+          <div className='flex h-10 items-center justify-center px-3 text-center text-13 text-gray-11'>
+            Type a new value to add it
+          </div>
+        )}
+
         {hasOptions && (
           <div
             className={cn(

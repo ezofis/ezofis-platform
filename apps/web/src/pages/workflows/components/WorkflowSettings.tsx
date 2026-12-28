@@ -23,6 +23,16 @@ import Tabs from '@/components/base/tabs/Tabs'
 import showToast from '@/components/base/toast/showToast'
 import { folderApi } from '@/pages/folders/api/folderApi'
 import { normalizeFieldKey } from '@/pages/folders/utils/repositoryFieldUtils'
+import {
+  CREATE_FOLDER_EVENT,
+  readFolderRoundTrip,
+  saveFolderRoundTrip,
+} from '@/pages/workflows/utils/folderRoundTrip'
+import {
+  CREATE_FORM_EVENT,
+  readFormRoundTrip,
+  saveFormRoundTrip,
+} from '@/pages/workflows/utils/formRoundTrip'
 import cn from '@/utils/cn'
 import type { PrefixSegment } from '../stores/useWorkflowStore'
 import useWorkflowStore from '../stores/useWorkflowStore'
@@ -234,8 +244,16 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
         userOptions.find((option) => option.id === id) || { id, name: id },
     )
 
-  const { data: workflowFormsData } = useQuery(getWorkflowFormsQueryOptions())
-  const { data: folderOptionsData } = useQuery(getRepositoriesQueryOptions())
+  const { data: workflowFormsData } = useQuery({
+    ...getWorkflowFormsQueryOptions(),
+    // Back from creating a form: the list must include it.
+    refetchOnMount: 'always',
+  })
+  const { data: folderOptionsData } = useQuery({
+    ...getRepositoriesQueryOptions(),
+    // Back from creating a folder: the list must include it.
+    refetchOnMount: 'always',
+  })
   const workflowForms = Array.isArray(workflowFormsData)
     ? workflowFormsData
     : []
@@ -441,34 +459,67 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
     { fix: 0, id: 'people', label: t`People` },
   ]
 
+  // Back from creating a folder: reopen General with it selected, once the workflow has loaded.
+  const loadedNodes = useWorkflowStore((s) => s.loadedNodes)
+  useEffect(() => {
+    const trip = readFolderRoundTrip()
+    if (!trip || !loadedNodes) return
+    saveFolderRoundTrip(null)
+    const store = useWorkflowStore.getState()
+    store.openSettings('general')
+    if (trip.folderId) store.setFolder(trip.folderId as unknown as number)
+  }, [loadedNodes])
+
+  // Back from the form builder: the same, with the published form selected.
+  useEffect(() => {
+    const trip = readFormRoundTrip()
+    if (!trip || !loadedNodes) return
+    saveFormRoundTrip(null)
+    // A trip left over from a reload or a typed address is dropped.
+    if (!trip.returning) return
+    const store = useWorkflowStore.getState()
+    store.openSettings('general')
+    if (trip.formId) store.setForm(trip.formId as unknown as number)
+  }, [loadedNodes])
+
   if (!isSettingsOpen) return null
 
   const folderField = (
-    <InputSelect
-      error={settingsValidationErrors?.folder}
-      label='Folder'
-      options={folderOptions}
-      placeholder='Select'
-      required={isFolderRequired}
-      searchable
-      value={
-        folder
-          ? {
-              id: folder,
-              name: folderOptions.find((f: any) => f.id == folder)?.name || '',
-            }
-          : null
-      }
-      onChange={(val: any) => {
-        setFolder(val?.id || null)
-        if (settingsValidationErrors?.folder) {
-          setSettingsValidationErrors({
-            ...settingsValidationErrors,
-            folder: undefined,
-          })
+    <div className='flex flex-col gap-1'>
+      <InputSelect
+        error={settingsValidationErrors?.folder}
+        label='Folder'
+        options={folderOptions}
+        placeholder='Select'
+        required={isFolderRequired}
+        searchable
+        value={
+          folder
+            ? {
+                id: folder,
+                name:
+                  folderOptions.find((f: any) => f.id == folder)?.name || '',
+              }
+            : null
         }
-      }}
-    />
+        onChange={(val: any) => {
+          setFolder(val?.id || null)
+          if (settingsValidationErrors?.folder) {
+            setSettingsValidationErrors({
+              ...settingsValidationErrors,
+              folder: undefined,
+            })
+          }
+        }}
+      />
+      <button
+        className='self-start text-13 font-medium text-primary-9 hover:underline'
+        type='button'
+        onClick={() => window.dispatchEvent(new Event(CREATE_FOLDER_EVENT))}
+      >
+        {t`Create a new folder`}
+      </button>
+    </div>
   )
 
   // Number of forms: one (the Form picker) or several (main form + extra forms).
@@ -507,6 +558,15 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
             }
           }}
         />
+      )}
+      {!(isFormRequired && isMultiForm) && (
+        <button
+          className='self-start text-13 font-medium text-primary-9 hover:underline'
+          type='button'
+          onClick={() => window.dispatchEvent(new Event(CREATE_FORM_EVENT))}
+        >
+          {t`Create a new form`}
+        </button>
       )}
     </>
   )

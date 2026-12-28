@@ -34,6 +34,29 @@ public static class RepositoryMetadataParser
         }
     }
 
+    /// <summary>
+    /// True when there is nothing to read: blank, or a JSON object whose values are all empty. A folder with no
+    /// fields files its documents with <c>{}</c>, which is not a mistake to reject.
+    /// </summary>
+    public static bool HasNoValues(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return true;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json.Trim());
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.EnumerateObject().All(p =>
+                    p.Value.ValueKind == JsonValueKind.Null
+                    || (p.Value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(p.Value.GetString())));
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private static Dictionary<string, string> ParseObject(JsonElement root)
     {
         var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

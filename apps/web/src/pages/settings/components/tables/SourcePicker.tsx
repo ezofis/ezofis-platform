@@ -308,81 +308,83 @@ export default function SourcePicker({
           <p className='text-13 text-gray-11'>{t`Loading connection types…`}</p>
         ) : (
           <div className='grid gap-3 sm:grid-cols-2'>
-            {cards.map((card) => {
-              const selected =
-                card.code === 'UPLOAD'
-                  ? Boolean(upload?.selected)
-                  : !upload?.selected && source.type === card.code
-              // Green tick only once it's ready: Manual and file upload always are,
-              // a connection type only after a connection is chosen. Until then the
-              // selected card is shown in the primary colour.
-              const connected =
-                selected &&
-                (isByHandSource(card.code) ||
-                  card.code === 'UPLOAD' ||
-                  (card.code === 'GOOGLE_SHEETS' && sheetsByLink
-                    ? Boolean(source.filePath)
-                    : Boolean(source.connectorId)))
-              return (
-                <button
-                  aria-pressed={selected}
-                  disabled={!card.available}
-                  key={card.code}
-                  type='button'
-                  className={cn(
-                    'relative flex items-center gap-4 rounded-xl border p-4 text-left transition-all',
-                    card.available
-                      ? 'active:scale-[0.99]'
-                      : 'cursor-not-allowed bg-surface opacity-60',
-                    connected
-                      ? 'border-green-8 bg-green-2 ring-2 ring-green-4'
-                      : selected
-                        ? 'border-primary-8 bg-primary-2 ring-2 ring-primary-4'
-                        : card.available
-                          ? 'border-gray-4 bg-surface hover:border-primary-7 hover:bg-primary-2'
-                          : 'border-gray-4',
-                  )}
-                  onClick={() =>
-                    card.code === 'UPLOAD'
-                      ? upload?.onSelect()
-                      : pick(card.code, card.entities)
-                  }
-                >
-                  <span className='flex size-12 shrink-0 items-center justify-center rounded-xl border border-gray-3 bg-surface shadow-xs'>
-                    <Icon
-                      className={cn('size-6', !card.available && 'grayscale')}
-                      name={
-                        card.code === 'UPLOAD'
-                          ? 'vscode-icons:file-type-excel'
-                          : isByHandSource(card.code)
-                            ? SOURCE_META[card.code as 'MANUAL' | 'SLA'].icon
-                            : PROVIDER_ICONS[card.code] || 'lucide:plug'
-                      }
-                    />
-                  </span>
-                  <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
-                    <span className='flex items-center gap-2'>
-                      <span className='truncate text-14 font-semibold text-gray-12'>
-                        {card.name}
-                      </span>
-                      {!card.available ? (
-                        <span className='shrink-0 rounded-full bg-gray-3 px-2 py-0.5 text-11 font-medium text-gray-11'>
-                          {t`Coming soon`}
+            {cards
+              .filter((card) => card.available)
+              .map((card) => {
+                const selected =
+                  card.code === 'UPLOAD'
+                    ? Boolean(upload?.selected)
+                    : !upload?.selected && source.type === card.code
+                // Green tick only once it's ready: Manual and file upload always are,
+                // a connection type only after a connection is chosen. Until then the
+                // selected card is shown in the primary colour.
+                const connected =
+                  selected &&
+                  (isByHandSource(card.code) ||
+                    card.code === 'UPLOAD' ||
+                    (card.code === 'GOOGLE_SHEETS' && sheetsByLink
+                      ? Boolean(source.filePath)
+                      : Boolean(source.connectorId)))
+                return (
+                  <button
+                    aria-pressed={selected}
+                    disabled={!card.available}
+                    key={card.code}
+                    type='button'
+                    className={cn(
+                      'relative flex items-center gap-4 rounded-xl border p-4 text-left transition-all',
+                      card.available
+                        ? 'active:scale-[0.99]'
+                        : 'cursor-not-allowed bg-surface opacity-60',
+                      connected
+                        ? 'border-green-8 bg-green-2 ring-2 ring-green-4'
+                        : selected
+                          ? 'border-primary-8 bg-primary-2 ring-2 ring-primary-4'
+                          : card.available
+                            ? 'border-gray-4 bg-surface hover:border-primary-7 hover:bg-primary-2'
+                            : 'border-gray-4',
+                    )}
+                    onClick={() =>
+                      card.code === 'UPLOAD'
+                        ? upload?.onSelect()
+                        : pick(card.code, card.entities)
+                    }
+                  >
+                    <span className='flex size-12 shrink-0 items-center justify-center rounded-xl border border-gray-3 bg-surface shadow-xs'>
+                      <Icon
+                        className={cn('size-6', !card.available && 'grayscale')}
+                        name={
+                          card.code === 'UPLOAD'
+                            ? 'vscode-icons:file-type-excel'
+                            : isByHandSource(card.code)
+                              ? SOURCE_META[card.code as 'MANUAL' | 'SLA'].icon
+                              : PROVIDER_ICONS[card.code] || 'lucide:plug'
+                        }
+                      />
+                    </span>
+                    <span className='flex min-w-0 flex-1 flex-col gap-0.5'>
+                      <span className='flex items-center gap-2'>
+                        <span className='truncate text-14 font-semibold text-gray-12'>
+                          {card.name}
                         </span>
-                      ) : null}
+                        {!card.available ? (
+                          <span className='shrink-0 rounded-full bg-gray-3 px-2 py-0.5 text-11 font-medium text-gray-11'>
+                            {t`Coming soon`}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className='line-clamp-2 text-12 text-gray-11'>
+                        {card.description}
+                      </span>
                     </span>
-                    <span className='line-clamp-2 text-12 text-gray-11'>
-                      {card.description}
-                    </span>
-                  </span>
-                  {connected ? (
-                    <span className='flex size-6 shrink-0 items-center justify-center rounded-full bg-green-9 text-white'>
-                      <Icon className='size-4' name='lucide:check' />
-                    </span>
-                  ) : null}
-                </button>
-              )
-            })}
+                    {connected ? (
+                      <span className='flex size-6 shrink-0 items-center justify-center rounded-full bg-green-9 text-white'>
+                        <Icon className='size-4' name='lucide:check' />
+                      </span>
+                    ) : null}
+                  </button>
+                )
+              })}
           </div>
         )}
       </div>

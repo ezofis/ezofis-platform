@@ -8,6 +8,12 @@ export type NewRequestAccess = 'new' | 'portal' | 'none'
 
 const EMAIL_TOOL_TYPES = ['gmail', 'outlook']
 
+/** Document Approval requests are started from a document, not "+ New". */
+export const isStartedFromDocument = (workflowName: unknown): boolean =>
+  String(workflowName || '')
+    .trim()
+    .toLowerCase() === 'document approval'
+
 /** The fields of a Start step's settings that decide this. */
 export type StartSettings = {
   allowPortalUsers?: boolean

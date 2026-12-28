@@ -46,7 +46,10 @@ import {
   type InboxQueueEntry,
   queueNeighbours,
 } from './utils/inboxQueue'
-import { getNewRequestAccess } from './utils/newRequestAccess'
+import {
+  getNewRequestAccess,
+  isStartedFromDocument,
+} from './utils/newRequestAccess'
 import {
   findRequestRow,
   loadOverviewWorkflow,
@@ -744,15 +747,22 @@ const RequestsPage = () => {
       if (options.length > 0) {
         setAllWorkflow(options)
 
-        // First published workflow is the default for initial load / login.
+        // First published workflow is the default for initial load / login,
+        // skipping ones that only start from a document in a folder.
         // Procurement is an extra appended option and should never load by default on login.
         const defaultWorkflow =
-          publishedOptions.length > 0 ? publishedOptions[0] : options[0]
+          publishedOptions.find(
+            (option) => !isStartedFromDocument(option.name),
+          ) ??
+          publishedOptions[0] ??
+          options[0]
         const userSelectedId = getManuallySelectedWorkflowId()
 
         let selectedOpt: Option = defaultWorkflow
         if (preferAccountsPayable && accountsPayableOption) {
           selectedOpt = accountsPayableOption
+          // Remembered, so closing a request comes back here.
+          setManuallySelectedWorkflowId(accountsPayableOption.id)
         } else if (userSelectedId) {
           const match = options.find(
             (opt) => String(opt.id) === String(userSelectedId),
@@ -1105,6 +1115,9 @@ const RequestsPage = () => {
           },
         )
         closeRequest()
+        // Tag the request with the list it is really in, not the open tab.
+        if (row.mailbox === 'completed') setRequestListTab('Closed')
+        else if (row.mailbox === 'sent') setRequestListTab('Sent')
         openRequest(
           transformedRow,
           selectedWorkflow,
@@ -1115,6 +1128,10 @@ const RequestsPage = () => {
           '❌ [RequestsPage Error: Could not locate ticket item for instanceId]',
           instId,
         )
+        showToast({
+          message: t`Couldn't open this request. It may have been removed or you may not have access.`,
+          variant: 'error',
+        })
       }
 
       if (!cancelled) {
@@ -1426,11 +1443,7 @@ const RequestsPage = () => {
       selectedWorkflow?.id === 'procurement'
     )
       return false
-    // Document Approval requests are started from a document, not "+ New".
-    if (
-      (selectedWorkflow?.name || workflow?.name || '').trim().toLowerCase() ===
-      'document approval'
-    )
+    if (isStartedFromDocument(selectedWorkflow?.name || workflow?.name))
       return false
 
     return startAccess === 'new'
@@ -2214,7 +2227,8 @@ const RequestsPage = () => {
   return (
     <>
       <div className='flex h-full min-h-0 w-full overflow-hidden'>
-        <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden'>
+        {/* Short screens (zoomed in) scroll, so the list below the header keeps room for rows. */}
+        <div className='flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden [@media(max-height:600px)]:overflow-y-auto'>
           {/* Kept mounted (hidden) while a request is open, so Back returns
               to the same open sections and scroll position. */}
           {showAllWorkflows ? (
@@ -2308,38 +2322,40 @@ const RequestsPage = () => {
             ) : showWorkflowEmpty ? (
               <PageEmptyState page='requests' variant='unavailable' />
             ) : (
-              <InboxList
-                activeTab={activeTab}
-                canCreateNewRequest={canCreateNewRequest}
-                // Mid-switch the list still holds the previous workflow's
-                // rows; drop them so its filter bar and total don't show.
-                data={isSwitchingWorkflow ? [] : inboxResult?.data || []}
-                filterFields={filterFields}
-                isFilterFieldsLoaded={isFilterFieldsLoaded}
-                isLoading={inboxIsLoading}
-                isRefetching={isWorkflowReady && isFetching}
-                page={page}
-                pageSize={pageSize}
-                selectedItem={selectedItem}
-                viewMode={viewMode}
-                workflow={selectedWorkflow}
-                totalItems={
-                  isSwitchingWorkflow ? 0 : inboxResult?.totalItems || 0
-                }
-                setPage={setPage}
-                setPageSize={setPageSize}
-                setViewMode={setViewMode}
-                onFilterClausesChange={handleFilterClausesChange}
-                onGroupByChange={setGroupBy}
-                onRefresh={() => {
-                  refetch()
-                  const wfId = selectedWorkflow?.id || workflow?.id
-                  if (wfId) {
-                    void refreshInstanceCounts(String(wfId))
+              <div className='flex min-h-0 flex-1 flex-col [@media(max-height:600px)]:min-h-96 [@media(max-height:600px)]:shrink-0'>
+                <InboxList
+                  activeTab={activeTab}
+                  canCreateNewRequest={canCreateNewRequest}
+                  // Mid-switch the list still holds the previous workflow's
+                  // rows; drop them so its filter bar and total don't show.
+                  data={isSwitchingWorkflow ? [] : inboxResult?.data || []}
+                  filterFields={filterFields}
+                  isFilterFieldsLoaded={isFilterFieldsLoaded}
+                  isLoading={inboxIsLoading}
+                  isRefetching={isWorkflowReady && isFetching}
+                  page={page}
+                  pageSize={pageSize}
+                  selectedItem={selectedItem}
+                  viewMode={viewMode}
+                  workflow={selectedWorkflow}
+                  totalItems={
+                    isSwitchingWorkflow ? 0 : inboxResult?.totalItems || 0
                   }
-                }}
-                onRowClick={handleRowClick}
-              />
+                  setPage={setPage}
+                  setPageSize={setPageSize}
+                  setViewMode={setViewMode}
+                  onFilterClausesChange={handleFilterClausesChange}
+                  onGroupByChange={setGroupBy}
+                  onRefresh={() => {
+                    refetch()
+                    const wfId = selectedWorkflow?.id || workflow?.id
+                    if (wfId) {
+                      void refreshInstanceCounts(String(wfId))
+                    }
+                  }}
+                  onRowClick={handleRowClick}
+                />
+              </div>
             ))}
         </div>
       </div>

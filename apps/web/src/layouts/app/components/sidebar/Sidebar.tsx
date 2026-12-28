@@ -111,12 +111,6 @@ const Sidebar = () => {
     }))
     .filter((section) => section.items.length > 0)
 
-  console.log('[Sidebar Menu Access Data]', {
-    filteredMenu,
-    role: session?.role,
-    sessionPermissions,
-  })
-
   if (isGuestShare) return <SidebarSmall menus={[]} logoOnly />
 
   return (

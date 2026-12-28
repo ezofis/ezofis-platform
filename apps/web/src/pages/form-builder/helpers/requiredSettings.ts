@@ -76,3 +76,29 @@ export const describeMissingSettings = (
   const more = missing.length - shown.length
   return more > 0 ? `${shown.join('; ')}; and ${more} more` : shown.join('; ')
 }
+
+const CHOICE_TYPES = [
+  'SINGLE_SELECT',
+  'MULTI_SELECT',
+  'SINGLE_CHOICE',
+  'MULTIPLE_CHOICE',
+]
+
+/** Names of typed-list fields that have nothing to choose from: warned about, not blocked. */
+export const getFieldsWithoutChoices = (
+  panels: Panel[] | undefined,
+): string[] =>
+  (panels ?? [])
+    .flatMap((p) => p.fields ?? [])
+    .filter((field) => {
+      const specific = field.settings?.specific
+      const typedList =
+        !specific?.optionsType || specific.optionsType === 'CUSTOM'
+      return (
+        CHOICE_TYPES.includes(field.type) &&
+        typedList &&
+        !specific?.allowToAddNewOptions &&
+        !String(specific?.customOptions ?? '').trim()
+      )
+    })
+    .map((field) => String(field.label ?? '').trim() || 'Untitled field')

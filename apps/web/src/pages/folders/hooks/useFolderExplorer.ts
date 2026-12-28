@@ -158,6 +158,9 @@ export function useFolderExplorer() {
     storedState?.expandedIds ?? [],
   )
   const [loading, setLoading] = useState(false)
+  // Separate from `loading`: the tree can arrive while the folder's content is
+  // still on its way, and must not switch that flag off.
+  const [loadingTree, setLoadingTree] = useState(true)
   const [loadingPage, setLoadingPage] = useState(false)
   const [loadingFolders, setLoadingFolders] = useState(false)
   const [treeLoadingId, setTreeLoadingId] = useState<string | null>(null)
@@ -736,7 +739,7 @@ export function useFolderExplorer() {
     const openedShareRef = { current: false }
 
     const bootstrap = async () => {
-      setLoading(true)
+      setLoadingTree(true)
       setError('')
 
       const shareCtx = resolveShareContext(
@@ -805,7 +808,7 @@ export function useFolderExplorer() {
         if (!mounted) return
         setError(exception?.message || 'Unable to load repositories')
       } finally {
-        if (mounted) setLoading(false)
+        if (mounted) setLoadingTree(false)
       }
     }
 
@@ -1167,7 +1170,9 @@ export function useFolderExplorer() {
     )
     const hasFilters = [fileFiltersRef.current, folderFiltersRef.current].some(
       (filters) =>
-        Object.values(filters || {}).some((value) => String(value ?? '').trim()),
+        Object.values(filters || {}).some((value) =>
+          String(value ?? '').trim(),
+        ),
     )
     if (!hasSearch && !hasFilters) {
       if (id !== activeFolder) selectFolder(id)
@@ -1544,7 +1549,7 @@ export function useFolderExplorer() {
     folderSearch,
     goBackInExplorer,
     itemFilterFields,
-    loading,
+    loading: loading || loadingTree,
     loadingFolders,
     loadingPage,
     loadMoreFolders,

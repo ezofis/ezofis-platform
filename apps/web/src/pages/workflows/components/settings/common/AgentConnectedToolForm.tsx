@@ -7,7 +7,6 @@ import type {
 } from '@/api/v6/agentTools'
 import type { Option } from '@/types/option'
 import connectorApi, { type OAuthProviderCode } from '@/api/connector'
-import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputCheckbox from '@/components/base/inputs/InputCheckbox'
@@ -25,7 +24,6 @@ import cn from '@/utils/cn'
 import type { ToolSaveOutcome } from '../../../hooks/useAgentTools'
 import {
   actionsForMaster,
-  COMING_SYSTEMS,
   type ConnectedPlan,
   connectedToolName,
   fillableMasters,
@@ -274,22 +272,6 @@ export default function AgentConnectedToolForm({
               <Icon className='size-5' name={systemIcon(s.code)} />
               {s.name}
             </button>
-          ))}
-          {COMING_SYSTEMS.filter(
-            (c) => !systems.some((s) => s.code === c.code),
-          ).map((c) => (
-            <span
-              className='flex items-center gap-2 rounded-lg border border-dashed border-gray-4 px-3 py-2 text-13 text-gray-9'
-              data-testid={`agent-connected-coming-${c.code}`}
-              key={c.code}
-            >
-              <Icon
-                className='size-5 opacity-60 grayscale'
-                name={systemIcon(c.code)}
-              />
-              {c.name}
-              <Badge color='gray' label={t`Coming soon`} />
-            </span>
           ))}
         </div>
       </section>

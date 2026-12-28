@@ -939,18 +939,35 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             // namingFieldFallback: when the repository's archive-naming field (e.g. a per-ticket
             // "Request Number") has no value from the upload, use this ticket's own reference
             // number instead of leaving it blank -- never overrides an explicit value.
-            var archived = await _attachmentArchive.PromoteFromStageAsync(
-                instance.TenantId,
-                workflow.Id,
-                instance.Id,
-                staged.RepositoryId,
-                staged.FileId,
-                currentTransactionId,
-                userId,
-                cancellationToken,
-                allowIncompleteFolderMetadata: true,
-                formJsonId: staged.ResolveFormJsonId(),
-                namingFieldFallback: instance.ReferenceNumber);
+            WorkflowAttachmentArchiveResult? archived;
+            try
+            {
+                archived = await _attachmentArchive.PromoteFromStageAsync(
+                    instance.TenantId,
+                    workflow.Id,
+                    instance.Id,
+                    staged.RepositoryId,
+                    staged.FileId,
+                    currentTransactionId,
+                    userId,
+                    cancellationToken,
+                    allowIncompleteFolderMetadata: true,
+                    formJsonId: staged.ResolveFormJsonId(),
+                    namingFieldFallback: instance.ReferenceNumber);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // The request already exists at this point, so a retry by the user would make a duplicate.
+                _logger.LogError(
+                    ex,
+                    "Attaching staged file {StageId} from repository {RepositoryId} failed after instance {InstanceId} of workflow {WorkflowId} was created.",
+                    staged.FileId,
+                    staged.RepositoryId,
+                    instance.Id,
+                    workflow.Id);
+                throw;
+            }
+
 
             if (archived == null)
             {

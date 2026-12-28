@@ -879,7 +879,7 @@ export default function DashboardCharts({
   }
 
   return (
-    <div className='@container flex flex-col gap-4 px-4 pt-4 pb-6'>
+    <div className='@container flex flex-col gap-4 pt-4 pr-[max(0px,calc(1rem-var(--scrollbar-width,0px)))] pb-6 pl-4'>
       {/* 1. QUICK FILTERS ROW */}
       <CustomFilter
         filters={filtersProp}
@@ -1049,13 +1049,16 @@ export default function DashboardCharts({
                     <div className='mt-1.5 font-poppins text-18 font-semibold text-text-primary'>
                       {kpi.displayValue}
                     </div>
-                    <div className='mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-11 font-semibold'>
+                    <div className='mt-2 flex flex-col items-start gap-1 text-11 font-semibold'>
                       <span
                         className={cn(
                           'rounded px-1.5 py-0.5 whitespace-nowrap',
-                          config.isGood
-                            ? 'bg-success-light text-success'
-                            : 'bg-red-2 text-red-11',
+                          // No figure, or no change, is neither good nor bad.
+                          !kpi.changePercent
+                            ? 'bg-gray-3 text-gray-11'
+                            : config.isGood
+                              ? 'bg-success-light text-success'
+                              : 'bg-red-2 text-red-11',
                         )}
                       >
                         {trendVal}
@@ -1230,30 +1233,39 @@ export default function DashboardCharts({
                     t`Which vendors carry the most risk exposure?`}
                 </div>
                 <div className='h-56'>
-                  <ResponsiveContainer height='100%' width='100%'>
-                    <PieChart>
-                      <Pie
-                        cx='50%'
-                        cy='50%'
-                        data={radarData}
-                        dataKey='value'
-                        innerRadius={45}
-                        outerRadius={65}
-                        paddingAngle={3}
-                      >
-                        {radarData.map((_entry: any, idx: number) => {
-                          const colors = ['#1E8E6F', '#0f7a86', '#B3261E']
-                          return (
-                            <Cell
-                              fill={colors[idx % colors.length]}
-                              key={idx}
-                            />
-                          )
-                        })}
-                      </Pie>
-                      <Tooltip formatter={(v: any) => [`${v}%`, t`Exposure`]} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                  {!_isLoading &&
+                  !radarData.some((d: any) => Number(d.value) > 0) ? (
+                    <div className='flex h-full items-center justify-center text-center font-inter text-12 text-text-muted'>
+                      {t`No unpaid invoices, so there is no supplier risk to show.`}
+                    </div>
+                  ) : (
+                    <ResponsiveContainer height='100%' width='100%'>
+                      <PieChart>
+                        <Pie
+                          cx='50%'
+                          cy='50%'
+                          data={radarData}
+                          dataKey='value'
+                          innerRadius={45}
+                          outerRadius={65}
+                          paddingAngle={3}
+                        >
+                          {radarData.map((_entry: any, idx: number) => {
+                            const colors = ['#1E8E6F', '#0f7a86', '#B3261E']
+                            return (
+                              <Cell
+                                fill={colors[idx % colors.length]}
+                                key={idx}
+                              />
+                            )
+                          })}
+                        </Pie>
+                        <Tooltip
+                          formatter={(v: any) => [`${v}%`, t`Exposure`]}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  )}
                 </div>
                 <div className='mt-2 flex justify-around font-inter text-11'>
                   <span className='flex items-center gap-1.5'>
@@ -1707,7 +1719,8 @@ export default function DashboardCharts({
               <div className='flex flex-wrap items-center gap-6'>
                 <div className='flex flex-col gap-0.5 text-center md:text-right'>
                   <span className='font-poppins text-[10px] font-medium tracking-wider text-text-secondary uppercase'>
-                    {activeSuppliersKpi?.label || 'Active Suppliers'}
+                    {activeSuppliersKpi?.label ||
+                      'Suppliers With Open Invoices'}
                   </span>
                   <span className='text-15 font-semibold text-primary-9'>
                     {_isLoading ? (

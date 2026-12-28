@@ -103,40 +103,44 @@ const StorageStep = () => {
             title='Connect cloud storage'
           />
           <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-            {cloudStorageOptions.map((item) => {
-              const isSelected = storageId === item.id
-              const isDisabled = item.comingSoon
+            {cloudStorageOptions
+              .filter((item) => !item.comingSoon)
+              .map((item) => {
+                const isSelected = storageId === item.id
+                const isDisabled = item.comingSoon
 
-              return (
-                <div
-                  className={cn(isDisabled && 'pointer-events-none opacity-60')}
-                  key={item.id}
-                >
-                  <BrandCard
-                    checked={isSelected}
-                    icon={item.icon}
-                    logo={item.logo}
-                    name={item.title}
-                    value={item.id}
-                    connected={
-                      isSelected && Boolean(storageConnectorId) && !isDisabled
-                    }
-                    description={
-                      isDisabled
-                        ? 'Coming soon'
-                        : isSelected && storageConnectorId
-                          ? storageConnectorLabel || 'Connected'
-                          : item.description
-                    }
-                    onClick={() => {
-                      if (!isDisabled) {
-                        setStorageSelection(item.id, item.storageProviderCode)
+                return (
+                  <div
+                    className={cn(
+                      isDisabled && 'pointer-events-none opacity-60',
+                    )}
+                    key={item.id}
+                  >
+                    <BrandCard
+                      checked={isSelected}
+                      icon={item.icon}
+                      logo={item.logo}
+                      name={item.title}
+                      value={item.id}
+                      connected={
+                        isSelected && Boolean(storageConnectorId) && !isDisabled
                       }
-                    }}
-                  />
-                </div>
-              )
-            })}
+                      description={
+                        isDisabled
+                          ? 'Coming soon'
+                          : isSelected && storageConnectorId
+                            ? storageConnectorLabel || 'Connected'
+                            : item.description
+                      }
+                      onClick={() => {
+                        if (!isDisabled) {
+                          setStorageSelection(item.id, item.storageProviderCode)
+                        }
+                      }}
+                    />
+                  </div>
+                )
+              })}
           </div>
         </div>
 

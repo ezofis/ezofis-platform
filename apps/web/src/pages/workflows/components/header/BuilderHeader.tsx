@@ -8,15 +8,29 @@ import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import emailIngestApi from '@/api/emailIngest'
 import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
 import workflowsApiV6 from '@/api/v6/workflows'
+import { getWorkflowQueryOptions } from '@/api/workflow/queries'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import Modal from '@/components/base/Modal'
 import showToast from '@/components/base/toast/showToast'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
-import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
+import { useFormStore } from '@/pages/form-builder/store/formStore'
+import {
+  getSettingsReturnPath,
+  openSettingsPage,
+} from '@/pages/settings/helpers/settingsNavigation'
 import useTemplateStudioStore, {
   editorLocation,
 } from '@/pages/staff/templates/useTemplateStudioStore'
+import {
+  CREATE_FOLDER_EVENT,
+  saveFolderRoundTrip,
+} from '@/pages/workflows/utils/folderRoundTrip'
+import {
+  CREATE_FORM_EVENT,
+  saveFormRoundTrip,
+} from '@/pages/workflows/utils/formRoundTrip'
 import cn from '@/utils/cn'
 import useAskAiStore from '../../stores/useAskAiStore'
 import useBuildWithCodeStore from '../../stores/useBuildWithCodeStore'
@@ -29,8 +43,10 @@ import { exportWorkflow } from '../../utils/exportWorkflow'
 import { linkWorkflowMailbox } from '../../utils/linkWorkflowMailbox'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../../utils/nodeToolTypes'
 import { diffSlaSettings, getWorkflowSlaError } from '../../utils/slaSettings'
+import { countStepIssues } from '../../utils/stepIssues'
 import {
   getAgentNodeErrors,
+  isFilledValue,
   validateWorkflowSettings,
 } from '../../utils/validateWorkflowSettings'
 import {
@@ -42,6 +58,9 @@ import {
   workflowSnapshot,
 } from '../../utils/workflowSnapshot'
 import LeaveWorkflowDialog from './LeaveWorkflowDialog'
+
+// Off: it only animates the path across the steps, it runs nothing.
+const TEST_RUN_ENABLED: boolean = false
 
 const BuilderHeader = () => {
   const navigate = useNavigate()
@@ -118,7 +137,12 @@ const BuilderHeader = () => {
   /** Saves the workflow; true when it was saved. `leaveAfterSave`: go back instead of opening the new workflow's page. */
   const handleSave = async (
     targetStatus?: 'draft' | 'published',
-    options: { keepOpen?: boolean; leaveAfterSave?: boolean } = {},
+    options: {
+      keepOpen?: boolean
+      leaveAfterSave?: boolean
+      /** Called with the saved id instead of opening the new workflow's page. */
+      onSaved?: (id: string) => void
+    } = {},
   ): Promise<boolean> => {
     if (!workflowId) {
       showToast({
@@ -407,7 +431,9 @@ const BuilderHeader = () => {
           .setSavedSnapshot(workflowSnapshot(getNodes(), getEdges()))
 
         savedIdRef.current = finalWorkflowId
-        if (options.keepOpen) {
+        if (options.onSaved) {
+          options.onSaved(finalWorkflowId)
+        } else if (options.keepOpen) {
           // Stay here: the caller carries on with the saved item.
         } else if (options.leaveAfterSave) {
           goBack()
@@ -432,12 +458,68 @@ const BuilderHeader = () => {
     }
   }
 
+  // Drop the cached copy before leaving, so coming back loads once. A second load
+  // from the server would wipe the folder or form picked on return.
+  const forgetCachedWorkflow = (id: string) =>
+    queryClient.removeQueries({
+      exact: true,
+      queryKey: getWorkflowQueryOptions(id).queryKey,
+    })
+
+  // Workflow settings asked for a new folder: keep the work as saved, then create it.
+  const createFolderRef = useRef<() => void>(() => {})
+  createFolderRef.current = () =>
+    void handleSave(undefined, {
+      onSaved: (id) => {
+        saveFolderRoundTrip({ workflowId: id })
+        forgetCachedWorkflow(id)
+        openSettingsPage('folder-configuration')
+      },
+    })
+  useEffect(() => {
+    const listener = () => createFolderRef.current()
+    window.addEventListener(CREATE_FOLDER_EVENT, listener)
+    return () => window.removeEventListener(CREATE_FOLDER_EVENT, listener)
+  }, [])
+
+  // Same trip for a new form: the form builder brings the person back once it is published.
+  const createFormRef = useRef<() => void>(() => {})
+  createFormRef.current = () =>
+    void handleSave(undefined, {
+      onSaved: (id) => {
+        saveFormRoundTrip({ workflowId: id })
+        forgetCachedWorkflow(id)
+        useFormStore.getState().resetForm()
+        // A workflow can only use a published form, so Save publishes this one.
+        useFormStore.getState().setPublishStatus('PUBLISHED')
+        void navigate({ to: '/form-builder' })
+      },
+    })
+  useEffect(() => {
+    const listener = () => createFormRef.current()
+    window.addEventListener(CREATE_FORM_EVENT, listener)
+    return () => window.removeEventListener(CREATE_FORM_EVENT, listener)
+  }, [])
+
   const isPublished = String(workflowStatus).toLowerCase() === 'published'
   const saveState = isNewWorkflow
     ? t`Not saved yet`
     : hasChanges
       ? t`Unsaved changes`
       : t`All changes saved`
+
+  // Publishing with orange-bordered steps is allowed, but never by accident.
+  const [unfinishedSteps, setUnfinishedSteps] = useState(0)
+  const handlePublish = () => {
+    const nodes = getNodes()
+    const edges = getEdges()
+    const hasFolder = isFilledValue(useWorkflowStore.getState().folder)
+    const count = nodes.filter(
+      (node) => countStepIssues(node, nodes, edges, { hasFolder }) > 0,
+    ).length
+    if (count > 0) setUnfinishedSteps(count)
+    else void handleSave('published')
+  }
 
   return (
     <header className='flex h-16 shrink-0 items-center gap-3 border-b border-gray-3 bg-surface px-5'>
@@ -494,19 +576,21 @@ const BuilderHeader = () => {
           ariaLabel={t`Workflow settings`}
           color='gray'
           icon='lucide:settings'
-          size='lg'
+          size='md'
           tooltip={t`Workflow settings`}
           variant='outline'
           onClick={() => useWorkflowStore.getState().openSettings()}
         />
-        <Button
-          color='gray'
-          disabled={isPublished}
-          icon='lucide:play'
-          label={t`Test run`}
-          variant='outline'
-          onClick={() => useWorkflowStore.getState().startTestRun()}
-        />
+        {TEST_RUN_ENABLED && (
+          <Button
+            color='gray'
+            disabled={isPublished}
+            icon='lucide:play'
+            label={t`Test run`}
+            variant='outline'
+            onClick={() => useWorkflowStore.getState().startTestRun()}
+          />
+        )}
         {!makingTemplate && (
           <Button
             className='cursor-pointer font-medium'
@@ -533,12 +617,40 @@ const BuilderHeader = () => {
               className='cursor-pointer font-medium'
               disabled={isSaving}
               icon='lucide:rocket'
-              label={t`Publish workflow`}
-              onClick={() => handleSave('published')}
+              label={t`Publish`}
+              onClick={handlePublish}
             />
           )
         )}
       </div>
+      <Modal
+        opened={unfinishedSteps > 0}
+        width={480}
+        onClose={() => setUnfinishedSteps(0)}
+      >
+        <div className='flex flex-col gap-4 p-5'>
+          <h3 className='text-15 font-semibold text-gray-13'>
+            {t`Publish with unfinished steps?`}
+          </h3>
+          <p className='text-13 text-gray-12'>
+            {t`Steps with things to finish: ${unfinishedSteps}. They have an orange border and may not work as expected.`}
+          </p>
+          <div className='flex justify-end gap-2'>
+            <Button
+              label={t`Keep editing`}
+              variant='outline'
+              onClick={() => setUnfinishedSteps(0)}
+            />
+            <Button
+              label={t`Publish anyway`}
+              onClick={() => {
+                setUnfinishedSteps(0)
+                void handleSave('published')
+              }}
+            />
+          </div>
+        </div>
+      </Modal>
       <LeaveWorkflowDialog
         isNew={isNewWorkflow}
         opened={leaveOpen}
@@ -594,7 +706,7 @@ function AskAiButton() {
       title={t`Ask EZOFIS AI about this workflow`}
       type='button'
       className={cn(
-        'flex size-9 items-center justify-center rounded-lg border transition-colors duration-150 active:scale-[0.95]',
+        'flex size-8 items-center justify-center rounded-md border transition-colors duration-150 active:scale-[0.95]',
         // Purple AI icon in a light purple square; a stronger border shows it is open.
         isOpen
           ? 'border-wf-brand bg-wf-brand-tint'
@@ -618,7 +730,7 @@ function BuildWithCodeButton() {
       ariaLabel={t`Build with code`}
       color={isOpen ? 'primary' : 'gray'}
       icon='lucide:code-xml'
-      size='lg'
+      size='md'
       tooltip={t`Build with code`}
       variant={isOpen ? 'subtle' : 'outline'}
       onClick={toggle}

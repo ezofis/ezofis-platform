@@ -7,6 +7,7 @@ import {
   TextInput,
   Tooltip,
 } from '@mantine/core'
+import { t } from '@lingui/core/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import type { Option } from '@/types/option'
@@ -23,6 +24,7 @@ import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSelectMultiple from '@/components/base/inputs/InputSelectMultiple'
 import InputTime from '@/components/base/inputs/InputTime'
 import RichTextView from '@/components/base/inputs/RichTextView'
+import showToast from '@/components/base/toast/showToast'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
 import ChoiceCards from '@/components/common/ChoiceCards'
 import SignaturePadField from '@/components/common/signature/SignaturePadField'
@@ -231,6 +233,20 @@ const LivePreview = () => {
   }, [isPreviewOpen, panels])
   if (!isPreviewOpen) return null
 
+  // Errors show under their fields; a clean form needs its own answer.
+  const testValidation = () => {
+    setHasAttemptedSubmit(true)
+    const { errors } = validateFormModel(panels, previewModel, {
+      formRules: rules as any[],
+    })
+    if (Object.keys(errors).length === 0) {
+      showToast({
+        message: t`All fields passed validation.`,
+        variant: 'success',
+      })
+    }
+  }
+
   const handleFieldValueChange = (fieldId: string, value: any) => {
     setPreviewModel((prev) => {
       const next = { ...prev, [fieldId]: value }
@@ -358,7 +374,7 @@ const LivePreview = () => {
             leftSection={<Icon height={14} name='tabler:check' width={14} />}
             size='sm'
             variant='filled'
-            onClick={() => setHasAttemptedSubmit(true)}
+            onClick={testValidation}
           >
             Test Validation
           </Button>
@@ -708,7 +724,9 @@ const LivePreview = () => {
                                     {hasAttemptedSubmit &&
                                       validationErrors[field.id] && (
                                         <p className='animate-in fade-in mt-1 text-[11px] font-medium text-red-11 duration-200'>
-                                          {validationErrors[field.id]}
+                                          {sentenceCase(
+                                            validationErrors[field.id],
+                                          )}
                                         </p>
                                       )}
                                   </div>
@@ -1368,6 +1386,11 @@ const LivePreviewChoiceGroup = ({
     </div>
   )
 }
+
+// Format messages are written to follow a field name ("Email: email is …").
+// Alone under a field they need a capital.
+const sentenceCase = (message: string) =>
+  message.charAt(0).toUpperCase() + message.slice(1)
 
 const LivePreviewPreselect = ({
   field,

@@ -853,12 +853,12 @@ export default function DocumentTemplateDesigner({
       role='dialog'
     >
       {/* Top bar */}
-      <header className='flex h-16 shrink-0 items-center gap-3 border-b border-gray-4 bg-white px-4'>
-        <div className='flex min-w-0 items-center gap-2.5'>
+      <header className='flex min-h-16 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-gray-4 bg-white px-4 py-2'>
+        <div className='flex shrink-0 items-center gap-2.5'>
           <span className='flex size-9 items-center justify-center rounded-lg bg-primary-3 text-primary-11'>
             <Icon className='size-5' name='lucide:file-text' />
           </span>
-          <div className='min-w-0'>
+          <div className='max-w-56 min-w-0'>
             <div className='truncate text-15 font-semibold text-gray-12'>
               {t`Document Designer`}
               {dirty && (
@@ -871,7 +871,7 @@ export default function DocumentTemplateDesigner({
           </div>
         </div>
 
-        <div className='mx-auto flex items-center gap-1 rounded-xl border border-gray-4 bg-gray-1 px-1.5 py-1'>
+        <div className='mx-auto flex shrink-0 items-center gap-1 rounded-xl border border-gray-4 bg-gray-1 px-1.5 py-1'>
           <IconButton
             ariaLabel={t`Previous page`}
             disabled={safePage === 0}
@@ -961,7 +961,7 @@ export default function DocumentTemplateDesigner({
           />
         </div>
 
-        <div className='flex items-center gap-1.5'>
+        <div className='ml-auto flex shrink-0 items-center gap-1.5'>
           <IconButton
             ariaLabel={t`Undo`}
             disabled={!undoRef.current.length}
@@ -1276,6 +1276,7 @@ export default function DocumentTemplateDesigner({
               <DesignerProperties
                 element={single}
                 fields={fields}
+                fixedName={library ? title : undefined}
                 key={single?.name || `none-${selected.length}`}
                 pageCount={pageCount}
                 pageElements={elements}

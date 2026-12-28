@@ -23,6 +23,8 @@ type Props = {
   nodeName: string
   viewOnly?: boolean
   workflowId: number | string
+  /** The request is still being processed. */
+  processing?: boolean
 }
 
 /** Why a run needs attention. A finished run says nothing here: AI Insights already explains the result. */
@@ -43,6 +45,7 @@ const ApAgentRunRow = ({
   instanceId,
   nodeIsCurrent,
   nodeName,
+  processing,
   viewOnly,
   workflowId,
 }: Props) => {
@@ -59,6 +62,8 @@ const ApAgentRunRow = ({
   const env = run?.run
   // A request still on the node with no result (the run never started) keeps the row, so it can be run.
   if (!env && !rerun.running && !nodeIsCurrent) return null
+  // Still being processed: "no result yet" and a Run button would mislead.
+  if (!env && !rerun.running && processing) return null
 
   const running = rerun.running || isRunActive(env)
   const failed = !running && env?.status === 'failed'

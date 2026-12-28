@@ -107,6 +107,10 @@ import usePiiAiFieldsStore, {
 import useTemplateStudioStore, {
   editorLocation,
 } from '@/pages/staff/templates/useTemplateStudioStore'
+import {
+  readFolderRoundTrip,
+  saveFolderRoundTrip,
+} from '@/pages/workflows/utils/folderRoundTrip'
 import authUserStore from '@/stores/authUserStore'
 import { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import useStorageMoveStore, {
@@ -1724,10 +1728,27 @@ export default function DmsFolderConfiguration({
     setPiiSettings(emptyFolderPiiSettings())
   }
 
+  // Opened from workflow settings: go back there once the folder is made or given up.
+  const returnToWorkflow = (folderId?: string) => {
+    const trip = readFolderRoundTrip()
+    if (!trip) return false
+    saveFolderRoundTrip({ ...trip, folderId, returning: true })
+    // Close the form first, so Settings does not reopen on it next time.
+    resetWizardUi()
+    setTimeout(() => {
+      void navigate({
+        params: { workflowId: trip.workflowId },
+        to: '/workflow-builder/$workflowId',
+      })
+    })
+    return true
+  }
+
   const closeWizard = () => {
     void (async () => {
       await discardFolderWizardDraft()
       resetWizardUi()
+      if (returnToWorkflow()) return
       await loadRepositories()
     })()
   }
@@ -1765,6 +1786,27 @@ export default function DmsFolderConfiguration({
 
     setShowWizard(true)
   }
+
+  // "Create a new folder" in workflow settings lands straight on the new folder form.
+  const openedFromWorkflowRef = useRef(false)
+  useEffect(() => {
+    const trip = readFolderRoundTrip()
+    if (!trip || trip.folderId || openedFromWorkflowRef.current) return
+    openedFromWorkflowRef.current = true
+    void openManualBuilder()
+  }, [])
+
+  // Left for somewhere else (sidebar, another page): forget the way back.
+  useEffect(
+    () => () => {
+      setTimeout(() => {
+        const trip = readFolderRoundTrip()
+        const leftSettings = window.location.pathname !== '/settings'
+        if (trip && !trip.returning && leftSettings) saveFolderRoundTrip(null)
+      })
+    },
+    [],
+  )
 
   const openAiBuilder = async () => {
     setShowWizard(false)
@@ -2631,6 +2673,7 @@ export default function DmsFolderConfiguration({
         variant: 'success',
       })
       await finishFolderWizardDraft()
+      if (!isEditing && returnToWorkflow(piiRepositoryId || undefined)) return
       await loadRepositories()
       resetWizardUi()
     } finally {
@@ -5809,42 +5852,44 @@ function WizardContent({
                 title='Cloud Integrations'
               />
               <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
-                {cloudStorageOptions.map((item) => {
-                  const isSelected = storage === item.id
-                  const isDisabled = item.comingSoon
+                {cloudStorageOptions
+                  .filter((item) => !item.comingSoon)
+                  .map((item) => {
+                    const isSelected = storage === item.id
+                    const isDisabled = item.comingSoon
 
-                  return (
-                    <div
-                      key={item.id}
-                      className={cn(
-                        isDisabled && 'pointer-events-none opacity-60',
-                      )}
-                    >
-                      <BrandCard
-                        checked={isSelected}
-                        icon={item.icon}
-                        logo={item.logo}
-                        name={item.title}
-                        value={item.id}
-                        connected={
-                          isSelected &&
-                          Boolean(storageConnectorId) &&
-                          !isDisabled
-                        }
-                        description={
-                          isDisabled
-                            ? 'Coming soon'
-                            : isSelected && storageConnectorId
-                              ? storageConnectorLabel || 'Connected'
-                              : item.description
-                        }
-                        onClick={() => {
-                          if (!isDisabled) setStorage(item.id)
-                        }}
-                      />
-                    </div>
-                  )
-                })}
+                    return (
+                      <div
+                        key={item.id}
+                        className={cn(
+                          isDisabled && 'pointer-events-none opacity-60',
+                        )}
+                      >
+                        <BrandCard
+                          checked={isSelected}
+                          icon={item.icon}
+                          logo={item.logo}
+                          name={item.title}
+                          value={item.id}
+                          connected={
+                            isSelected &&
+                            Boolean(storageConnectorId) &&
+                            !isDisabled
+                          }
+                          description={
+                            isDisabled
+                              ? 'Coming soon'
+                              : isSelected && storageConnectorId
+                                ? storageConnectorLabel || 'Connected'
+                                : item.description
+                          }
+                          onClick={() => {
+                            if (!isDisabled) setStorage(item.id)
+                          }}
+                        />
+                      </div>
+                    )
+                  })}
               </div>
             </div>
           </AnimateFadeIn>
@@ -6031,7 +6076,7 @@ function WizardContent({
                     role='button'
                     tabIndex={0}
                     className={cn(
-                      'cursor-pointer rounded-[12px] border p-3.5 transition focus-visible:ring-2 focus-visible:ring-primary-7 focus-visible:outline-none',
+                      'h-full cursor-pointer rounded-[12px] border p-3.5 transition focus-visible:ring-2 focus-visible:ring-primary-7 focus-visible:outline-none',
                       isConnected
                         ? 'border-green-8 bg-green-1'
                         : isConfiguring || (isSelected && item.id === 'None')

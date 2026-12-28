@@ -324,7 +324,7 @@ export function FolderExplorer() {
 
       if (!stageId) {
         showToast({
-          message: t`Couldn't export this staged file. Missing ID.`,
+          message: t`Couldn't save this staged file. Missing ID.`,
           variant: 'error',
         })
         throw new Error('missing staged file id')
@@ -342,7 +342,7 @@ export function FolderExplorer() {
       }
 
       showToast({
-        message: t`Staged file exported successfully.`,
+        message: t`Staged file saved successfully.`,
         variant: 'success',
       })
       await refreshData()

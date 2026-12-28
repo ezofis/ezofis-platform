@@ -80,6 +80,8 @@ TICKET_COLUMNS: tuple[tuple[tuple[str, ...], str], ...] = (
 # AI usage log: one value per ticket/file on list reports (source_catalog.AI_USAGE_FIELDS).
 AI_DEFAULT_COLUMNS: tuple[tuple[tuple[str, ...], str], ...] = tuple(
     ((fid,), label) for fid, label, _dtype, _system in source_catalog.AI_USAGE_FIELDS
+    # Internal details (which model, tokens, cost): only shown when a report asks for them.
+    if fid not in ("sys.ai_model", "sys.ai_burgr_model", "sys.ai_tokens", "sys.ai_cost")
 )
 
 
@@ -139,7 +141,9 @@ def with_ticket_columns(spec: ReportSpec, catalog: SourceCatalog) -> ReportSpec:
 
 # Default columns that were dropped from the lists above. A saved report keeps them until it is
 # refreshed (refresh_default_columns), then they are removed. Add a ref here when retiring one.
-RETIRED_DEFAULT_REFS: frozenset[str] = frozenset()
+RETIRED_DEFAULT_REFS: frozenset[str] = frozenset(
+    {"sys.ai_model", "sys.ai_burgr_model", "sys.ai_tokens", "sys.ai_cost"}
+)
 
 
 def refresh_default_columns(spec: ReportSpec, catalog: SourceCatalog) -> ReportSpec:

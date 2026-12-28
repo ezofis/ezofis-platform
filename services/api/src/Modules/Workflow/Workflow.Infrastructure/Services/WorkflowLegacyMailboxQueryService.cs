@@ -1308,6 +1308,9 @@ LEFT JOIN LATERAL (
         NULL::text AS current_activity_user_email,
         NULL::text AS current_activity_id
 ) cs ON true
+LEFT JOIN LATERAL (
+    SELECT NULL::text AS requester_email
+) rq ON true
 """;
         }
 
@@ -1330,7 +1333,16 @@ LEFT JOIN LATERAL (
         END,
         tx.id DESC
     LIMIT 1
-) cs ON true";
+) cs ON true
+LEFT JOIN LATERAL (
+    SELECT su.""Email"" AS requester_email
+    FROM {transactionTable} first_tx
+    LEFT JOIN users.""Users"" su ON su.""Id"" = first_tx.created_by AND su.""IsDeleted"" = false
+    WHERE first_tx.is_deleted = false
+      AND first_tx.workflow_instance_id = {TryCastInstanceId("m.workflow_instance_id")}
+    ORDER BY first_tx.id
+    LIMIT 1
+) rq ON true";
     }
 
     private static string BuildListSql(
@@ -1378,7 +1390,8 @@ LEFT JOIN users."Users" viewer ON viewer."Id" = @CurrentUserGuid AND viewer."IsD
     m.transaction_created_at, m.transaction_created_by, m.transaction_created_by_email,
     m.transaction_modified_at, m.transaction_modified_by,
     m.repository_id, m.item_id, m.form_id, m.form_entry_id, m.form_data,
-    m.ml_prediction, m.ml_condition, m.user_type, m.created_by_name,
+    m.ml_prediction, m.ml_condition, m.user_type,
+    COALESCE(NULLIF(m.created_by_name, ''), rq.requester_email) AS created_by_name,
     COALESCE(m.last_action_stage_type, m.stage_type) AS last_action_stage_type,
     COALESCE(m.last_action_stage_name, m.stage) AS last_action_stage_name,
     m.last_action,

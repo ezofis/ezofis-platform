@@ -3513,24 +3513,10 @@ const FormEntriesPage = () => {
                                         Upload Document / Attachment
                                       </span>
                                       <span className='block text-[10px] text-gray-7'>
-                                        PDF, PNG, JPG, or DOCX up to 10MB
+                                        Files can’t be added here yet
                                       </span>
                                     </div>
                                   </div>
-                                  <Button
-                                    color='gray'
-                                    disabled={isReadOnly}
-                                    icon='lucide:upload'
-                                    label={t`Choose File`}
-                                    size='xs'
-                                    variant='outline'
-                                    onClick={() =>
-                                      showToast({
-                                        message:
-                                          'File picker simulated successfully',
-                                      })
-                                    }
-                                  />
                                 </div>
                               ) : type === 'CALCULATED' ? (
                                 <CalculatedFieldInput value={val} hideLabel />

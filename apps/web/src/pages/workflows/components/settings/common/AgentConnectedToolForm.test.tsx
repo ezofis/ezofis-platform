@@ -167,9 +167,7 @@ describe('connected-system tools in the Tools section', () => {
         .getByTestId('agent-connected-system-QUICKBOOKS')
         .getAttribute('aria-pressed'),
     ).toBe('true')
-    expect(
-      screen.getByTestId('agent-connected-coming-SAP').textContent,
-    ).toContain('Coming soon')
+    expect(screen.queryByTestId('agent-connected-coming-SAP')).toBeNull()
     expect(form.textContent).toContain('QuickBooks sandbox | Signed in')
     connected.save.mockResolvedValue(saved)
     fireEvent.click(screen.getByTestId('agent-connected-save'))

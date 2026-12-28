@@ -3,7 +3,7 @@
  * coding agent would connect, but no key is made and nothing is called.
  * Turn this off to hide the header button and the panel.
  */
-export const BUILD_WITH_CODE_ENABLED = true
+export const BUILD_WITH_CODE_ENABLED = false
 
 /** Where the EZOFIS MCP server will live. Shown in the setup snippets only. */
 export const MCP_URL = 'https://mcp.ezofis.com/workflows'
