@@ -46,7 +46,7 @@ const SettingRow = ({
       className={cn('w-full', className)}
       role='group'
     >
-      <div id={labelId}>
+      <div data-setting-label='' id={labelId}>
         <InputLabel
           className={classNames.label}
           label={label}
@@ -59,6 +59,7 @@ const SettingRow = ({
       {children}
       {note ? (
         <p
+          data-setting-note=''
           className={cn(error ? classNames.error : classNames.description)}
           id={noteId}
         >

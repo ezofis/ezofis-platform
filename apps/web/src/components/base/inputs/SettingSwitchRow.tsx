@@ -33,6 +33,7 @@ const SettingSwitchRow = ({
 
   return (
     <label
+      data-setting-switch=''
       className={cn(
         'animate-in fade-in flex w-full items-center justify-between gap-3 rounded-lg border bg-surface px-3 py-2.5 shadow-xs transition-all duration-200',
         error ? 'border-red-8' : 'border-gray-3',

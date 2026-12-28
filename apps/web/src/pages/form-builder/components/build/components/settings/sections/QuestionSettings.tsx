@@ -6,7 +6,7 @@ import {
   Tooltip,
 } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import { type ComponentProps, useEffect, useState } from 'react'
+import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import type {
   LogicRule,
   Question,
@@ -25,6 +25,7 @@ import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import InputLabel from '@/components/base/inputs/InputLabel'
 import InputRichText from '@/components/base/inputs/InputRichText'
+import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputSelectBase from '@/components/base/inputs/InputSelect'
 import InputSelectMultipleBase from '@/components/base/inputs/InputSelectMultiple'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
@@ -34,6 +35,8 @@ import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
 import { classNames as baseInputClassNames } from '@/components/base/inputs/shared/constants'
 import SortableContainer from '@/components/base/sortable/SortableContainer'
 import SortableItem from '@/components/base/sortable/SortableItem'
+import Tab from '@/components/base/tabs/Tab'
+import Tabs from '@/components/base/tabs/Tabs'
 import {
   editingRightsPatch,
   getEditingRights,
@@ -48,15 +51,24 @@ import {
   masterSourceOptions,
   pickableSources,
 } from '@/pages/form-builder/helpers/masterSources'
+import { useBuilderUiStore } from '@/pages/form-builder/store/builderUiStore'
 import { generateId, useFormStore } from '@/pages/form-builder/store/formStore'
+import {
+  readValueSource,
+  type ValueSourceId,
+  valueSourceOptions,
+  writeValueSource,
+} from '@/pages/form-builder/helpers/valueSource'
 import { toGroupRefs } from '@/pages/requests/components/workflow-request/hooks/usePredefinedFieldOptions'
 import {
   fetchMasterFormColumnOptions,
   getFieldOptions,
 } from '@/pages/requests/components/workflow-request/utils/fieldRendering'
 import cn from '@/utils/cn'
+import type { FieldSettingsTab } from '../../../../common/fieldSettingsTabs'
 import SettingsSection from '../../../../common/SettingsSection'
 import ChoiceCardSettings from './ChoiceCardSettings'
+import FieldRulesList from './FieldRulesList'
 import FormulaBuilder from './FormulaBuilder'
 import MasterPreselectSettings from './MasterPreselectSettings'
 import { settingHeadingClass, settingLabelClass } from './settingLabelClasses'
@@ -147,6 +159,8 @@ const TableColumnNameInput = ({
 
 interface QuestionSettingsProps {
   activeQuestion: Question
+  /** tabs: the new UI's tabbed panel. classic (default): the accordion panel. */
+  layout?: 'classic' | 'tabs'
 }
 
 // Display-only fields hold no value, so a master form column can never be one.
@@ -196,6 +210,7 @@ const getMasterFieldOptions = (details: any) => {
 
 const QuestionSettings = ({
   activeQuestion: rawQuestion,
+  layout = 'classic',
 }: QuestionSettingsProps) => {
   const activeQuestion = {
     ...rawQuestion,
@@ -448,6 +463,15 @@ const QuestionSettings = ({
   const [openLookup, setOpenLookup] = useState(false)
   const [openSearchField, setOpenSearchField] = useState(true)
   const [openSpecific, setOpenSpecific] = useState(false)
+  // Shared with the panel header, whose "Fix it" opens a tab.
+  const settingsTab = useBuilderUiStore((state) => state.fieldTab)
+  const setSettingsTab = useBuilderUiStore((state) => state.setFieldTab)
+  // The source picked on the Fill data tab, so "A fixed value" stays picked
+  // while its box is still empty.
+  const [pickedSource, setPickedSource] = useState<{
+    id: ValueSourceId
+    qid: string
+  } | null>(null)
 
   const [localLabel, setLocalLabel] = useState(activeQuestion.label || '')
   const [localDesc, setLocalDesc] = useState(
@@ -1224,6 +1248,1209 @@ const QuestionSettings = ({
     })
   }
 
+  // Same condition as the Validation rules section below.
+  const renderTextFillDetails = () => (
+    <>
+      {(activeQuestion.settings.specific.fillValueType || 'CUSTOM') ===
+        'CUSTOM' && (
+        <InputText
+          description='The text this field starts with.'
+          label='Starting text'
+          placeholder='Static text to pre-fill'
+          value={activeQuestion.settings.specific.customDefaultValue || ''}
+          onChange={(val: string) =>
+            updateNested('specific', { customDefaultValue: val })
+          }
+        />
+      )}
+
+      {activeQuestion.settings.specific.fillValueType === 'AUTO_GENERATE' && (
+        <div className='grid grid-cols-2 gap-2'>
+          <InputText
+            description='Shown in front of what people type, for example $.'
+            label='Text before the value'
+            placeholder='e.g. Form'
+            value={
+              activeQuestion.settings.specific.autoGenerateValue?.prefix || ''
+            }
+            onChange={(v: string) =>
+              updateNested('specific', {
+                autoGenerateValue: {
+                  ...activeQuestion.settings.specific.autoGenerateValue,
+                  prefix: v,
+                },
+              })
+            }
+          />
+          <SettingRow
+            help='Shown after what people type, for example kg.'
+            label='Text after the value'
+          >
+            <InputSelect
+              options={autoGenerateSuffixOptions}
+              value={
+                autoGenerateSuffixOptions.find(
+                  (o) =>
+                    o.id ===
+                    activeQuestion.settings.specific.autoGenerateValue?.suffix,
+                ) || autoGenerateSuffixOptions[0]
+              }
+              onChange={(val) =>
+                val &&
+                updateNested('specific', {
+                  autoGenerateValue: {
+                    ...activeQuestion.settings.specific.autoGenerateValue,
+                    suffix: val.id,
+                  },
+                })
+              }
+            />
+          </SettingRow>
+        </div>
+      )}
+
+      {activeQuestion.settings.specific.fillValueType === 'CURRENT_YEAR' && (
+        <SettingRow
+          help='Calendar year (Jan to Dec) or financial year (Apr to Mar).'
+          label='Year type'
+        >
+          <SegmentedControl
+            size='xs'
+            fullWidth
+            data={[
+              { label: 'Calendar Year', value: 'CALENDER_YEAR' },
+              { label: 'Financial Year', value: 'FINANCIAL_YEAR' },
+            ]}
+            value={activeQuestion.settings.specific.yearType || 'CALENDER_YEAR'}
+            onChange={(v) => updateNested('specific', { yearType: v })}
+          />
+        </SettingRow>
+      )}
+
+      {activeQuestion.settings.specific.fillValueType === 'MASTER' &&
+        renderMasterFillConfig()}
+
+      {activeQuestion.settings.specific.fillValueType ===
+        'ASSIGN_PARENT_FIELD' &&
+        renderParentFieldFillConfig(['SHORT_TEXT', 'SINGLE_SELECT'])}
+
+      {['USER_EMAIL', 'USER_NAME', 'LOGIN_NAME', 'REQUEST_NO'].includes(
+        activeQuestion.settings.specific.fillValueType || '',
+      ) && (
+        <div className='text-11 text-gray-9'>
+          {
+            fillValueOptions.find(
+              (o) => o.id === activeQuestion.settings.specific.fillValueType,
+            )?.name
+          }{' '}
+          is populated automatically at runtime — no further setup needed.
+        </div>
+      )}
+    </>
+  )
+
+  const renderTextQr = () => (
+    <>
+      <div className='flex items-center justify-between gap-3'>
+        <div>
+          <div className='text-xs font-bold text-gray-13'>
+            Read Values from QR Code
+          </div>
+          <div className='text-11 text-gray-9'>
+            Show a scan button beside the field
+          </div>
+        </div>
+        <InputSwitch
+          checked={activeQuestion.settings.specific.qrValue || false}
+          onChange={(checked) => updateNested('specific', { qrValue: checked })}
+        />
+      </div>
+      {activeQuestion.settings.specific.qrValue && renderQrScanFormatConfig()}
+    </>
+  )
+
+  const renderNumberAutoFields = () => (
+    <div className='mt-2 grid grid-cols-2 gap-2'>
+      <InputText
+        description='Shown in front of what people type, for example $.'
+        label='Text before the value'
+        placeholder='e.g. INV-'
+        value={activeQuestion.settings.specific.autoGenerateValue?.prefix || ''}
+        onChange={(v) =>
+          updateNested('specific', {
+            autoGenerateValue: {
+              ...activeQuestion.settings.specific.autoGenerateValue,
+              prefix: v,
+            },
+          })
+        }
+      />
+      <InputText
+        description='Shown after what people type, for example kg.'
+        label='Text after the value'
+        placeholder='e.g. -2024'
+        value={activeQuestion.settings.specific.autoGenerateValue?.suffix || ''}
+        onChange={(v) =>
+          updateNested('specific', {
+            autoGenerateValue: {
+              ...activeQuestion.settings.specific.autoGenerateValue,
+              suffix: v,
+            },
+          })
+        }
+      />
+    </div>
+  )
+
+  const renderNumberStartValue = () => (
+    <SettingRow
+      help='What this field shows when the form first opens.'
+      label='Starting value'
+    >
+      <NumberInput
+        placeholder='Enter starting value'
+        size='xs'
+        value={activeQuestion.settings.specific.customDefaultValue || undefined}
+        onChange={(v) => updateNested('specific', { customDefaultValue: v })}
+      />
+    </SettingRow>
+  )
+
+  const renderDateShift = () => (
+    <div className='grid grid-cols-2 gap-2 rounded-lg border border-gray-3 bg-surface p-3'>
+      <SettingRow
+        help='The Time field holding when the shift starts.'
+        label='Shift start'
+      >
+        {pickTimeField('shiftStartFieldId', 'specific')}
+      </SettingRow>
+      <SettingRow
+        help='The Time field holding when the shift ends.'
+        label='Shift end'
+      >
+        {pickTimeField('shiftEndFieldId', 'specific')}
+      </SettingRow>
+      <SettingRow
+        help='Leave the date empty for the person to pick while this field has one of these values, e.g. Shift = Shift 2.'
+        label='Leave empty when'
+      >
+        <InputSelect
+          placeholder='Any field (optional)'
+          clearable
+          searchable
+          options={allQuestions
+            .filter((q) => q.id !== activeQuestion.id)
+            .map((q) => ({
+              id: q.id,
+              name: q.label || q.id,
+            }))}
+          value={
+            allQuestions
+              .filter(
+                (q) =>
+                  q.id === activeQuestion.settings.specific.shiftSkipFieldId,
+              )
+              .map((q) => ({
+                id: q.id,
+                name: q.label || q.id,
+              }))[0] || null
+          }
+          onChange={(val) =>
+            updateNested('specific', {
+              shiftSkipFieldId: val ? val.id : '',
+            })
+          }
+        />
+      </SettingRow>
+      <SettingRow
+        help='One value, or several separated by commas.'
+        label='Equals'
+      >
+        <InputText
+          placeholder='e.g. Shift 2'
+          value={activeQuestion.settings.specific.shiftSkipValue || ''}
+          onChange={(v) => updateNested('specific', { shiftSkipValue: v })}
+        />
+      </SettingRow>
+    </div>
+  )
+
+  const renderDateFixed = () => (
+    <div className='rounded-lg border border-gray-3 bg-surface p-3'>
+      <label className={settingLabelClass}>
+        {isDateTime ? 'Fixed date and time' : 'Fixed date'}
+      </label>
+      <input
+        className='w-full rounded border border-gray-3 bg-surface px-2 py-1 text-sm outline-none focus:border-primary-8'
+        type={isDateTime ? 'datetime-local' : 'date'}
+        value={activeQuestion.settings.specific.defaultValue || ''}
+        onChange={(e) =>
+          updateNested('specific', {
+            defaultValue: e.target.value,
+          })
+        }
+      />
+    </div>
+  )
+
+  const renderDateParent = () => (
+    <div className='space-y-3 rounded-lg border border-gray-2 bg-surface p-3'>
+      <SettingRow
+        help='The date follows the date in the field you pick.'
+        label='Copy the answer from another field'
+      >
+        <InputSelect
+          options={dateFieldOptions}
+          placeholder='Select the field to copy from'
+          value={
+            dateFieldOptions.find(
+              (o) =>
+                o.id ===
+                (activeQuestion.settings.specific.parentDateFieldId ||
+                  // older forms only have this name
+                  (
+                    activeQuestion.settings.specific as {
+                      parentDateField?: string
+                    }
+                  ).parentDateField),
+            ) || null
+          }
+          onChange={(val) =>
+            updateNested('specific', {
+              parentDateFieldId: val?.id || '',
+            })
+          }
+        />
+      </SettingRow>
+      <div className='flex items-center gap-2'>
+        <SettingRow
+          help='Move the copied date forward by this many days. Use a negative number to go back.'
+          label='Days to add or subtract'
+        >
+          <NumberInput
+            className='flex-1'
+            placeholder='0'
+            size='xs'
+            value={activeQuestion.settings.specific.parentDateOffset || 0}
+            onChange={(v) =>
+              updateNested('specific', {
+                parentDateOffset: v,
+              })
+            }
+          />
+        </SettingRow>
+        <div className='mt-5 text-xs text-gray-9 italic'>
+          (+ For Future, - For Past)
+        </div>
+      </div>
+    </div>
+  )
+
+  const renderTimeFixed = () => (
+    <div className='rounded-lg border border-gray-3 bg-surface p-3'>
+      <label className={settingLabelClass}>Pick Fixed Time</label>
+      <input
+        className='w-full rounded border border-gray-3 bg-surface px-2 py-1 text-sm outline-none focus:border-primary-8'
+        type='time'
+        value={activeQuestion.settings.specific.defaultValue || ''}
+        onChange={(e) =>
+          updateNested('specific', {
+            defaultValue: e.target.value,
+          })
+        }
+      />
+    </div>
+  )
+
+  // Table row settings and table fill settings: shown in the classic
+  // panel under "Row & export options", and as the Rows card (Setup) and
+  // the Fill this table card (Fill data) in the new UI.
+  const renderTableRows = () => (
+    <>
+      {/* Row Management */}
+      <div className='space-y-4'>
+        <SettingRow
+          help='Users add rows as needed, the table has a fixed number of rows, or the number comes from a Number field in this form.'
+          label='How rows are added'
+        >
+          <SegmentedControl
+            className='bg-surface'
+            size='xs'
+            fullWidth
+            data={[
+              { label: 'On Demand', value: 'ON_DEMAND' },
+              { label: 'Fixed Rows', value: 'FIXED' },
+              {
+                label: 'From a field',
+                value: 'FROM_FIELD',
+              },
+            ]}
+            value={activeQuestion.settings.specific.rowsType || 'ON_DEMAND'}
+            onChange={(v) =>
+              updateNested('specific', {
+                rowsType: v as 'ON_DEMAND' | 'FIXED' | 'FROM_FIELD',
+              })
+            }
+          />
+        </SettingRow>
+
+        {activeQuestion.settings.specific.rowsType === 'FROM_FIELD' &&
+          (() => {
+            // Section name added, so fields with the same
+            // label in different sections can be told apart
+            const numberFields = (panels ?? []).flatMap((p) =>
+              (p.fields ?? [])
+                .filter(
+                  (q) =>
+                    q.id !== activeQuestion.id &&
+                    ['NUMBER', 'COUNTER'].includes(String(q.type)),
+                )
+                .map((q) => ({
+                  id: String(q.id),
+                  name: p.settings?.title
+                    ? `${q.label || q.id} (${p.settings.title})`
+                    : String(q.label || q.id),
+                })),
+            )
+            const sourceId =
+              activeQuestion.settings.specific.rowCountFieldId || ''
+            const prefixPlaceholder = (() => {
+              const first = String(tableColumns[0]?.name || '').trim()
+              return first
+                ? first.charAt(0).toUpperCase() + first.slice(1)
+                : 'Row'
+            })()
+            return (
+              <>
+                <InputSelect
+                  description='The table shows one row for each, e.g. 4 gives 4 rows.'
+                  label='Number of rows comes from'
+                  options={numberFields}
+                  placeholder={
+                    numberFields.length
+                      ? 'Select a number field'
+                      : 'Add a Number field to this form first'
+                  }
+                  value={numberFields.find((o) => o.id === sourceId) || null}
+                  onChange={(v) =>
+                    updateNested('specific', {
+                      rowCountFieldId: v?.id || '',
+                    })
+                  }
+                />
+                <SettingRow
+                  help={`Each row is named this plus its number: ${prefixPlaceholder} 1, ${prefixPlaceholder} 2…`}
+                  label='Row name'
+                >
+                  <InputText
+                    placeholder={prefixPlaceholder}
+                    value={
+                      activeQuestion.settings.specific.rowLabelPrefix || ''
+                    }
+                    onChange={(val: string) =>
+                      updateNested('specific', {
+                        rowLabelPrefix: val,
+                      })
+                    }
+                  />
+                </SettingRow>
+                <SettingSwitchRow
+                  help='People can fill one row for all, or untick it to fill each row.'
+                  title='Show "Same for all" option'
+                  checked={
+                    activeQuestion.settings.specific.allowSameForAllRows !==
+                    false
+                  }
+                  onChange={(v) =>
+                    updateNested('specific', {
+                      allowSameForAllRows: v,
+                    })
+                  }
+                />
+              </>
+            )
+          })()}
+
+        {activeQuestion.settings.specific.rowsType === 'FIXED' && (
+          <>
+            <SettingRow
+              help='How many rows the table always shows.'
+              label='Number of rows'
+            >
+              <NumberInput
+                max={100}
+                min={1}
+                size='xs'
+                value={activeQuestion.settings.specific.fixedRowCount || 5}
+                onChange={(v) =>
+                  updateNested('specific', {
+                    fixedRowCount: v,
+                  })
+                }
+              />
+            </SettingRow>
+
+            <div className='space-y-2 rounded-lg border border-dashed border-gray-3 p-2.5'>
+              <label className={settingLabelClass}>Row Labels (optional)</label>
+              <div className='text-11 text-gray-9'>
+                Pre-fill a static label for each frozen row (e.g. "Director
+                Approval", "Finance Review") instead of just a row number.
+              </div>
+              {Array.from({
+                length: activeQuestion.settings.specific.fixedRowCount || 5,
+              }).map((_, rowLabelIdx) => {
+                const labels: any[] =
+                  activeQuestion.settings.specific.tableFixedRowLabels || []
+                const currentEntry = labels[rowLabelIdx]
+                const labelCol = tableColumns.find((c) => c.type === 'LABEL')
+                const labelVal =
+                  typeof currentEntry === 'string'
+                    ? currentEntry
+                    : currentEntry && typeof currentEntry === 'object'
+                      ? (labelCol
+                          ? currentEntry[labelCol.id]
+                          : currentEntry.label) || ''
+                      : ''
+
+                return (
+                  <InputText
+                    key={rowLabelIdx}
+                    placeholder={`Row ${rowLabelIdx + 1}`}
+                    value={labelVal}
+                    onChange={(val: string) => {
+                      const next = [...labels]
+                      if (
+                        currentEntry &&
+                        typeof currentEntry === 'object' &&
+                        labelCol
+                      ) {
+                        next[rowLabelIdx] = {
+                          ...currentEntry,
+                          [labelCol.id]: val,
+                        }
+                      } else {
+                        next[rowLabelIdx] = val
+                      }
+                      updateNested('specific', {
+                        tableFixedRowLabels: next,
+                      })
+                    }}
+                  />
+                )
+              })}
+            </div>
+          </>
+        )}
+
+        <InputSelect
+          description='Let users select no rows, one row, or many rows.'
+          label='Row selection'
+          options={[
+            { id: 'NONE', name: 'None' },
+            { id: 'SINGLE', name: 'Single Row' },
+            { id: 'MULTIPLE', name: 'Multiple Rows' },
+          ]}
+          value={{
+            id: activeQuestion.settings.specific.rowSelection || 'NONE',
+            name:
+              activeQuestion.settings.specific.rowSelection === 'MULTIPLE'
+                ? 'Multiple Rows'
+                : activeQuestion.settings.specific.rowSelection === 'SINGLE'
+                  ? 'Single Row'
+                  : 'None',
+          }}
+          onChange={(v) =>
+            v && updateNested('specific', { rowSelection: v.id })
+          }
+        />
+
+        <SettingRow label='Table layout'>
+          <SegmentedControl
+            className='bg-surface'
+            size='xs'
+            fullWidth
+            data={[
+              { label: 'Normal (Grid)', value: 'NORMAL' },
+              {
+                label: 'Advance (Card Rows)',
+                value: 'ADVANCE',
+              },
+            ]}
+            value={activeQuestion.settings.specific.tableViewMode || 'NORMAL'}
+            onChange={(v) => updateNested('specific', { tableViewMode: v })}
+          />
+          <div className='text-11 text-gray-9'>
+            Advance view switches each row to a vertical card form — better for
+            mobile or many columns. Automatically used when a column is a
+            File/Image Upload, even if Normal is selected here.
+          </div>
+        </SettingRow>
+      </div>
+
+      <Divider className='border-dashed border-gray-3' />
+
+      {/* Bulk Actions & View */}
+      <div className='space-y-3'>
+        <SettingSwitchRow
+          help='Let people upload rows from a file or download the table.'
+          title='Allow import and export'
+          checked={Boolean(
+            activeQuestion.settings.specific.importExportEnabled ||
+            activeQuestion.settings.specific.importOption,
+          )}
+          onChange={(v) =>
+            updateNested('specific', {
+              importExportEnabled: v,
+              importOption: v,
+            })
+          }
+        />
+        <SettingSwitchRow
+          help='Show a total row at the bottom of the table.'
+          title='Show table totals'
+          checked={activeQuestion.settings.specific.showSummaryRow || false}
+          onChange={(v) => updateNested('specific', { showSummaryRow: v })}
+        />
+        <SettingSwitchRow
+          help='Show a scan button that fills the table from a QR code or barcode.'
+          title='Fill from QR or barcode scan'
+          checked={activeQuestion.settings.specific.qrCodeEnabled || false}
+          onChange={(v) => updateNested('specific', { qrCodeEnabled: v })}
+        />
+      </div>
+    </>
+  )
+
+  const renderTableFill = () => (
+    <>
+      {/* Master Table Sync */}
+      <div className='space-y-3'>
+        <SettingSwitchRow
+          help='When another field changes, look up its master row and fill this table.'
+          title='Fill from a master form'
+          checked={activeQuestion.settings.specific.fillValueType === 'MASTER'}
+          onChange={(checked) =>
+            updateNested('specific', {
+              fillValueType: checked ? 'MASTER' : 'CUSTOM',
+            })
+          }
+        />
+
+        {activeQuestion.settings.specific.fillValueType === 'MASTER' && (
+          <div className='space-y-3 rounded-lg border border-gray-3 bg-surface p-3'>
+            <SettingRow
+              help='The answer in this field decides which master row is used.'
+              label='Field that picks the master row'
+            >
+              <InputSelect
+                placeholder='The field that picks the master row'
+                options={allQuestions
+                  .filter((q) => q.id !== activeQuestion.id)
+                  .map((q) => ({
+                    id: q.id,
+                    name: q.label || 'Untitled Field',
+                  }))}
+                value={
+                  allQuestions
+                    .map((q) => ({
+                      id: q.id,
+                      name: q.label || 'Untitled Field',
+                    }))
+                    .find(
+                      (q) =>
+                        q.id ===
+                        activeQuestion.settings.specific.masterFormParentColumn,
+                    ) || null
+                }
+                onChange={(val) =>
+                  updateNested('specific', {
+                    masterFormParentColumn: val?.id || '',
+                  })
+                }
+              />
+            </SettingRow>
+            <SettingRow
+              help='The table (Settings > Tables) this comes from. It holds reference data like vendors or purchase orders.'
+              label='Table'
+            >
+              <InputSelect
+                options={masterForms}
+                placeholder='Select a table'
+                value={
+                  masterForms.find(
+                    (f: any) => String(f.id) === String(currentMasterFormId),
+                  ) || null
+                }
+                onChange={(val) =>
+                  updateNested('specific', {
+                    masterFormId: val?.id || '',
+                    masterFormTableColumns: [],
+                  })
+                }
+              />
+            </SettingRow>
+
+            <div className='space-y-2.5 border-t border-border-default pt-3'>
+              <div className='flex items-center justify-between'>
+                <label className={settingLabelClass}>
+                  Which master column fills which table column
+                </label>
+                <button
+                  className='flex cursor-pointer items-center gap-1 text-[10px] font-bold text-accent-primary hover:underline'
+                  type='button'
+                  onClick={() => {
+                    const current =
+                      activeQuestion.settings.specific.masterFormTableColumns ||
+                      []
+                    updateNested('specific', {
+                      masterFormTableColumns: [
+                        ...current,
+                        {
+                          id: generateId(),
+                          masterColumn: '',
+                          tableColumn: '',
+                        },
+                      ],
+                    })
+                  }}
+                >
+                  <Icon height={10} name='lucide:plus' width={10} />
+                  Add Row
+                </button>
+              </div>
+
+              {(
+                activeQuestion.settings.specific.masterFormTableColumns || []
+              ).map((row, mIdx) => (
+                <div className='flex items-center gap-2' key={row.id}>
+                  <InputSelect
+                    placeholder='Table Column'
+                    options={tableColumns.map((c) => ({
+                      id: c.id,
+                      name: c.name || 'Column',
+                    }))}
+                    value={
+                      tableColumns
+                        .map((c) => ({
+                          id: c.id,
+                          name: c.name || 'Column',
+                        }))
+                        .find((c) => c.id === row.tableColumn) || null
+                    }
+                    onChange={(val) => {
+                      const current = [
+                        ...(activeQuestion.settings.specific
+                          .masterFormTableColumns || []),
+                      ]
+                      current[mIdx] = {
+                        ...current[mIdx],
+                        tableColumn: val?.id ? String(val.id) : '',
+                      }
+                      updateNested('specific', {
+                        masterFormTableColumns: current,
+                      })
+                    }}
+                  />
+                  <Icon
+                    className='shrink-0 text-gray-8'
+                    height={12}
+                    name='lucide:arrow-left'
+                    width={12}
+                  />
+                  <InputSelect
+                    options={masterColumns}
+                    placeholder='Select a master column'
+                    value={
+                      masterColumns.find(
+                        (c: any) => c.id === row.masterColumn,
+                      ) || null
+                    }
+                    onChange={(val) => {
+                      const current = [
+                        ...(activeQuestion.settings.specific
+                          .masterFormTableColumns || []),
+                      ]
+                      current[mIdx] = {
+                        ...current[mIdx],
+                        masterColumn: val?.id ? String(val.id) : '',
+                      }
+                      updateNested('specific', {
+                        masterFormTableColumns: current,
+                      })
+                    }}
+                  />
+                  <IconButton
+                    color='red'
+                    icon='lucide:trash-2'
+                    size='xs'
+                    title='Delete mapping'
+                    variant='ghost'
+                    onClick={() => {
+                      const current = (
+                        activeQuestion.settings.specific
+                          .masterFormTableColumns || []
+                      ).filter((_, idx) => idx !== mIdx)
+                      updateNested('specific', {
+                        masterFormTableColumns: current,
+                      })
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <Divider className='border-dashed border-gray-3' />
+
+      {/* AI Line-Item Extraction */}
+      <SettingRow
+        help='Read an uploaded document and add its line items as table rows.'
+        label='Fill table rows from a document'
+      >
+        <InputSelect
+          placeholder='Select a File Upload field'
+          clearable
+          options={allQuestions
+            .filter(
+              (q) =>
+                q?.id &&
+                (q.type === 'FILE_UPLOAD' || q.type === 'IMAGE_UPLOAD'),
+            )
+            .map((q) => ({
+              id: q.id,
+              name: q.label || 'Untitled Field',
+            }))}
+          value={
+            activeQuestion.settings.aiSettings?.lineItemSourceFieldId
+              ? {
+                  id: activeQuestion.settings.aiSettings.lineItemSourceFieldId,
+                  name:
+                    allQuestions.find(
+                      (q) =>
+                        q.id ===
+                        activeQuestion.settings.aiSettings
+                          ?.lineItemSourceFieldId,
+                    )?.label || 'Selected Field',
+                }
+              : null
+          }
+          onChange={(v) =>
+            updateQuestion(activeQuestion.id, (q: Question) => ({
+              ...q,
+              settings: {
+                ...q.settings,
+                aiSettings: {
+                  ...q.settings.aiSettings,
+                  lineItemSourceFieldId: v?.id,
+                },
+              },
+            }))
+          }
+        />
+      </SettingRow>
+    </>
+  )
+
+  const showValidationSection =
+    !isDivider &&
+    (isShortText ||
+      isLongText ||
+      isNumber ||
+      isDate ||
+      isTime ||
+      isDateTime ||
+      isSelect ||
+      isCurrency ||
+      isCalculated ||
+      isCountryCode ||
+      isFileUpload ||
+      isPassword ||
+      isTable ||
+      isRating ||
+      isOpinionScale ||
+      isSignature ||
+      isMatrix ||
+      isYesNoToggle ||
+      isAddress ||
+      isFIB ||
+      isFullName ||
+      isTextBuilder)
+
+  const valueSources = valueSourceOptions(activeQuestion.type)
+
+  const settingsTabs: Array<{ id: FieldSettingsTab; label: string }> = [
+    { id: 'setup', label: 'Setup' },
+    ...(showValidationSection || !isLayoutOnly
+      ? [{ id: 'validation' as const, label: 'Validation' }]
+      : []),
+    ...(!isDivider ? [{ id: 'rules' as const, label: 'Rules' }] : []),
+    ...((!isDivider && (isSelect || hasLookupSettings)) ||
+    isSearchableSupported ||
+    isTable ||
+    valueSources.length > 0
+      ? [{ id: 'fill' as const, label: 'Fill data' }]
+      : []),
+  ]
+  const shownTab = settingsTabs.some((x) => x.id === settingsTab)
+    ? settingsTab
+    : 'setup'
+  // The open tab in the new UI, or null in the classic panel.
+  const fieldTab: FieldSettingsTab | null = layout === 'tabs' ? shownTab : null
+
+  // How many choices are typed in a custom list (shown under the list).
+  const typedChoiceCount = String(
+    activeQuestion.settings.specific.customOptions || '',
+  )
+    .split(
+      activeQuestion.settings.specific.separateOptionsUsing === 'COMMA'
+        ? ','
+        : '\n',
+    )
+    .filter((x) => x.trim()).length
+
+  const sourceGroupNames = {
+    auto: 'Filled in automatically',
+    elsewhere: 'From somewhere else',
+    people: 'People type it',
+  }
+  const sourceParentTypes: Record<string, string[]> = {
+    DATE: ['DATE', 'DATE_TIME'],
+    DATE_TIME: ['DATE', 'DATE_TIME'],
+    NUMBER: ['NUMBER', 'COUNTER', 'CALCULATED', 'CURRENCY_AMOUNT'],
+    SHORT_TEXT: ['SHORT_TEXT', 'SINGLE_SELECT'],
+    TIME: ['TIME'],
+  }
+
+  // Fill data tab of the new UI: one "Value comes from" choice, then the
+  // settings for that choice (the same controls the old panel shows).
+  const renderValueSourceCards = () => {
+    if (valueSources.length === 0) return null
+    const type = activeQuestion.type
+    const id = readValueSource(
+      type,
+      activeQuestion.settings.specific,
+      pickedSource?.qid === activeQuestion.id ? pickedSource.id : null,
+    )
+    const options = valueSources.map((o) => ({
+      description: o.description
+        ? `${sourceGroupNames[o.group]} · ${o.description}`
+        : sourceGroupNames[o.group],
+      id: o.id,
+      name: o.name,
+    }))
+    const current = options.find((o) => o.id === id) || options[0]
+
+    let details: ReactNode = null
+    if (id === 'table') details = renderMasterFillConfig()
+    else if (id === 'copy')
+      details = renderParentFieldFillConfig(sourceParentTypes[type] || [type])
+    else if (isShortText)
+      details = id === 'none' ? null : renderTextFillDetails()
+    else if (isNumber)
+      details =
+        id === 'auto'
+          ? renderNumberAutoFields()
+          : id === 'fixed'
+            ? renderNumberStartValue()
+            : null
+    else if (isDate || isDateTime)
+      details =
+        id === 'fixed'
+          ? renderDateFixed()
+          : id === 'shift'
+            ? renderDateShift()
+            : id === 'dateCopy'
+              ? renderDateParent()
+              : null
+    else if (isTime) details = id === 'fixed' ? renderTimeFixed() : null
+
+    const scan = isShortText
+      ? renderTextQr()
+      : activeQuestion.type === 'NUMBER' || isDate || isDateTime
+        ? renderQrToggle()
+        : null
+
+    return (
+      <>
+        <SettingsSection
+          icon='lucide:arrow-down-to-line'
+          isOpen
+          openTab={fieldTab}
+          tab='fill'
+          title='Value comes from'
+          onToggle={() => undefined}
+        >
+          <InputSelect
+            options={options}
+            value={current}
+            onChange={(val) => {
+              if (!val) return
+              const next = val.id as ValueSourceId
+              setPickedSource({ id: next, qid: activeQuestion.id })
+              updateNested(
+                'specific',
+                writeValueSource(type, next, activeQuestion.settings.specific),
+              )
+            }}
+          />
+          {id === 'none' && (
+            <div className='text-11 text-gray-9'>
+              People type the answer. Pick a source to fill it in for them.
+            </div>
+          )}
+        </SettingsSection>
+        {details && (
+          <SettingsSection
+            icon='lucide:sliders-horizontal'
+            isOpen
+            openTab={fieldTab}
+            tab='fill'
+            title={current.name}
+            onToggle={() => undefined}
+          >
+            {details}
+          </SettingsSection>
+        )}
+        {scan && (
+          <SettingsSection
+            icon='lucide:scan-line'
+            isOpen
+            openTab={fieldTab}
+            tab='fill'
+            title='Scan'
+            onToggle={() => undefined}
+          >
+            {scan}
+          </SettingsSection>
+        )}
+      </>
+    )
+  }
+
+  const hasDisplayName =
+    isShortText ||
+    isLongText ||
+    isNumber ||
+    isDate ||
+    isTime ||
+    isDateTime ||
+    isSelect ||
+    isTable
+  const hasAnsweredMark =
+    isShortText ||
+    isLongText ||
+    isNumber ||
+    isDate ||
+    isTime ||
+    isDateTime ||
+    isSelect
+  const editingRightsOptions = visibilityOptions.map((o) => ({
+    id: o.id,
+    name: o.id === 'READ_ONLY' ? 'View only' : o.name,
+  }))
+  const widthOptions = [
+    { id: 'col-4', name: '1/3' },
+    { id: 'col-6', name: '1/2' },
+    { id: 'col-12', name: 'Full' },
+  ]
+
+  // New UI, Setup tab: the Basics card from the design. The same settings as
+  // the classic "Field setup" section, saved the same way.
+  const renderBasicsCard = () => (
+    <SettingsSection
+      icon='lucide:settings-2'
+      isOpen
+      openTab={fieldTab}
+      title='Basics'
+      onToggle={() => undefined}
+    >
+      <div
+        className={cn(
+          'grid gap-2.5',
+          isConvertibleType(activeQuestion.type) &&
+            !activeQuestion.notEditable &&
+            'grid-cols-2',
+        )}
+      >
+        <InputText
+          label='Field name'
+          placeholder='e.g. What is your name?'
+          value={localLabel}
+          onBlur={() =>
+            updateQuestion(activeQuestion.id, { label: localLabel })
+          }
+          onChange={(val: string) => setLocalLabel(val)}
+        />
+        {isConvertibleType(activeQuestion.type) &&
+          !activeQuestion.notEditable && (
+            <SettingRow label='Field type'>
+              <InputSelect
+                options={CONVERTIBLE_TYPES.map((t) => ({
+                  id: t,
+                  name: FIELD_TYPE_LABELS[t] ?? t,
+                }))}
+                value={{
+                  id: activeQuestion.type,
+                  name:
+                    FIELD_TYPE_LABELS[activeQuestion.type] ??
+                    activeQuestion.type,
+                }}
+                onChange={(val) =>
+                  val &&
+                  updateQuestion(activeQuestion.id, (q: Question) =>
+                    convertQuestionType(q, val.id as QuestionType),
+                  )
+                }
+              />
+            </SettingRow>
+          )}
+      </div>
+
+      {activeQuestion.type === 'PARAGRAPH' && (
+        <SettingRow label='Paragraph text'>
+          <InputRichText
+            minHeight={140}
+            value={activeQuestion.settings.specific.textContent || ''}
+            onChange={(html) => updateNested('specific', { textContent: html })}
+          />
+        </SettingRow>
+      )}
+
+      {!isCalculated && !isLayoutOnly && (
+        <InputText
+          label='Placeholder text'
+          value={localPlaceholder}
+          placeholder='Grey example text shown inside an empty box'
+          onBlur={() =>
+            updateNested('general', { placeholder: localPlaceholder })
+          }
+          onChange={(val: string) => setLocalPlaceholder(val)}
+        />
+      )}
+
+      {hasDisplayName && (
+        <InputText
+          label='Hint on hover'
+          placeholder='Text shown when someone hovers over the ? icon'
+          value={activeQuestion.settings.general.tooltip || ''}
+          onChange={(val: string) => updateNested('general', { tooltip: val })}
+        />
+      )}
+
+      {!isShortText &&
+        !isNumber &&
+        !isDate &&
+        !isDateTime &&
+        !isTime &&
+        !isSelect &&
+        !isCalculated &&
+        !isLayoutOnly && (
+          <InputText
+            label='Starting value'
+            placeholder='No default'
+            value={localDefaultValue}
+            onBlur={() =>
+              updateNested('specific', { defaultValue: localDefaultValue })
+            }
+            onChange={(val: string) => setLocalDefaultValue(val)}
+          />
+        )}
+
+      <SettingRow label='Can users change this field?'>
+        <InputSegmentedControl
+          options={editingRightsOptions}
+          value={
+            editingRightsOptions.find((o) => o.id === editingRights) ||
+            editingRightsOptions[0]
+          }
+          variant='compact'
+          onChange={(val) =>
+            updateNested('general', editingRightsPatch(String(val.id)))
+          }
+        />
+      </SettingRow>
+
+      <SettingRow label='Field width'>
+        <InputSegmentedControl
+          options={widthOptions}
+          variant='compact'
+          value={
+            widthOptions.find(
+              (o) => o.id === activeQuestion.settings.general.size,
+            ) || widthOptions[2]
+          }
+          onChange={(val) => updateNested('general', { size: String(val.id) })}
+        />
+      </SettingRow>
+    </SettingsSection>
+  )
+
+  // New UI, Setup tab: how the field name shows on the form.
+  const renderDisplayCard = () => (
+    <SettingsSection
+      icon='lucide:eye'
+      isOpen
+      openTab={fieldTab}
+      title='Display'
+      onToggle={() => undefined}
+    >
+      {hasDisplayName && (
+        <InputText
+          description='Leave empty to show the field name.'
+          label='Name shown on the form'
+          placeholder='A different name to show users'
+          value={activeQuestion.displayLabel || ''}
+          onChange={(val: string) =>
+            updateQuestion(activeQuestion.id, { displayLabel: val })
+          }
+        />
+      )}
+      <SettingSwitchRow
+        checked={activeQuestion.settings.general.hideLabel || false}
+        help="Don't show the field name above this field."
+        title='Hide the field name'
+        onChange={(checked: boolean) =>
+          updateNested('general', { hideLabel: checked })
+        }
+      />
+      {hasAnsweredMark && (
+        <SettingSwitchRow
+          help='Show whether this field has been answered yet.'
+          title='Show if answered'
+          checked={
+            activeQuestion.settings.specific.showStatusIndicator || false
+          }
+          onChange={(checked) =>
+            updateNested('specific', { showStatusIndicator: checked })
+          }
+        />
+      )}
+    </SettingsSection>
+  )
+
+  // New UI, Validation tab: the instruction shown under the field.
+  const renderInstructionCard = () => (
+    <SettingsSection
+      icon='lucide:text'
+      isOpen
+      openTab={fieldTab}
+      tab='validation'
+      title='Instruction under the field'
+      onToggle={() => undefined}
+    >
+      <textarea
+        aria-label='Instruction under the field'
+        className='min-h-[64px] w-full resize-none rounded-md border border-gray-3 bg-surface px-3 py-2 text-13 font-medium text-gray-12 transition-all outline-none placeholder:font-normal placeholder:text-gray-8 focus:border-primary-8 focus:ring-2 focus:ring-primary-6'
+        placeholder='Add extra instructions...'
+        value={localDesc}
+        onBlur={() => updateNested('general', { description: localDesc })}
+        onChange={(e) => setLocalDesc(e.target.value)}
+      />
+    </SettingsSection>
+  )
+
   const activeTableColumn = isTable
     ? tableColumns.find((c) => c.id === expandedColumnId)
     : undefined
@@ -1303,11 +2530,68 @@ const QuestionSettings = ({
   }
 
   return (
-    <div className='custom-scrollbar content-scrollbar animate-in fade-in flex-1 space-y-1 overflow-y-auto bg-surface p-4 duration-500'>
+    <div
+      key={fieldTab ?? undefined}
+      className={cn(
+        'custom-scrollbar content-scrollbar animate-in fade-in flex-1 space-y-1 overflow-y-auto bg-surface p-4 duration-500',
+        fieldTab !== null &&
+          'fb-compact flex flex-col gap-2.5 space-y-0 bg-surface-muted p-0 pb-4',
+      )}
+    >
+      {fieldTab !== null && (
+        <div className='sticky top-0 z-10 shrink-0 border-b border-gray-3 bg-surface'>
+          <Tabs
+            color='primary'
+            listClassName='flex-nowrap gap-1 overflow-x-auto px-3 [scrollbar-width:none]'
+            tabClassName='h-10 !px-2.5 whitespace-nowrap data-[active]:!text-primary-9 data-[active]:font-semibold'
+            value={fieldTab}
+            onChange={(v) => v && setSettingsTab(v as FieldSettingsTab)}
+          >
+            {settingsTabs.map((x) => (
+              <Tab key={x.id} label={x.label} value={x.id} />
+            ))}
+          </Tabs>
+        </div>
+      )}
+
+      {fieldTab === 'setup' && renderBasicsCard()}
+      {fieldTab === 'fill' && renderValueSourceCards()}
+      {fieldTab === 'fill' && isTable && (
+        <SettingsSection
+          icon='lucide:table-2'
+          isOpen
+          openTab={fieldTab}
+          tab='fill'
+          title='Fill this table'
+          onToggle={() => undefined}
+        >
+          {renderTableFill()}
+        </SettingsSection>
+      )}
+      {fieldTab === 'rules' && (
+        <FieldRulesList
+          fieldLabel={activeQuestion.label || ''}
+          lockTargets={requiredLockRuleTargets}
+          showTargets={showRuleTargets}
+          valueOptions={activeFieldOptions}
+          rules={{
+            enableSettings: activeQuestion.settings.validation.enableSettings,
+            mandatorySettings:
+              activeQuestion.settings.validation.mandatorySettings,
+            readonlySettings:
+              activeQuestion.settings.validation.readonlySettings,
+          }}
+          onChange={(patch) => updateNested('validation', patch)}
+        />
+      )}
+
       {/* 1. GENERAL SETUP SECTION */}
       <SettingsSection
         icon='lucide:settings-2'
         isOpen={openSetup}
+        openTab={fieldTab}
+        // The new UI shows these settings as the Basics and Display cards.
+        tab={[]}
         title='Field setup'
         variant='premium'
         onToggle={() => setOpenSetup(!openSetup)}
@@ -1602,7 +2886,18 @@ const QuestionSettings = ({
         isPassword) && (
         <SettingsSection
           isOpen={openSpecific}
-          title='Field options'
+          openTab={fieldTab}
+          // Date and time options are all fill settings, on Fill data.
+          tab={isDate || isDateTime || isTime ? [] : undefined}
+          title={
+            fieldTab === null
+              ? 'Field options'
+              : isSelect
+                ? 'Choices'
+                : isTable
+                  ? 'Columns'
+                  : 'Field options'
+          }
           variant='premium'
           icon={
             isDate
@@ -1626,142 +2921,31 @@ const QuestionSettings = ({
           <div className='animate-in fade-in slide-in-from-bottom-2 space-y-4 duration-300'>
             {isShortText && (
               <div className='space-y-4'>
-                <SettingRow
-                  help='Choose how this starts: empty, a fixed value, today, or copied from another field.'
-                  label='Start with'
-                >
-                  <InputSelect
-                    options={fillValueOptions}
-                    placeholder='How this field is pre-filled'
-                    value={
-                      fillValueOptions.find(
-                        (o) =>
-                          o.id ===
-                          (activeQuestion.settings.specific.fillValueType ||
-                            'CUSTOM'),
-                      ) || fillValueOptions[0]
-                    }
-                    onChange={(val) =>
-                      val && updateNested('specific', { fillValueType: val.id })
-                    }
-                  />
-                </SettingRow>
-
-                {(activeQuestion.settings.specific.fillValueType ||
-                  'CUSTOM') === 'CUSTOM' && (
-                  <InputText
-                    description='The text this field starts with.'
-                    label='Starting text'
-                    placeholder='Static text to pre-fill'
-                    value={
-                      activeQuestion.settings.specific.customDefaultValue || ''
-                    }
-                    onChange={(val: string) =>
-                      updateNested('specific', { customDefaultValue: val })
-                    }
-                  />
-                )}
-
-                {activeQuestion.settings.specific.fillValueType ===
-                  'AUTO_GENERATE' && (
-                  <div className='grid grid-cols-2 gap-2'>
-                    <InputText
-                      description='Shown in front of what people type, for example $.'
-                      label='Text before the value'
-                      placeholder='e.g. Form'
-                      value={
-                        activeQuestion.settings.specific.autoGenerateValue
-                          ?.prefix || ''
-                      }
-                      onChange={(v: string) =>
-                        updateNested('specific', {
-                          autoGenerateValue: {
-                            ...activeQuestion.settings.specific
-                              .autoGenerateValue,
-                            prefix: v,
-                          },
-                        })
-                      }
-                    />
+                {fieldTab === null && (
+                  <>
                     <SettingRow
-                      help='Shown after what people type, for example kg.'
-                      label='Text after the value'
+                      help='Choose how this starts: empty, a fixed value, today, or copied from another field.'
+                      label='Start with'
                     >
                       <InputSelect
-                        options={autoGenerateSuffixOptions}
+                        options={fillValueOptions}
+                        placeholder='How this field is pre-filled'
                         value={
-                          autoGenerateSuffixOptions.find(
+                          fillValueOptions.find(
                             (o) =>
                               o.id ===
-                              activeQuestion.settings.specific.autoGenerateValue
-                                ?.suffix,
-                          ) || autoGenerateSuffixOptions[0]
+                              (activeQuestion.settings.specific.fillValueType ||
+                                'CUSTOM'),
+                          ) || fillValueOptions[0]
                         }
                         onChange={(val) =>
                           val &&
-                          updateNested('specific', {
-                            autoGenerateValue: {
-                              ...activeQuestion.settings.specific
-                                .autoGenerateValue,
-                              suffix: val.id,
-                            },
-                          })
+                          updateNested('specific', { fillValueType: val.id })
                         }
                       />
                     </SettingRow>
-                  </div>
-                )}
-
-                {activeQuestion.settings.specific.fillValueType ===
-                  'CURRENT_YEAR' && (
-                  <SettingRow
-                    help='Calendar year (Jan to Dec) or financial year (Apr to Mar).'
-                    label='Year type'
-                  >
-                    <SegmentedControl
-                      size='xs'
-                      fullWidth
-                      data={[
-                        { label: 'Calendar Year', value: 'CALENDER_YEAR' },
-                        { label: 'Financial Year', value: 'FINANCIAL_YEAR' },
-                      ]}
-                      value={
-                        activeQuestion.settings.specific.yearType ||
-                        'CALENDER_YEAR'
-                      }
-                      onChange={(v) =>
-                        updateNested('specific', { yearType: v })
-                      }
-                    />
-                  </SettingRow>
-                )}
-
-                {activeQuestion.settings.specific.fillValueType === 'MASTER' &&
-                  renderMasterFillConfig()}
-
-                {activeQuestion.settings.specific.fillValueType ===
-                  'ASSIGN_PARENT_FIELD' &&
-                  renderParentFieldFillConfig(['SHORT_TEXT', 'SINGLE_SELECT'])}
-
-                {[
-                  'USER_EMAIL',
-                  'USER_NAME',
-                  'LOGIN_NAME',
-                  'REQUEST_NO',
-                ].includes(
-                  activeQuestion.settings.specific.fillValueType || '',
-                ) && (
-                  <div className='text-11 text-gray-9'>
-                    {
-                      fillValueOptions.find(
-                        (o) =>
-                          o.id ===
-                          activeQuestion.settings.specific.fillValueType,
-                      )?.name
-                    }{' '}
-                    is populated automatically at runtime — no further setup
-                    needed.
-                  </div>
+                    {renderTextFillDetails()}
+                  </>
                 )}
 
                 <Divider className='border-dashed border-gray-3' />
@@ -1836,26 +3020,12 @@ const QuestionSettings = ({
                   </div>
                 )}
 
-                <Divider className='border-dashed border-gray-3' />
-
-                <div className='flex items-center justify-between gap-3'>
-                  <div>
-                    <div className='text-xs font-bold text-gray-13'>
-                      Read Values from QR Code
-                    </div>
-                    <div className='text-11 text-gray-9'>
-                      Show a scan button beside the field
-                    </div>
-                  </div>
-                  <InputSwitch
-                    checked={activeQuestion.settings.specific.qrValue || false}
-                    onChange={(checked) =>
-                      updateNested('specific', { qrValue: checked })
-                    }
-                  />
-                </div>
-                {activeQuestion.settings.specific.qrValue &&
-                  renderQrScanFormatConfig()}
+                {fieldTab === null && (
+                  <>
+                    <Divider className='border-dashed border-gray-3' />
+                    {renderTextQr()}
+                  </>
+                )}
               </div>
             )}
 
@@ -1916,7 +3086,9 @@ const QuestionSettings = ({
                     }
                     onChange={(val) =>
                       val &&
-                      updateNested('specific', { currencyOptionsType: val.id })
+                      updateNested('specific', {
+                        currencyOptionsType: val.id,
+                      })
                     }
                   />
                 </SettingRow>
@@ -2242,7 +3414,9 @@ const QuestionSettings = ({
                               false
                             }
                             onChange={(checked) =>
-                              updateNested('specific', { showAllData: checked })
+                              updateNested('specific', {
+                                showAllData: checked,
+                              })
                             }
                           />
                         </div>
@@ -2641,7 +3815,10 @@ const QuestionSettings = ({
                         placeholder='Select dynamic default'
                         options={[
                           { id: 'NONE', name: 'None' },
-                          { id: 'USER_EMAIL', name: "Logged in user's email" },
+                          {
+                            id: 'USER_EMAIL',
+                            name: "Logged in user's email",
+                          },
                           {
                             id: 'USER_NAME',
                             name: "Logged in user's full name",
@@ -2773,7 +3950,9 @@ const QuestionSettings = ({
                             .separateOptionsUsing || 'NEWLINE'
                         }
                         onChange={(v) =>
-                          updateNested('specific', { separateOptionsUsing: v })
+                          updateNested('specific', {
+                            separateOptionsUsing: v,
+                          })
                         }
                       />
                     </div>
@@ -2794,6 +3973,13 @@ const QuestionSettings = ({
                         })
                       }
                     />
+                    {fieldTab !== null && (
+                      <div className='text-11 text-gray-9'>
+                        {typedChoiceCount === 1
+                          ? '1 choice'
+                          : `${typedChoiceCount} choices`}
+                      </div>
+                    )}
 
                     {/* Custom Default Value Picker */}
                     <SettingRow
@@ -3447,7 +4633,8 @@ const QuestionSettings = ({
                   )}
                 </div>
 
-                {activeQuestion.type === 'NUMBER' &&
+                {fieldTab === null &&
+                  activeQuestion.type === 'NUMBER' &&
                   renderFillSourceSelector([
                     'NUMBER',
                     'COUNTER',
@@ -3455,7 +4642,7 @@ const QuestionSettings = ({
                     'CURRENCY_AMOUNT',
                   ])}
 
-                {isFillCustom && (
+                {fieldTab === null && isFillCustom && (
                   <div className='space-y-3 rounded-lg border border-gray-2 bg-surface p-3'>
                     <div className='flex items-center justify-between gap-3'>
                       <div className='text-xs font-bold text-gray-12'>
@@ -3480,64 +4667,9 @@ const QuestionSettings = ({
                         }
                       />
                     </div>
-                    {activeQuestion.settings.specific.autoGenerateValue
-                      ?.enabled ? (
-                      <div className='mt-2 grid grid-cols-2 gap-2'>
-                        <InputText
-                          description='Shown in front of what people type, for example $.'
-                          label='Text before the value'
-                          placeholder='e.g. INV-'
-                          value={
-                            activeQuestion.settings.specific.autoGenerateValue
-                              ?.prefix || ''
-                          }
-                          onChange={(v) =>
-                            updateNested('specific', {
-                              autoGenerateValue: {
-                                ...activeQuestion.settings.specific
-                                  .autoGenerateValue,
-                                prefix: v,
-                              },
-                            })
-                          }
-                        />
-                        <InputText
-                          description='Shown after what people type, for example kg.'
-                          label='Text after the value'
-                          placeholder='e.g. -2024'
-                          value={
-                            activeQuestion.settings.specific.autoGenerateValue
-                              ?.suffix || ''
-                          }
-                          onChange={(v) =>
-                            updateNested('specific', {
-                              autoGenerateValue: {
-                                ...activeQuestion.settings.specific
-                                  .autoGenerateValue,
-                                suffix: v,
-                              },
-                            })
-                          }
-                        />
-                      </div>
-                    ) : (
-                      <SettingRow
-                        help='What this field shows when the form first opens.'
-                        label='Starting value'
-                      >
-                        <NumberInput
-                          placeholder='Enter starting value'
-                          size='xs'
-                          value={
-                            activeQuestion.settings.specific
-                              .customDefaultValue || undefined
-                          }
-                          onChange={(v) =>
-                            updateNested('specific', { customDefaultValue: v })
-                          }
-                        />
-                      </SettingRow>
-                    )}
+                    {activeQuestion.settings.specific.autoGenerateValue?.enabled
+                      ? renderNumberAutoFields()
+                      : renderNumberStartValue()}
                   </div>
                 )}
 
@@ -3560,15 +4692,18 @@ const QuestionSettings = ({
                   />
                 </div>
 
-                {activeQuestion.type === 'NUMBER' && renderQrToggle()}
+                {fieldTab === null &&
+                  activeQuestion.type === 'NUMBER' &&
+                  renderQrToggle()}
               </div>
             )}
 
             {(isDate || isDateTime) && (
               <div className='space-y-4'>
-                {renderFillSourceSelector(['DATE', 'DATE_TIME'])}
+                {fieldTab === null &&
+                  renderFillSourceSelector(['DATE', 'DATE_TIME'])}
 
-                {isFillCustom && (
+                {fieldTab === null && isFillCustom && (
                   <>
                     <SettingRow
                       help='Choose how the starting value is set: empty, a fixed value, today, or copied from another field.'
@@ -3595,162 +4730,25 @@ const QuestionSettings = ({
                     </SettingRow>
 
                     {activeQuestion.settings.specific.dateDefaultValueType ===
-                      'SHIFT_DATE' && (
-                      <div className='grid grid-cols-2 gap-2 rounded-lg border border-gray-3 bg-surface p-3'>
-                        <SettingRow
-                          help='The Time field holding when the shift starts.'
-                          label='Shift start'
-                        >
-                          {pickTimeField('shiftStartFieldId', 'specific')}
-                        </SettingRow>
-                        <SettingRow
-                          help='The Time field holding when the shift ends.'
-                          label='Shift end'
-                        >
-                          {pickTimeField('shiftEndFieldId', 'specific')}
-                        </SettingRow>
-                        <SettingRow
-                          help='Leave the date empty for the person to pick while this field has one of these values, e.g. Shift = Shift 2.'
-                          label='Leave empty when'
-                        >
-                          <InputSelect
-                            placeholder='Any field (optional)'
-                            clearable
-                            searchable
-                            options={allQuestions
-                              .filter((q) => q.id !== activeQuestion.id)
-                              .map((q) => ({
-                                id: q.id,
-                                name: q.label || q.id,
-                              }))}
-                            value={
-                              allQuestions
-                                .filter(
-                                  (q) =>
-                                    q.id ===
-                                    activeQuestion.settings.specific
-                                      .shiftSkipFieldId,
-                                )
-                                .map((q) => ({
-                                  id: q.id,
-                                  name: q.label || q.id,
-                                }))[0] || null
-                            }
-                            onChange={(val) =>
-                              updateNested('specific', {
-                                shiftSkipFieldId: val ? val.id : '',
-                              })
-                            }
-                          />
-                        </SettingRow>
-                        <SettingRow
-                          help='One value, or several separated by commas.'
-                          label='Equals'
-                        >
-                          <InputText
-                            placeholder='e.g. Shift 2'
-                            value={
-                              activeQuestion.settings.specific.shiftSkipValue ||
-                              ''
-                            }
-                            onChange={(v) =>
-                              updateNested('specific', { shiftSkipValue: v })
-                            }
-                          />
-                        </SettingRow>
-                      </div>
-                    )}
+                      'SHIFT_DATE' && renderDateShift()}
 
                     {activeQuestion.settings.specific.dateDefaultValueType ===
-                      'CUSTOM' && (
-                      <div className='rounded-lg border border-gray-3 bg-surface p-3'>
-                        <label className={settingLabelClass}>
-                          {isDateTime ? 'Fixed date and time' : 'Fixed date'}
-                        </label>
-                        <input
-                          className='w-full rounded border border-gray-3 bg-surface px-2 py-1 text-sm outline-none focus:border-primary-8'
-                          type={isDateTime ? 'datetime-local' : 'date'}
-                          value={
-                            activeQuestion.settings.specific.defaultValue || ''
-                          }
-                          onChange={(e) =>
-                            updateNested('specific', {
-                              defaultValue: e.target.value,
-                            })
-                          }
-                        />
-                      </div>
-                    )}
+                      'CUSTOM' && renderDateFixed()}
 
                     {activeQuestion.settings.specific.dateDefaultValueType ===
-                      'PARENT_FIELD' && (
-                      <div className='space-y-3 rounded-lg border border-gray-2 bg-surface p-3'>
-                        <SettingRow
-                          help='The date follows the date in the field you pick.'
-                          label='Copy the answer from another field'
-                        >
-                          <InputSelect
-                            options={dateFieldOptions}
-                            placeholder='Select the field to copy from'
-                            value={
-                              dateFieldOptions.find(
-                                (o) =>
-                                  o.id ===
-                                  (activeQuestion.settings.specific
-                                    .parentDateFieldId ||
-                                    // older forms only have this name
-                                    (
-                                      activeQuestion.settings.specific as {
-                                        parentDateField?: string
-                                      }
-                                    ).parentDateField),
-                              ) || null
-                            }
-                            onChange={(val) =>
-                              updateNested('specific', {
-                                parentDateFieldId: val?.id || '',
-                              })
-                            }
-                          />
-                        </SettingRow>
-                        <div className='flex items-center gap-2'>
-                          <SettingRow
-                            help='Move the copied date forward by this many days. Use a negative number to go back.'
-                            label='Days to add or subtract'
-                          >
-                            <NumberInput
-                              className='flex-1'
-                              placeholder='0'
-                              size='xs'
-                              value={
-                                activeQuestion.settings.specific
-                                  .parentDateOffset || 0
-                              }
-                              onChange={(v) =>
-                                updateNested('specific', {
-                                  parentDateOffset: v,
-                                })
-                              }
-                            />
-                          </SettingRow>
-                          <div className='mt-5 text-xs text-gray-9 italic'>
-                            (+ For Future, - For Past)
-                          </div>
-                        </div>
-                      </div>
-                    )}
+                      'PARENT_FIELD' && renderDateParent()}
                   </>
                 )}
 
-                {renderQrToggle()}
+                {fieldTab === null && renderQrToggle()}
               </div>
             )}
 
             {isTime && (
               <div className='space-y-4'>
-                {renderFillSourceSelector(['TIME'])}
+                {fieldTab === null && renderFillSourceSelector(['TIME'])}
 
-                {isFillCustom && (
+                {fieldTab === null && isFillCustom && (
                   <>
                     <SettingRow
                       help='Choose how the starting value is set: empty, a fixed value, today, or copied from another field.'
@@ -3777,25 +4775,7 @@ const QuestionSettings = ({
                     </SettingRow>
 
                     {activeQuestion.settings.specific.timeDefaultValueType ===
-                      'CUSTOM' && (
-                      <div className='rounded-lg border border-gray-3 bg-surface p-3'>
-                        <label className={settingLabelClass}>
-                          Pick Fixed Time
-                        </label>
-                        <input
-                          className='w-full rounded border border-gray-3 bg-surface px-2 py-1 text-sm outline-none focus:border-primary-8'
-                          type='time'
-                          value={
-                            activeQuestion.settings.specific.defaultValue || ''
-                          }
-                          onChange={(e) =>
-                            updateNested('specific', {
-                              defaultValue: e.target.value,
-                            })
-                          }
-                        />
-                      </div>
-                    )}
+                      'CUSTOM' && renderTimeFixed()}
                   </>
                 )}
               </div>
@@ -4000,585 +4980,36 @@ const QuestionSettings = ({
                       )}
                     </div>
 
-                    <Divider className='border-dashed border-gray-3' />
-
-                    <button
-                      className='flex w-full items-center justify-between rounded-lg py-1 text-left transition-colors outline-none hover:text-accent-primary focus-visible:ring-2 focus-visible:ring-primary-6'
-                      type='button'
-                      onClick={() => setShowTableAdvanced(!showTableAdvanced)}
-                    >
-                      <span className='text-13 font-medium text-gray-11'>
-                        Row & export options
-                      </span>
-                      <Icon
-                        height={14}
-                        name='lucide:chevron-down'
-                        width={14}
-                        className={cn(
-                          'text-gray-9 transition-transform duration-200',
-                          showTableAdvanced && 'rotate-180',
-                        )}
-                      />
-                    </button>
-
-                    {showTableAdvanced && (
+                    {fieldTab === null && (
                       <>
-                        {/* Row Management */}
-                        <div className='space-y-4'>
-                          <SettingRow
-                            help='Users add rows as needed, the table has a fixed number of rows, or the number comes from a Number field in this form.'
-                            label='How rows are added'
-                          >
-                            <SegmentedControl
-                              className='bg-surface'
-                              size='xs'
-                              fullWidth
-                              data={[
-                                { label: 'On Demand', value: 'ON_DEMAND' },
-                                { label: 'Fixed Rows', value: 'FIXED' },
-                                { label: 'From a field', value: 'FROM_FIELD' },
-                              ]}
-                              value={
-                                activeQuestion.settings.specific.rowsType ||
-                                'ON_DEMAND'
-                              }
-                              onChange={(v) =>
-                                updateNested('specific', {
-                                  rowsType: v as
-                                    'ON_DEMAND' | 'FIXED' | 'FROM_FIELD',
-                                })
-                              }
-                            />
-                          </SettingRow>
-
-                          {activeQuestion.settings.specific.rowsType ===
-                            'FROM_FIELD' &&
-                            (() => {
-                              // Section name added, so fields with the same
-                              // label in different sections can be told apart
-                              const numberFields = (panels ?? []).flatMap((p) =>
-                                (p.fields ?? [])
-                                  .filter(
-                                    (q) =>
-                                      q.id !== activeQuestion.id &&
-                                      ['NUMBER', 'COUNTER'].includes(
-                                        String(q.type),
-                                      ),
-                                  )
-                                  .map((q) => ({
-                                    id: String(q.id),
-                                    name: p.settings?.title
-                                      ? `${q.label || q.id} (${p.settings.title})`
-                                      : String(q.label || q.id),
-                                  })),
-                              )
-                              const sourceId =
-                                activeQuestion.settings.specific
-                                  .rowCountFieldId || ''
-                              const prefixPlaceholder = (() => {
-                                const first = String(
-                                  tableColumns[0]?.name || '',
-                                ).trim()
-                                return first
-                                  ? first.charAt(0).toUpperCase() +
-                                      first.slice(1)
-                                  : 'Row'
-                              })()
-                              return (
-                                <>
-                                  <InputSelect
-                                    description='The table shows one row for each, e.g. 4 gives 4 rows.'
-                                    label='Number of rows comes from'
-                                    options={numberFields}
-                                    placeholder={
-                                      numberFields.length
-                                        ? 'Select a number field'
-                                        : 'Add a Number field to this form first'
-                                    }
-                                    value={
-                                      numberFields.find(
-                                        (o) => o.id === sourceId,
-                                      ) || null
-                                    }
-                                    onChange={(v) =>
-                                      updateNested('specific', {
-                                        rowCountFieldId: v?.id || '',
-                                      })
-                                    }
-                                  />
-                                  <SettingRow
-                                    help={`Each row is named this plus its number: ${prefixPlaceholder} 1, ${prefixPlaceholder} 2…`}
-                                    label='Row name'
-                                  >
-                                    <InputText
-                                      placeholder={prefixPlaceholder}
-                                      value={
-                                        activeQuestion.settings.specific
-                                          .rowLabelPrefix || ''
-                                      }
-                                      onChange={(val: string) =>
-                                        updateNested('specific', {
-                                          rowLabelPrefix: val,
-                                        })
-                                      }
-                                    />
-                                  </SettingRow>
-                                  <SettingSwitchRow
-                                    help='People can fill one row for all, or untick it to fill each row.'
-                                    title='Show "Same for all" option'
-                                    checked={
-                                      activeQuestion.settings.specific
-                                        .allowSameForAllRows !== false
-                                    }
-                                    onChange={(v) =>
-                                      updateNested('specific', {
-                                        allowSameForAllRows: v,
-                                      })
-                                    }
-                                  />
-                                </>
-                              )
-                            })()}
-
-                          {activeQuestion.settings.specific.rowsType ===
-                            'FIXED' && (
-                            <>
-                              <SettingRow
-                                help='How many rows the table always shows.'
-                                label='Number of rows'
-                              >
-                                <NumberInput
-                                  max={100}
-                                  min={1}
-                                  size='xs'
-                                  value={
-                                    activeQuestion.settings.specific
-                                      .fixedRowCount || 5
-                                  }
-                                  onChange={(v) =>
-                                    updateNested('specific', {
-                                      fixedRowCount: v,
-                                    })
-                                  }
-                                />
-                              </SettingRow>
-
-                              <div className='space-y-2 rounded-lg border border-dashed border-gray-3 p-2.5'>
-                                <label className={settingLabelClass}>
-                                  Row Labels (optional)
-                                </label>
-                                <div className='text-11 text-gray-9'>
-                                  Pre-fill a static label for each frozen row
-                                  (e.g. "Director Approval", "Finance Review")
-                                  instead of just a row number.
-                                </div>
-                                {Array.from({
-                                  length:
-                                    activeQuestion.settings.specific
-                                      .fixedRowCount || 5,
-                                }).map((_, rowLabelIdx) => {
-                                  const labels: any[] =
-                                    activeQuestion.settings.specific
-                                      .tableFixedRowLabels || []
-                                  const currentEntry = labels[rowLabelIdx]
-                                  const labelCol = tableColumns.find(
-                                    (c) => c.type === 'LABEL',
-                                  )
-                                  const labelVal =
-                                    typeof currentEntry === 'string'
-                                      ? currentEntry
-                                      : currentEntry &&
-                                          typeof currentEntry === 'object'
-                                        ? (labelCol
-                                            ? currentEntry[labelCol.id]
-                                            : currentEntry.label) || ''
-                                        : ''
-
-                                  return (
-                                    <InputText
-                                      key={rowLabelIdx}
-                                      placeholder={`Row ${rowLabelIdx + 1}`}
-                                      value={labelVal}
-                                      onChange={(val: string) => {
-                                        const next = [...labels]
-                                        if (
-                                          currentEntry &&
-                                          typeof currentEntry === 'object' &&
-                                          labelCol
-                                        ) {
-                                          next[rowLabelIdx] = {
-                                            ...currentEntry,
-                                            [labelCol.id]: val,
-                                          }
-                                        } else {
-                                          next[rowLabelIdx] = val
-                                        }
-                                        updateNested('specific', {
-                                          tableFixedRowLabels: next,
-                                        })
-                                      }}
-                                    />
-                                  )
-                                })}
-                              </div>
-                            </>
-                          )}
-
-                          <InputSelect
-                            description='Let users select no rows, one row, or many rows.'
-                            label='Row selection'
-                            options={[
-                              { id: 'NONE', name: 'None' },
-                              { id: 'SINGLE', name: 'Single Row' },
-                              { id: 'MULTIPLE', name: 'Multiple Rows' },
-                            ]}
-                            value={{
-                              id:
-                                activeQuestion.settings.specific.rowSelection ||
-                                'NONE',
-                              name:
-                                activeQuestion.settings.specific
-                                  .rowSelection === 'MULTIPLE'
-                                  ? 'Multiple Rows'
-                                  : activeQuestion.settings.specific
-                                        .rowSelection === 'SINGLE'
-                                    ? 'Single Row'
-                                    : 'None',
-                            }}
-                            onChange={(v) =>
-                              v &&
-                              updateNested('specific', { rowSelection: v.id })
-                            }
-                          />
-
-                          <SettingRow label='Table layout'>
-                            <SegmentedControl
-                              className='bg-surface'
-                              size='xs'
-                              fullWidth
-                              data={[
-                                { label: 'Normal (Grid)', value: 'NORMAL' },
-                                {
-                                  label: 'Advance (Card Rows)',
-                                  value: 'ADVANCE',
-                                },
-                              ]}
-                              value={
-                                activeQuestion.settings.specific
-                                  .tableViewMode || 'NORMAL'
-                              }
-                              onChange={(v) =>
-                                updateNested('specific', { tableViewMode: v })
-                              }
-                            />
-                            <div className='text-11 text-gray-9'>
-                              Advance view switches each row to a vertical card
-                              form — better for mobile or many columns.
-                              Automatically used when a column is a File/Image
-                              Upload, even if Normal is selected here.
-                            </div>
-                          </SettingRow>
-                        </div>
-
                         <Divider className='border-dashed border-gray-3' />
-
-                        {/* Bulk Actions & View */}
-                        <div className='space-y-3'>
-                          <SettingSwitchRow
-                            help='Let people upload rows from a file or download the table.'
-                            title='Allow import and export'
-                            checked={Boolean(
-                              activeQuestion.settings.specific
-                                .importExportEnabled ||
-                              activeQuestion.settings.specific.importOption,
-                            )}
-                            onChange={(v) =>
-                              updateNested('specific', {
-                                importExportEnabled: v,
-                                importOption: v,
-                              })
-                            }
-                          />
-                          <SettingSwitchRow
-                            help='Show a total row at the bottom of the table.'
-                            title='Show table totals'
-                            checked={
-                              activeQuestion.settings.specific.showSummaryRow ||
-                              false
-                            }
-                            onChange={(v) =>
-                              updateNested('specific', { showSummaryRow: v })
-                            }
-                          />
-                          <SettingSwitchRow
-                            help='Show a scan button that fills the table from a QR code or barcode.'
-                            title='Fill from QR or barcode scan'
-                            checked={
-                              activeQuestion.settings.specific.qrCodeEnabled ||
-                              false
-                            }
-                            onChange={(v) =>
-                              updateNested('specific', { qrCodeEnabled: v })
-                            }
-                          />
-                        </div>
-
-                        <Divider className='border-dashed border-gray-3' />
-
-                        {/* Master Table Sync */}
-                        <div className='space-y-3'>
-                          <SettingSwitchRow
-                            help='When another field changes, look up its master row and fill this table.'
-                            title='Fill from a master form'
-                            checked={
-                              activeQuestion.settings.specific.fillValueType ===
-                              'MASTER'
-                            }
-                            onChange={(checked) =>
-                              updateNested('specific', {
-                                fillValueType: checked ? 'MASTER' : 'CUSTOM',
-                              })
-                            }
-                          />
-
-                          {activeQuestion.settings.specific.fillValueType ===
-                            'MASTER' && (
-                            <div className='space-y-3 rounded-lg border border-gray-3 bg-surface p-3'>
-                              <SettingRow
-                                help='The answer in this field decides which master row is used.'
-                                label='Field that picks the master row'
-                              >
-                                <InputSelect
-                                  placeholder='The field that picks the master row'
-                                  options={allQuestions
-                                    .filter((q) => q.id !== activeQuestion.id)
-                                    .map((q) => ({
-                                      id: q.id,
-                                      name: q.label || 'Untitled Field',
-                                    }))}
-                                  value={
-                                    allQuestions
-                                      .map((q) => ({
-                                        id: q.id,
-                                        name: q.label || 'Untitled Field',
-                                      }))
-                                      .find(
-                                        (q) =>
-                                          q.id ===
-                                          activeQuestion.settings.specific
-                                            .masterFormParentColumn,
-                                      ) || null
-                                  }
-                                  onChange={(val) =>
-                                    updateNested('specific', {
-                                      masterFormParentColumn: val?.id || '',
-                                    })
-                                  }
-                                />
-                              </SettingRow>
-                              <SettingRow
-                                help='The table (Settings > Tables) this comes from. It holds reference data like vendors or purchase orders.'
-                                label='Table'
-                              >
-                                <InputSelect
-                                  options={masterForms}
-                                  placeholder='Select a table'
-                                  value={
-                                    masterForms.find(
-                                      (f: any) =>
-                                        String(f.id) ===
-                                        String(currentMasterFormId),
-                                    ) || null
-                                  }
-                                  onChange={(val) =>
-                                    updateNested('specific', {
-                                      masterFormId: val?.id || '',
-                                      masterFormTableColumns: [],
-                                    })
-                                  }
-                                />
-                              </SettingRow>
-
-                              <div className='space-y-2.5 border-t border-border-default pt-3'>
-                                <div className='flex items-center justify-between'>
-                                  <label className={settingLabelClass}>
-                                    Which master column fills which table column
-                                  </label>
-                                  <button
-                                    className='flex cursor-pointer items-center gap-1 text-[10px] font-bold text-accent-primary hover:underline'
-                                    type='button'
-                                    onClick={() => {
-                                      const current =
-                                        activeQuestion.settings.specific
-                                          .masterFormTableColumns || []
-                                      updateNested('specific', {
-                                        masterFormTableColumns: [
-                                          ...current,
-                                          {
-                                            id: generateId(),
-                                            masterColumn: '',
-                                            tableColumn: '',
-                                          },
-                                        ],
-                                      })
-                                    }}
-                                  >
-                                    <Icon
-                                      height={10}
-                                      name='lucide:plus'
-                                      width={10}
-                                    />
-                                    Add Row
-                                  </button>
-                                </div>
-
-                                {(
-                                  activeQuestion.settings.specific
-                                    .masterFormTableColumns || []
-                                ).map((row, mIdx) => (
-                                  <div
-                                    className='flex items-center gap-2'
-                                    key={row.id}
-                                  >
-                                    <InputSelect
-                                      placeholder='Table Column'
-                                      options={tableColumns.map((c) => ({
-                                        id: c.id,
-                                        name: c.name || 'Column',
-                                      }))}
-                                      value={
-                                        tableColumns
-                                          .map((c) => ({
-                                            id: c.id,
-                                            name: c.name || 'Column',
-                                          }))
-                                          .find(
-                                            (c) => c.id === row.tableColumn,
-                                          ) || null
-                                      }
-                                      onChange={(val) => {
-                                        const current = [
-                                          ...(activeQuestion.settings.specific
-                                            .masterFormTableColumns || []),
-                                        ]
-                                        current[mIdx] = {
-                                          ...current[mIdx],
-                                          tableColumn: val?.id
-                                            ? String(val.id)
-                                            : '',
-                                        }
-                                        updateNested('specific', {
-                                          masterFormTableColumns: current,
-                                        })
-                                      }}
-                                    />
-                                    <Icon
-                                      className='shrink-0 text-gray-8'
-                                      height={12}
-                                      name='lucide:arrow-left'
-                                      width={12}
-                                    />
-                                    <InputSelect
-                                      options={masterColumns}
-                                      placeholder='Select a master column'
-                                      value={
-                                        masterColumns.find(
-                                          (c: any) => c.id === row.masterColumn,
-                                        ) || null
-                                      }
-                                      onChange={(val) => {
-                                        const current = [
-                                          ...(activeQuestion.settings.specific
-                                            .masterFormTableColumns || []),
-                                        ]
-                                        current[mIdx] = {
-                                          ...current[mIdx],
-                                          masterColumn: val?.id
-                                            ? String(val.id)
-                                            : '',
-                                        }
-                                        updateNested('specific', {
-                                          masterFormTableColumns: current,
-                                        })
-                                      }}
-                                    />
-                                    <IconButton
-                                      color='red'
-                                      icon='lucide:trash-2'
-                                      size='xs'
-                                      title='Delete mapping'
-                                      variant='ghost'
-                                      onClick={() => {
-                                        const current = (
-                                          activeQuestion.settings.specific
-                                            .masterFormTableColumns || []
-                                        ).filter((_, idx) => idx !== mIdx)
-                                        updateNested('specific', {
-                                          masterFormTableColumns: current,
-                                        })
-                                      }}
-                                    />
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-
-                        <Divider className='border-dashed border-gray-3' />
-
-                        {/* AI Line-Item Extraction */}
-                        <SettingRow
-                          help='Read an uploaded document and add its line items as table rows.'
-                          label='Fill table rows from a document'
+                        <button
+                          className='flex w-full items-center justify-between rounded-lg py-1 text-left transition-colors outline-none hover:text-accent-primary focus-visible:ring-2 focus-visible:ring-primary-6'
+                          type='button'
+                          onClick={() =>
+                            setShowTableAdvanced(!showTableAdvanced)
+                          }
                         >
-                          <InputSelect
-                            placeholder='Select a File Upload field'
-                            clearable
-                            options={allQuestions
-                              .filter(
-                                (q) =>
-                                  q?.id &&
-                                  (q.type === 'FILE_UPLOAD' ||
-                                    q.type === 'IMAGE_UPLOAD'),
-                              )
-                              .map((q) => ({
-                                id: q.id,
-                                name: q.label || 'Untitled Field',
-                              }))}
-                            value={
-                              activeQuestion.settings.aiSettings
-                                ?.lineItemSourceFieldId
-                                ? {
-                                    id: activeQuestion.settings.aiSettings
-                                      .lineItemSourceFieldId,
-                                    name:
-                                      allQuestions.find(
-                                        (q) =>
-                                          q.id ===
-                                          activeQuestion.settings.aiSettings
-                                            ?.lineItemSourceFieldId,
-                                      )?.label || 'Selected Field',
-                                  }
-                                : null
-                            }
-                            onChange={(v) =>
-                              updateQuestion(
-                                activeQuestion.id,
-                                (q: Question) => ({
-                                  ...q,
-                                  settings: {
-                                    ...q.settings,
-                                    aiSettings: {
-                                      ...q.settings.aiSettings,
-                                      lineItemSourceFieldId: v?.id,
-                                    },
-                                  },
-                                }),
-                              )
-                            }
+                          <span className='text-13 font-medium text-gray-11'>
+                            Row & export options
+                          </span>
+                          <Icon
+                            height={14}
+                            name='lucide:chevron-down'
+                            width={14}
+                            className={cn(
+                              'text-gray-9 transition-transform duration-200',
+                              showTableAdvanced && 'rotate-180',
+                            )}
                           />
-                        </SettingRow>
+                        </button>
+                        {showTableAdvanced && (
+                          <>
+                            {renderTableRows()}
+                            <Divider className='border-dashed border-gray-3' />
+                            {renderTableFill()}
+                          </>
+                        )}
                       </>
                     )}
                   </div>
@@ -4738,7 +5169,9 @@ const QuestionSettings = ({
                             : 'border-white shadow-sm',
                         )}
                         onClick={() =>
-                          updateNested('specific', { signaturePenColor: color })
+                          updateNested('specific', {
+                            signaturePenColor: color,
+                          })
                         }
                       />
                     ))}
@@ -4806,7 +5239,10 @@ const QuestionSettings = ({
                   <InputSelect
                     options={[
                       { id: 'SINGLE', name: 'Single Selection (Radio)' },
-                      { id: 'MULTIPLE', name: 'Multiple Selection (Checkbox)' },
+                      {
+                        id: 'MULTIPLE',
+                        name: 'Multiple Selection (Checkbox)',
+                      },
                     ]}
                     value={{
                       id:
@@ -4934,7 +5370,10 @@ const QuestionSettings = ({
                 >
                   <InputSelect
                     options={[
-                      { id: 'INTERNATIONAL', name: 'International (Freeform)' },
+                      {
+                        id: 'INTERNATIONAL',
+                        name: 'International (Freeform)',
+                      },
                       { id: 'SPECIFIC', name: 'Specific Country Format' },
                     ]}
                     value={{
@@ -4998,6 +5437,18 @@ const QuestionSettings = ({
         </SettingsSection>
       )}
 
+      {fieldTab === 'setup' && isTable && (
+        <SettingsSection
+          icon='lucide:rows-3'
+          isOpen
+          openTab={fieldTab}
+          title='Rows'
+          onToggle={() => undefined}
+        >
+          {renderTableRows()}
+        </SettingsSection>
+      )}
+
       {/* 3. VALIDATION SECTION */}
       {!isDivider &&
         (isShortText ||
@@ -5026,11 +5477,23 @@ const QuestionSettings = ({
           <SettingsSection
             icon='lucide:shield-check'
             isOpen={openValidation}
-            title='Validation rules'
+            openTab={fieldTab}
+            // The new UI's Rules tab shows these rules as one list.
+            tab='validation'
+            title={
+              fieldTab === 'rules'
+                ? 'Rules for other fields'
+                : 'Validation rules'
+            }
             variant='premium'
             onToggle={() => setOpenValidation(!openValidation)}
           >
-            <div className='animate-in fade-in slide-in-from-bottom-2 space-y-4 duration-300'>
+            <div
+              className={cn(
+                'animate-in fade-in slide-in-from-bottom-2 space-y-4 duration-300',
+                fieldTab === 'rules' && '[&>*:not([data-rules])]:hidden',
+              )}
+            >
               <div className='space-y-3 rounded-lg border border-accent-soft/10 bg-accent-soft/5 p-2'>
                 <SettingSwitchRow
                   help='Users must fill this in before they can submit.'
@@ -5822,7 +6285,14 @@ const QuestionSettings = ({
               )}
 
               {/* Conditional Rules (mandatorySettings & readonlySettings) */}
-              <div className='space-y-4 border-t border-gray-2 pt-4'>
+              <div
+                data-rules
+                className={cn(
+                  'space-y-4',
+                  fieldTab === null && 'border-t border-gray-2 pt-4',
+                  fieldTab === 'validation' && 'hidden',
+                )}
+              >
                 {/* Conditional Mandatory Rules */}
                 <div className='space-y-3 rounded-xl border border-gray-2 bg-surface p-3.5'>
                   <div className='flex items-center justify-between'>
@@ -6313,11 +6783,16 @@ const QuestionSettings = ({
           </SettingsSection>
         )}
 
+      {fieldTab === 'validation' && renderInstructionCard()}
+      {fieldTab === 'setup' && renderDisplayCard()}
+
       {/* 4. DATA LOOKUP SECTION */}
       {!isDivider && (isSelect || hasLookupSettings) && (
         <SettingsSection
           icon='lucide:database'
           isOpen={openLookup}
+          openTab={fieldTab}
+          tab='fill'
           title='Outside data lookup (for admins)'
           variant='premium'
           onToggle={() => setOpenLookup(!openLookup)}
@@ -6593,6 +7068,8 @@ const QuestionSettings = ({
         <SettingsSection
           icon='lucide:search'
           isOpen={openSearchField}
+          openTab={fieldTab}
+          tab='fill'
           title='Search Field Settings'
           variant='premium'
           onToggle={() => setOpenSearchField(!openSearchField)}
@@ -6901,6 +7378,7 @@ const QuestionSettings = ({
         <SettingsSection
           icon='lucide:palette'
           isOpen={openAppearance}
+          openTab={fieldTab}
           title='Appearance'
           variant='premium'
           onToggle={() => setOpenAppearance(!openAppearance)}
@@ -7009,6 +7487,8 @@ const QuestionSettings = ({
       <SettingsSection
         icon='lucide:zap'
         isOpen={openAdvanced}
+        openTab={fieldTab}
+        tab='setup'
         title='Advanced (for admins)'
         variant='premium'
         onToggle={() => setOpenAdvanced(!openAdvanced)}
@@ -7048,6 +7528,8 @@ const QuestionSettings = ({
         <SettingsSection
           icon='lucide:split'
           isOpen={openLogic}
+          openTab={fieldTab}
+          tab='rules'
           title='Show or hide this field or panels'
           variant='premium'
           onToggle={() => setOpenLogic(!openLogic)}
