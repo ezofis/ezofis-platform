@@ -270,7 +270,9 @@ public sealed class TemplatesController : ControllerBase
                 items.Add(new($"agent:{slug}", "agent", def?["name"]?.GetValue<string>() ?? slug));
             }
         }
-        return Ok(new { items });
+        // Without a saved design the copy is an empty item; the web app says so before it is made.
+        var hasDesign = row != null && SystemTemplateStore.Definition(row)?["json"] is not null;
+        return Ok(new { items, hasDesign });
     }
 
     /// <summary>The agents a workflow template's steps run, as saved with the template, so the web app can import a copy of each before the workflow is made.</summary>
@@ -301,7 +303,7 @@ public sealed class TemplatesController : ControllerBase
     {
         try
         {
-            // The catalog table is the only source: an empty table is an empty gallery.
+            // The catalog table is the only source; the store fills a new, empty one with the built-in cards.
             var rows = await _store.ListAsync(module, false, ct);
             return rows.Select(SystemTemplateStore.ToCard).ToList();
         }

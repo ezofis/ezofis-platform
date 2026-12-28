@@ -1,9 +1,10 @@
 import { useLingui } from '@lingui/react/macro'
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { type GatewayDecision, getGatewayDecisions } from '@/api/v6/staff'
 import Alert from '@/components/base/Alert'
 import Badge, { type BadgeColor } from '@/components/base/Badge'
+import InputText from '@/components/base/inputs/InputText'
 import cn from '@/utils/cn'
 import { type DecisionResult, decisionResult } from './helpers'
 import { card, h2, muted, td, th } from './styles'
@@ -28,11 +29,14 @@ const keep = (d: GatewayDecision, filter: Filter) =>
 const DecisionsTab = () => {
   const { t } = useLingui()
   const [filter, setFilter] = useState<Filter>('all')
+  const [tenant, setTenant] = useState('')
   const { data, error, isLoading } = useQuery({
-    queryKey: ['staff', 'ai-gateway', 'decisions'],
+    placeholderData: keepPreviousData,
+    queryKey: ['staff', 'ai-gateway', 'decisions', tenant.trim()],
     refetchInterval: 15_000,
     retry: false,
-    queryFn: () => getGatewayDecisions({ limit: 200 }),
+    queryFn: () =>
+      getGatewayDecisions({ limit: 200, tenant: tenant.trim() || undefined }),
   })
 
   const filters: { id: Filter; label: string }[] = [
@@ -68,6 +72,15 @@ const DecisionsTab = () => {
           <p className={muted}>
             {t`Which model was picked for each call and why. Prompts and answers are never stored.`}
           </p>
+        </div>
+        <div className='ml-auto w-72'>
+          <InputText
+            aria-label={t`Customer (tenant id)`}
+            placeholder={t`Filter by tenant id`}
+            value={tenant}
+            clearable
+            onChange={setTenant}
+          />
         </div>
         <div
           aria-label={t`Filter`}

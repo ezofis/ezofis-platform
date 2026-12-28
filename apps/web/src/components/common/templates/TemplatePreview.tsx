@@ -1,12 +1,17 @@
 import { useLingui } from '@lingui/react/macro'
-import type { SystemTemplate } from '@/api/v6/templates'
+import { useQuery } from '@tanstack/react-query'
+import { getTemplatePlan, type SystemTemplate } from '@/api/v6/templates'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import Modal from '@/components/base/Modal'
-import cn from '@/utils/cn'
+import Skeleton from '@/components/base/Skeleton'
 import { templateIcon } from './moduleTemplates'
-import { MODULE_ICON, useTemplatePlan } from './useTemplatePlan'
+import {
+  MODULE_ICON,
+  useTemplateOutcome,
+  useTemplatePlan,
+} from './useTemplatePlan'
 
 interface Props {
   template: SystemTemplate
@@ -46,8 +51,22 @@ const TemplatePreview = ({
 }: Props) => {
   const { t } = useLingui()
   const title = template.title
-  const { connected, finish, how, items, module, steps, settings } =
-    useTemplatePlan(template)
+  const { finish, how, module, steps } = useTemplatePlan(template)
+  const outcome = useTemplateOutcome(module)
+  const plan = useQuery({
+    queryKey: ['template-plan', template.module, template.id],
+    retry: false,
+    queryFn: () => getTemplatePlan(template),
+  })
+  const hasDesign = plan.data?.hasDesign === true
+  const items = plan.data?.items ?? []
+  const typeLabel = {
+    agent: t`AI agent`,
+    folder: t`Folder`,
+    form: t`Form`,
+    table: t`Table`,
+    workflow: t`Workflow`,
+  }
   return (
     <Modal width={560} opened onClose={onClose}>
       <div className='flex max-h-[85vh] flex-col'>
@@ -75,20 +94,7 @@ const TemplatePreview = ({
         <div className='min-h-0 flex-1 overflow-y-auto px-5 py-4'>
           <p className='text-14 text-gray-13'>{template.description}</p>
 
-          <div className='mt-4 grid grid-cols-3 gap-2'>
-            {[
-              [items.length, t`items created`],
-              [settings.length, t`settings applied`],
-              [finish.length, t`steps to finish`],
-            ].map(([n, label]) => (
-              <div className='rounded-lg bg-gray-2 p-3' key={String(label)}>
-                <p className='text-20 font-semibold text-gray-13'>{n}</p>
-                <p className='text-12 text-gray-10'>{label}</p>
-              </div>
-            ))}
-          </div>
-
-          <H>{t`How it works`}</H>
+          <H>{hasDesign ? t`How it works` : t`Suggested setup`}</H>
           {module === 'folders' ? (
             <ul className='space-y-1.5 rounded-lg bg-gray-2 p-3 text-13 text-gray-13'>
               {[title, ...steps].map((s, i) => (
@@ -123,52 +129,51 @@ const TemplatePreview = ({
           )}
 
           <H>{t`What gets created`}</H>
-          <ul className='space-y-2'>
-            {items.map((x) => (
-              <li
-                className='flex items-center gap-3 rounded-lg border border-gray-3 p-3'
-                key={x.name}
-              >
-                <span className='flex size-9 shrink-0 items-center justify-center rounded-lg bg-gray-2 text-gray-11'>
-                  <Icon className='size-5' name={x.icon} />
-                </span>
-                <div className='min-w-0 flex-1'>
-                  <p className='truncate text-14 font-medium text-gray-13'>
-                    {x.name}
-                  </p>
-                  <p className='text-12 text-gray-10'>{x.type}</p>
-                </div>
-                <span className='shrink-0 text-12 text-gray-10'>
-                  {x.main ? t`New` : t`New or linked`} · {x.where}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {connected.length > 0 ? (
-            <p className='mt-2 flex gap-2 text-12 text-gray-10'>
-              <Icon className='mt-0.5 size-4 shrink-0' name='lucide:info' />
-              {t`If you already have an item with the same name, it is linked instead of copied again.`}
+          {plan.isLoading ? (
+            <Skeleton className='h-14' />
+          ) : plan.isError ? (
+            <p className='text-13 text-gray-10'>
+              {t`We could not read what this template creates.`}
             </p>
-          ) : null}
-
-          <H>{t`Settings applied for you`}</H>
-          <dl className='grid grid-cols-[9rem_1fr] gap-x-3 gap-y-2 text-13'>
-            {settings.map(([a, b]) => (
-              <div className='contents' key={a}>
-                <dt className='text-gray-10'>{a}</dt>
-                <dd className='text-gray-13'>{b}</dd>
-              </div>
-            ))}
-          </dl>
+          ) : (
+            <>
+              <ul className='space-y-2'>
+                {items.map((x) => (
+                  <li
+                    className='flex items-center gap-3 rounded-lg border border-gray-3 p-3'
+                    key={x.key}
+                  >
+                    <span className='flex size-9 shrink-0 items-center justify-center rounded-lg bg-gray-2 text-gray-11'>
+                      <Icon
+                        className='size-5'
+                        name={
+                          MODULE_ICON[`${x.kind}s` as const] ??
+                          MODULE_ICON[module]
+                        }
+                      />
+                    </span>
+                    <div className='min-w-0 flex-1'>
+                      <p className='truncate text-14 font-medium text-gray-13'>
+                        {x.name}
+                      </p>
+                      <p className='text-12 text-gray-10'>
+                        {typeLabel[x.kind]}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <p className='mt-2 flex gap-2 text-12 text-gray-10'>
+                <Icon className='mt-0.5 size-4 shrink-0' name='lucide:info' />
+                {outcome(hasDesign)}
+              </p>
+            </>
+          )}
 
           <H>{t`What you finish after creating it`}</H>
           <Timeline rows={finish} />
 
-          <p
-            className={cn(
-              'mt-5 flex gap-2 rounded-lg bg-primary-2 p-3 text-12 text-primary-11',
-            )}
-          >
+          <p className='mt-5 flex gap-2 rounded-lg bg-primary-2 p-3 text-12 text-primary-11'>
             <Icon className='mt-0.5 size-4 shrink-0' name='lucide:info' />
             {t`You get your own copy to change. The template stays as it is, and you can delete the copy at any time.`}
           </p>

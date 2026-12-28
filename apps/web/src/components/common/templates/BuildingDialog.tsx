@@ -18,9 +18,10 @@ interface Props {
   /** The real steps, reported while the copy is made. */
   steps: BuildStep[]
   template: SystemTemplate
-  onCancel: () => void
   /** Back to the module's own "My ..." list. */
   onGoMine: () => void
+  /** Close the window; the copy goes on being made. */
+  onHide: () => void
   /** Open the new copy in its builder. */
   onOpen: () => void
 }
@@ -31,8 +32,8 @@ const BuildingDialog = ({
   name,
   steps,
   template,
-  onCancel,
   onGoMine,
+  onHide,
   onOpen,
 }: Props) => {
   const { t } = useLingui()
@@ -96,7 +97,7 @@ const BuildingDialog = ({
   }
 
   return (
-    <Modal closeOnInteractOutside={false} width={520} opened onClose={onCancel}>
+    <Modal closeOnInteractOutside={false} width={520} opened onClose={onHide}>
       <div className='flex flex-col'>
         <div className='flex items-center gap-3 px-6 pt-6'>
           <span
@@ -224,7 +225,9 @@ const BuildingDialog = ({
               {readyLabel[template.module]}
             </p>
             <p className='text-13 text-gray-10'>
-              {t`It is ready to use. Your copy is yours to change.`}
+              {steps.some((x) => x.note)
+                ? t`Check the notes above before you use it.`
+                : t`It is ready to use. Your copy is yours to change.`}
             </p>
           </motion.div>
         ) : null}
@@ -251,9 +254,9 @@ const BuildingDialog = ({
           ) : (
             <Button
               color='gray'
-              label={t`Cancel`}
+              label={t`Continue in background`}
               variant='outline'
-              onClick={onCancel}
+              onClick={onHide}
             />
           )}
         </div>

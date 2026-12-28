@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   type BuildStep,
   createFromTemplate,
@@ -34,6 +34,12 @@ interface Props {
   onNew?: NewActions
 }
 
+type Run = {
+  name: string
+  names?: Record<string, string>
+  template: SystemTemplate
+}
+
 const matches = (tpl: SystemTemplate, q: string) =>
   !q ||
   [tpl.title, tpl.description, tpl.category, tpl.strip, ...tpl.tags]
@@ -60,25 +66,29 @@ const TemplateGallery = ({ module, onCopied, onGoMine, onNew }: Props) => {
     retry: false,
     queryFn: () => listSystemTemplates(module),
   })
+  // A copy keeps being made after its window is closed, so each run is told apart from the one on screen.
+  const shownRun = useRef<null | Run>(null)
   const use = useMutation({
-    mutationFn: (v: {
-      name: string
-      names?: Record<string, string>
-      template: SystemTemplate
-    }) => createFromTemplate(v.template, v.name, v.names, setBuildSteps),
-    onError: (e) => {
-      setBuilding(null)
+    mutationFn: (run: Run) =>
+      createFromTemplate(run.template, run.name, run.names, (next) => {
+        if (shownRun.current === run) setBuildSteps(next)
+      }),
+    onError: (e, run) => {
+      if (shownRun.current === run) setBuilding(null)
       const body = (e as { response?: { data?: { error?: string } } })?.response
         ?.data
       showToast({
-        message:
-          body?.error ?? t`We could not create your copy. Nothing was changed.`,
+        message: body?.error ?? t`We could not finish your copy.`,
         variant: 'error',
       })
     },
-    onSuccess: (id) => {
+    onSuccess: (id, run) => {
       void queryClient.invalidateQueries({ queryKey: ['agents-overview'] })
-      setMadeId(id)
+      if (shownRun.current === run) setMadeId(id)
+      else {
+        const { name } = run
+        showToast({ message: t`${name} is ready.`, variant: 'success' })
+      }
     },
   })
 
@@ -214,7 +224,9 @@ const TemplateGallery = ({ module, onCopied, onGoMine, onNew }: Props) => {
             setMadeId(null)
             setBuildSteps([])
             setBuilding({ name, template: tpl })
-            use.mutate({ name, names, template: tpl })
+            const run = { name, names, template: tpl }
+            shownRun.current = run
+            use.mutate(run)
           }}
         />
       ) : null}
@@ -224,11 +236,14 @@ const TemplateGallery = ({ module, onCopied, onGoMine, onNew }: Props) => {
           name={building.name}
           steps={buildSteps}
           template={building.template}
-          onCancel={() => setBuilding(null)}
           onGoMine={() => {
             setBuilding(null)
             showToast({ message: t`Your copy is ready.`, variant: 'success' })
             onGoMine?.()
+          }}
+          onHide={() => {
+            shownRun.current = null
+            setBuilding(null)
           }}
           onOpen={() => {
             const id = madeId

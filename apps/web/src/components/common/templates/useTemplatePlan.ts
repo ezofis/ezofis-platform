@@ -2,14 +2,6 @@ import { useLingui } from '@lingui/react/macro'
 import type { SystemTemplate, TemplateModule } from '@/api/v6/templates'
 import { splitSteps } from './TemplateSteps'
 
-export type PlanItem = {
-  icon: string
-  main?: boolean
-  name: string
-  type: string
-  where: string
-}
-
 export const MODULE_ICON: Record<TemplateModule, string> = {
   agents: 'lucide:bot',
   folders: 'lucide:folder',
@@ -28,72 +20,35 @@ const kindOf = (name: string) =>
         ? 'policy'
         : 'table'
 
-/** What a template sets up: the items it creates, settings applied, how it works and what to finish. */
+/** What using the template really does, which depends on whether a design is saved with it. */
+export const useTemplateOutcome = (module: TemplateModule) => {
+  const { t } = useLingui()
+  const saved: Record<TemplateModule, string> = {
+    agents: t`You get a draft copy of the saved agent.`,
+    folders: t`You get a new folder with the saved index fields.`,
+    forms: t`It is published right away. If that is not possible, it is saved as a draft.`,
+    tables: t`You get a new table with the saved columns and no rows.`,
+    workflows: t`It is published right away if it passes the checks, and you are assigned to any step that has nobody. Otherwise it is saved as a draft.`,
+  }
+  const empty: Record<TemplateModule, string> = {
+    agents: t`This template has no saved design yet. You get a draft agent with only its name and purpose.`,
+    folders: t`This template has no saved design yet. You get an empty folder; add its fields and sub-folders yourself.`,
+    forms: t`This template has no saved design yet. You get an empty form to build yourself.`,
+    tables: t`This template has no saved design yet. You get a table with the columns shown on the card and no rows.`,
+    workflows: t`This template has no saved design yet. You get an empty workflow draft to build yourself.`,
+  }
+  return (hasDesign: boolean) => (hasDesign ? saved : empty)[module]
+}
+
+/** How a template is meant to work and what is usually left to finish. */
 export const useTemplatePlan = (template: SystemTemplate) => {
   const { t } = useLingui()
   const module = template.module
   const steps = splitSteps(template.strip)
   const tags = template.tags.filter((x) => !/test cases/i.test(x))
   const title = template.title
-
-  const whereOf = (k: string): [string, string, string] =>
-    k === 'agent'
-      ? ['lucide:bot', t`AI agent`, t`My Agents`]
-      : k === 'form'
-        ? ['lucide:file-text', t`Form`, t`My Forms`]
-        : k === 'policy'
-          ? ['lucide:scale', t`Policy table`, t`My Tables`]
-          : ['lucide:table-2', t`Table`, t`My Tables`]
-  const link = (name: string): PlanItem => {
-    const [icon, type, where] = whereOf(kindOf(name))
-    return { icon, name, type, where }
-  }
-  const typeName: Record<TemplateModule, string> = {
-    agents: t`Agent`,
-    folders: t`Folder`,
-    forms: t`Form`,
-    tables: t`Table`,
-    workflows: t`Workflow`,
-  }
-  const myName: Record<TemplateModule, string> = {
-    agents: t`My Agents`,
-    folders: t`My Folders`,
-    forms: t`My Forms`,
-    tables: t`My Tables`,
-    workflows: t`My Workflows`,
-  }
-  const main: PlanItem = {
-    icon: MODULE_ICON[module],
-    main: true,
-    name: title,
-    type: typeName[module],
-    where: myName[module],
-  }
-
-  let connected: PlanItem[] = []
-  let settings: [string, string][] = []
   let finish: [string, string][] = []
   if (module === 'workflows') {
-    connected = [
-      ...tags.map(link),
-      {
-        icon: 'lucide:folder',
-        name: title + ' ' + t`Documents`,
-        type: t`Folder`,
-        where: t`My Folders`,
-      },
-    ]
-    settings = [
-      [t`Starts when`, steps[0] ?? ''],
-      [t`Steps`, steps.join(' → ')],
-      [t`Approval routing`, t`Limits and approvers come from the policy table`],
-      [t`Reminders`, t`Approvers are reminded after 48 hours`],
-      [t`Exceptions`, t`Anything that doesn’t match goes to a person`],
-      [t`Notifications`, t`Email to whoever needs to act next`],
-      [t`Documents`, t`Saved in the folder created with it`],
-      [t`Access`, t`Admins can edit · team members can view`],
-      [t`Starts as`, t`Draft — nothing runs until you publish`],
-    ]
     finish = [
       [
         t`Connect the trigger`,
@@ -113,20 +68,10 @@ export const useTemplatePlan = (template: SystemTemplate) => {
       ],
       [
         t`Publish the workflow`,
-        t`Switch it from Draft to Published. Live documents start processing.`,
+        t`If it was saved as a draft, publish it when it is ready.`,
       ],
     ]
   } else if (module === 'agents') {
-    connected = tags.map(link)
-    settings = [
-      [t`Reads`, t`PDF, scans, images and email bodies`],
-      [t`Checks against`, tags.slice(1).join(', ') || '—'],
-      [t`Confidence`, t`Below 85% goes to a person for review`],
-      [t`Missing fields`, t`Sent to a person instead of guessed`],
-      [t`Privacy`, t`Personal data is masked in logs`],
-      [t`Test cases`, template.tags.find((x) => /test cases/i.test(x)) ?? '—'],
-      [t`Starts as`, t`Draft — attach it to a workflow when ready`],
-    ]
     finish = [
       [
         t`Review extraction fields`,
@@ -150,21 +95,6 @@ export const useTemplatePlan = (template: SystemTemplate) => {
       ],
     ]
   } else if (module === 'folders') {
-    connected = [
-      {
-        icon: 'lucide:table-2',
-        name: title + ' ' + t`Index`,
-        type: t`Field table`,
-        where: t`My Tables`,
-      },
-    ]
-    settings = [
-      [t`Sub-folders`, steps.join(' › ')],
-      [t`Blueprint`, template.badge ?? '—'],
-      [t`Versions`, t`Every change keeps the earlier version`],
-      [t`Access`, t`Admins full access · team members view and upload`],
-      [t`Storage`, t`Default, Google Drive or SharePoint — you choose next`],
-    ]
     finish = [
       [
         t`Look through the structure`,
@@ -188,29 +118,6 @@ export const useTemplatePlan = (template: SystemTemplate) => {
       ],
     ]
   } else if (module === 'forms') {
-    const lookup = (template.badge ?? '').split(' · ')[1]
-    connected = [
-      {
-        icon: 'lucide:table-2',
-        name: title + ' ' + t`Submissions`,
-        type: t`Field table`,
-        where: t`My Tables`,
-      },
-      ...(lookup
-        ? [link(/policy linked/i.test(lookup) ? t`Approval Policy` : lookup)]
-        : []),
-    ]
-    settings = [
-      [t`Fields`, template.badge?.split(' · ')[0] ?? '—'],
-      [
-        t`Controls`,
-        t`Text and number boxes, dropdowns, date pickers, file upload`,
-      ],
-      [t`Required fields`, t`Marked for you — change any of them`],
-      [t`Published to`, template.category],
-      [t`Submissions saved to`, title + ' ' + t`Submissions`],
-      [t`Starts as`, t`Draft — preview it before sharing`],
-    ]
     finish = [
       [
         t`Preview the form`,
@@ -231,14 +138,6 @@ export const useTemplatePlan = (template: SystemTemplate) => {
       [t`Publish and share`, t`Activate it, then copy the link or embed code.`],
     ]
   } else {
-    settings = [
-      [t`Columns`, steps.join(', ')],
-      [t`Key column`, (steps[0] ?? '') + ' — ' + t`used for lookups`],
-      [t`Duplicates`, t`Rows with the same key are blocked`],
-      [t`Starter rows`, t`3 example rows you can delete`],
-      [t`Used by`, t`Agents, forms and workflow steps as a lookup`],
-      [t`Starts as`, t`Active`],
-    ]
     finish = [
       [
         t`Review the columns`,
@@ -259,7 +158,6 @@ export const useTemplatePlan = (template: SystemTemplate) => {
     ]
   }
 
-  const items = [main, ...connected]
   const how: [string, string][] =
     module === 'workflows'
       ? steps.map((s, i) => [
@@ -289,5 +187,5 @@ export const useTemplatePlan = (template: SystemTemplate) => {
           ]
         : []
 
-  return { connected, finish, how, items, module, steps, tags, title, settings }
+  return { finish, how, module, steps, title }
 }

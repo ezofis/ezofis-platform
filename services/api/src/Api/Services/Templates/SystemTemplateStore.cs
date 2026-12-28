@@ -127,6 +127,7 @@ public sealed class SystemTemplateStore(IDbContextFactory<CatalogDbContext> cata
                     """;
                 await cmd.ExecuteNonQueryAsync(ct);
             }
+            await SeedWhenEmptyAsync(connection, ct);
             _ready = true;
         }
         finally
@@ -134,6 +135,56 @@ public sealed class SystemTemplateStore(IDbContextFactory<CatalogDbContext> cata
             EnsureLock.Release();
         }
     }
+
+    /// <summary>
+    /// Adds the built-in cards to a table that has no rows at all, so a new environment does not show empty galleries. A table with any
+    /// row is left as staff made it. Staff hide a template they do not want; deleting every one brings them back at the next start.
+    /// </summary>
+    private static async Task SeedWhenEmptyAsync(DbConnection connection, CancellationToken ct)
+    {
+        await using (var any = connection.CreateCommand())
+        {
+            any.CommandText = "SELECT EXISTS (SELECT 1 FROM catalog.system_templates)";
+            if (await any.ExecuteScalarAsync(ct) is true)
+                return;
+        }
+        foreach (var row in BuiltInRows())
+        {
+            await using var cmd = connection.CreateCommand();
+            // Another instance may be seeding at the same moment.
+            cmd.CommandText = """
+                INSERT INTO catalog.system_templates (module, key, title, description, json, sort_order)
+                VALUES (@m, @k, @t, @d, @j::jsonb, @s)
+                ON CONFLICT (module, key) DO NOTHING
+                """;
+            Add(cmd, "m", row.Module);
+            Add(cmd, "k", row.Key);
+            Add(cmd, "t", row.Title);
+            Add(cmd, "d", row.Description);
+            Add(cmd, "j", row.Json.ToJsonString());
+            Add(cmd, "s", row.SortOrder);
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+    }
+
+    /// <summary>The built-in templates as table rows: a card each, no saved design, in their listed order within a module.</summary>
+    public static IReadOnlyList<SystemTemplateRow> BuiltInRows() =>
+        TemplateModules.All
+            .SelectMany(module => SystemTemplateCatalog.ForModule(module).Select((t, i) => new SystemTemplateRow(
+                Guid.Empty, module, t.Id, t.Title, t.Description,
+                new JsonObject
+                {
+                    ["card"] = new JsonObject
+                    {
+                        ["category"] = t.Category,
+                        ["icon"] = t.Icon,
+                        ["strip"] = t.Strip,
+                        ["tags"] = new JsonArray(t.Tags.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray()),
+                        ["badge"] = t.Badge,
+                    },
+                },
+                i, true)))
+            .ToList();
 
     private static async Task<IReadOnlyList<SystemTemplateRow>> ReadAsync(DbCommand cmd, CancellationToken ct)
     {

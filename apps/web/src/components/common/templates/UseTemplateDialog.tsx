@@ -1,6 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
-import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
 import {
   getTemplatePlan,
@@ -11,8 +10,9 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputText from '@/components/base/inputs/InputText'
 import Modal from '@/components/base/Modal'
+import Skeleton from '@/components/base/Skeleton'
 import { templateIcon } from './moduleTemplates'
-import { MODULE_ICON, useTemplatePlan } from './useTemplatePlan'
+import { MODULE_ICON, useTemplateOutcome } from './useTemplatePlan'
 
 interface Props {
   template: SystemTemplate
@@ -31,18 +31,18 @@ const KIND_ICON: Record<TemplatePlanItem['kind'], string> = {
 /** "Use <template>?": pick the name of your copy, see what gets created, then create it. */
 const UseTemplateDialog = ({ template, onCancel, onConfirm }: Props) => {
   const { t } = useLingui()
-  const { items: guessed, settings } = useTemplatePlan(template)
+  const outcome = useTemplateOutcome(template.module)
   const [name, setName] = useState(template.title)
-  const [open, setOpen] = useState(false)
   const [renamed, setRenamed] = useState<Record<string, string>>({})
   const clean = name.trim()
-  // What really gets created comes from the template's saved design; the tag-based guess is only a fallback.
+  // What really gets created comes from the template's saved design.
   const plan = useQuery({
     queryKey: ['template-plan', template.module, template.id],
     retry: false,
     queryFn: () => getTemplatePlan(template),
   })
-  const extras = (plan.data ?? []).filter((x) => x.key !== 'main')
+  const items = plan.data?.items ?? []
+  const extras = items.filter((x) => x.key !== 'main')
   const typeLabel: Record<TemplatePlanItem['kind'], string> = {
     agent: t`AI agent`,
     folder: t`Folder`,
@@ -94,21 +94,21 @@ const UseTemplateDialog = ({ template, onCancel, onConfirm }: Props) => {
 
           <div>
             <p className='mb-2 text-14 font-semibold text-gray-13'>
-              {t`What gets created`} (
-              {plan.isSuccess ? extras.length + 1 : guessed.length})
+              {t`What gets created`}
+              {plan.isSuccess ? ` (${extras.length + 1})` : ''}
             </p>
             {plan.isSuccess ? (
               <ul className='space-y-2'>
                 <li className='flex items-center gap-2 rounded-lg bg-gray-2 px-3 py-2 text-13'>
                   <Icon
                     className='size-4 text-primary-10'
-                    name={KIND_ICON[plan.data[0]?.kind ?? 'workflow']}
+                    name={KIND_ICON[items[0]?.kind ?? 'workflow']}
                   />
                   <span className='min-w-0 flex-1 truncate text-gray-13'>
                     {clean || template.title}
                   </span>
                   <span className='text-12 text-gray-10'>
-                    {typeLabel[plan.data[0]?.kind ?? 'workflow']}
+                    {typeLabel[items[0]?.kind ?? 'workflow']}
                   </span>
                 </li>
                 {extras.map((x) => (
@@ -135,59 +135,18 @@ const UseTemplateDialog = ({ template, onCancel, onConfirm }: Props) => {
                   </li>
                 ))}
               </ul>
+            ) : plan.isLoading ? (
+              <Skeleton className='h-9' />
             ) : (
-              <ul className='space-y-1.5'>
-                {guessed.map((x, i) => (
-                  <motion.li
-                    animate={{ opacity: 1, x: 0 }}
-                    className='flex items-center gap-2 rounded-lg bg-gray-2 px-3 py-2 text-13'
-                    initial={{ opacity: 0, x: -8 }}
-                    key={x.name}
-                    transition={{ delay: 0.05 * i, duration: 0.2 }}
-                  >
-                    <Icon className='size-4 text-primary-10' name={x.icon} />
-                    <span className='min-w-0 flex-1 truncate text-gray-13'>
-                      {x.main ? clean || template.title : x.name}
-                    </span>
-                    <span className='text-12 text-gray-10'>{x.type}</span>
-                    <span className='text-12 text-gray-10'>{x.where}</span>
-                  </motion.li>
-                ))}
-              </ul>
+              <p className='text-13 text-gray-10'>
+                {t`We could not read what this template creates.`}
+              </p>
             )}
-          </div>
-
-          <div>
-            <button
-              aria-expanded={open}
-              className='flex items-center gap-1.5 text-13 font-medium text-primary-11'
-              type='button'
-              onClick={() => setOpen((v) => !v)}
-            >
-              <Icon
-                className={`size-4 transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
-                name='lucide:chevron-right'
-              />
-              {t`Settings applied for you`} ({settings.length})
-            </button>
-            <AnimatePresence initial={false}>
-              {open ? (
-                <motion.dl
-                  animate={{ height: 'auto', opacity: 1 }}
-                  className='mt-2 grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1.5 overflow-hidden text-12'
-                  exit={{ height: 0, opacity: 0 }}
-                  initial={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  {settings.map(([a, b]) => (
-                    <div className='contents' key={a}>
-                      <dt className='text-gray-10'>{a}</dt>
-                      <dd className='text-gray-13'>{b}</dd>
-                    </div>
-                  ))}
-                </motion.dl>
-              ) : null}
-            </AnimatePresence>
+            {plan.isSuccess ? (
+              <p className='mt-2 text-12 text-gray-11'>
+                {outcome(plan.data.hasDesign)}
+              </p>
+            ) : null}
           </div>
 
           <p className='flex gap-2 text-12 text-gray-10'>

@@ -38,6 +38,12 @@ export const listSystemTemplates = async (
   return Array.isArray(data) ? data : []
 }
 
+export type TemplatePlan = {
+  /** A design is saved with the template; without one the copy is empty. */
+  hasDesign: boolean
+  items: TemplatePlanItem[]
+}
+
 export type TemplatePlanItem = {
   key: string
   kind: 'agent' | 'folder' | 'form' | 'table' | 'workflow'
@@ -47,12 +53,12 @@ export type TemplatePlanItem = {
 /** What using the template will create, read from its saved design: the item itself, then the agents, form and folder it brings. */
 export const getTemplatePlan = async (
   template: SystemTemplate,
-): Promise<TemplatePlanItem[]> => {
-  const { data } = await axiosV6.get<{ items: TemplatePlanItem[] }>(
+): Promise<TemplatePlan> => {
+  const { data } = await axiosV6.get<Partial<TemplatePlan>>(
     `/templates/${template.module}/${encodeURIComponent(template.id)}/plan`,
     { headers: tenantHeaders() },
   )
-  return data?.items ?? []
+  return { hasDesign: data?.hasDesign === true, items: data?.items ?? [] }
 }
 
 /** One real step of making a copy, reported while it runs. */

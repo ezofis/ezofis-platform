@@ -2,7 +2,7 @@
 //
 // The staff AI gateway section, with the API mocked: the three tabs render what the API returns, and saving sends
 // only what staff changed.
-import { cleanup, fireEvent, screen } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GatewayOverview } from '@/api/v6/staff'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
@@ -60,11 +60,13 @@ const overview: GatewayOverview = {
 }
 
 const api = vi.hoisted(() => ({
+  listGatewayModels: vi.fn(),
   listOwnModels: vi.fn(),
   resetGatewaySettings: vi.fn(),
   updateGatewaySettings: vi.fn(),
   getGatewayDecisions: vi.fn(),
   getGatewayOverview: vi.fn(),
+  setGatewayModelOrder: vi.fn(),
 }))
 vi.mock('@/api/v6/staff', () => api)
 vi.mock('@/components/base/toast/showToast', () => ({ default: vi.fn() }))
@@ -144,5 +146,43 @@ describe('AiGatewaySection', () => {
     expect(screen.getByText('acme')).toBeTruthy()
     expect(screen.getByText('model-a → model-b')).toBeTruthy()
     expect(screen.getByText('Catalog order')).toBeTruthy()
+  })
+
+  it('saves a setting from More settings and can reset to the environment', async () => {
+    api.listGatewayModels.mockResolvedValue({ models: [] })
+    api.resetGatewaySettings.mockResolvedValue(overview)
+    renderWithProviders(<AiGatewaySection />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Routing' }))
+
+    fireEvent.change(await screen.findByLabelText('Tries per model'), {
+      target: { value: '2' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() =>
+      expect(api.updateGatewaySettings.mock.calls[0]?.[0]).toEqual({
+        settings: { llm_attempts_per_model: 2 },
+      }),
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Reset to environment settings' }),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset' }))
+    await waitFor(() => expect(api.resetGatewaySettings).toHaveBeenCalled())
+  })
+
+  it('asks the service for one customer when staff type a tenant id', async () => {
+    renderWithProviders(<AiGatewaySection />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Decisions' }))
+
+    fireEvent.change(await screen.findByLabelText('Customer (tenant id)'), {
+      target: { value: 'acme' },
+    })
+    await waitFor(() =>
+      expect(api.getGatewayDecisions).toHaveBeenCalledWith({
+        limit: 200,
+        tenant: 'acme',
+      }),
+    )
   })
 })

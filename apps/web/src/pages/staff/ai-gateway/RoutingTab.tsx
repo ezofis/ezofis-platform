@@ -18,10 +18,20 @@ import SortableContainer from '@/components/base/sortable/SortableContainer'
 import SortableItem from '@/components/base/sortable/SortableItem'
 import showToast from '@/components/base/toast/showToast'
 import cn from '@/utils/cn'
+import AdvancedSettings from './AdvancedSettings'
+import { type FieldEdits } from './helpers'
 import { card, h2, muted } from './styles'
 import TabLoading from './TabLoading'
 
 type Choice = { id: string; label: string }
+
+/** The settings with a control of their own on this page; every other one is listed under More settings. */
+const OWN_CONTROL = new Set([
+  'burgr_content_mode',
+  'burgr_pin_enabled',
+  'burgr_private_models',
+  'llm_answer_check_mode',
+])
 
 /** A row of buttons where one is on (the design's segmented control). */
 const Segmented = ({
@@ -75,6 +85,13 @@ const RoutingTab = () => {
   const [goal, setGoal] = useState<string>()
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [screen, setScreen] = useState<boolean>()
+  const [more, setMore] = useState<FieldEdits>({})
+  const discard = () => {
+    setGoal(undefined)
+    setEdits({})
+    setScreen(undefined)
+    setMore({})
+  }
 
   const overview = useQuery({
     queryFn: getGatewayOverview,
@@ -99,9 +116,7 @@ const RoutingTab = () => {
       }),
     onSuccess: (next) => {
       queryClient.setQueryData(OVERVIEW_KEY, next)
-      setGoal(undefined)
-      setEdits({})
-      setScreen(undefined)
+      discard()
       showToast({
         message: t`Saved. The change is live now.`,
         variant: 'success',
@@ -218,7 +233,12 @@ const RoutingTab = () => {
     (fieldValue(data, 'burgr_pin_enabled') === 'true' ? 'on' : 'off')
   const valueOf = (name: string) => edits[name] ?? fieldValue(data, name)
 
-  const settings: Record<string, boolean | string> = {}
+  const moreFields = data.fields.filter((f) => !OWN_CONTROL.has(f.name))
+  const settings: Record<string, boolean | number | string> = {}
+  for (const f of moreFields) {
+    if (f.name in more && more[f.name] !== f.value)
+      settings[f.name] = more[f.name]
+  }
   for (const r of rows) {
     if (
       edits[r.name] !== undefined &&
@@ -298,11 +318,7 @@ const RoutingTab = () => {
               disabled={!dirty}
               label={t`Discard`}
               variant='outline'
-              onClick={() => {
-                setGoal(undefined)
-                setEdits({})
-                setScreen(undefined)
-              }}
+              onClick={discard}
             />
             <Button
               disabled={!dirty}
@@ -369,6 +385,17 @@ const RoutingTab = () => {
           </div>
         </div>
       </div>
+
+      <AdvancedSettings
+        edits={more}
+        fields={moreFields}
+        overridden={data.fields.some((f) => f.overridden)}
+        onEdit={(name, value) => setMore((p) => ({ ...p, [name]: value }))}
+        onReset={(next) => {
+          queryClient.setQueryData(OVERVIEW_KEY, next)
+          discard()
+        }}
+      />
 
       <div className={card}>
         <div className='border-b border-gray-3 px-5 py-4'>
