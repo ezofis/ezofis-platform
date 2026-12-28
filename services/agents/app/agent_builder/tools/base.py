@@ -41,6 +41,9 @@ class ToolContext:
     # What each tool returned in this run (results, not errors; newest last, at most TOOL_RESULTS_KEPT per tool): read by
     # submit_output to fill output fields marked ``from_tool`` (see schema_info.from_tool_fields).
     tool_results: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    # The ``records`` sources ``find_record`` went to read in this run (also when the read failed)
+    searched_sources: set[str] = field(default_factory=set)
+    po_lookup_owed: bool = False  # submit_output was refused because the PO master was never searched
     accepted_output: Optional[dict[str, Any]] = None
     warnings: list[dict[str, Any]] = field(default_factory=list)
     events: list[dict[str, Any]] = field(default_factory=list)  # extra trace steps (e.g. validator results)

@@ -41932,7 +41932,7 @@
         "tags": [
           "Workflows"
         ],
-        "summary": "Share a workflow inbox file with an external user by email.\r\nCreates a guest TenantUser (password set on first login), assigns the open inbox task to them\r\n(owner remains visible on inbox via share CC), and returns a share link for read-only file access.\r\nWhen the guest moves next, their row goes to Sent and the next open step returns to the sharer inbox.",
+        "summary": "Share a workflow inbox file with an external user by email.\r\nCreates an external user (password set on first login), or a member when `addToUserList` is set, assigns the open inbox task to them\r\n(owner remains visible on inbox via share CC), and returns a share link for read-only file access.\r\nWhen the guest moves next, their row goes to Sent and the next open step returns to the sharer inbox.",
         "parameters": [
           {
             "name": "instanceId",

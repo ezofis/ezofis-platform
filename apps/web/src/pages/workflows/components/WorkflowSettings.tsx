@@ -21,6 +21,7 @@ import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
 import Tab from '@/components/base/tabs/Tab'
 import Tabs from '@/components/base/tabs/Tabs'
 import showToast from '@/components/base/toast/showToast'
+import { isBuiltInDocumentApproval } from '@/pages/dashboard/workflows/document-approval/isBuiltInDocumentApproval'
 import { folderApi } from '@/pages/folders/api/folderApi'
 import { normalizeFieldKey } from '@/pages/folders/utils/repositoryFieldUtils'
 import {
@@ -170,8 +171,9 @@ const WorkflowSettings = ({ nodes = [] }: WorkflowSettingsProps) => {
   const isMultiForm = useWorkflowStore((s) => s.multiForm.enabled)
   const currentInitiateType = normalizeInitiateUsing(initiateUsing)
   const isFolderRequired =
-    currentInitiateType === 'DOCUMENT' ||
-    currentInitiateType === 'DOCUMENT_FORM'
+    !isBuiltInDocumentApproval({ name: workflowName }) &&
+    (currentInitiateType === 'DOCUMENT' ||
+      currentInitiateType === 'DOCUMENT_FORM')
   const isFormRequired =
     currentInitiateType === 'FORM' || currentInitiateType === 'DOCUMENT_FORM'
 

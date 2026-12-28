@@ -30,3 +30,19 @@ describe('mapDraftUserToUpdatePayload', () => {
     ).toContain('T')
   })
 })
+
+describe('mapDraftUserToUpdatePayload password', () => {
+  const draft = { ...user('Password'), password: 'Example#12345' }
+
+  it('sends the first password when leaving single sign-on', () => {
+    expect(mapDraftUserToUpdatePayload(draft, user('GoogleSSO')).password).toBe(
+      'Example#12345',
+    )
+  })
+
+  it('keeps the password unless a reset is asked for', () => {
+    expect(
+      mapDraftUserToUpdatePayload(draft, user('Password')).password,
+    ).toBeUndefined()
+  })
+})
