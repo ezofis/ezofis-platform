@@ -39,20 +39,6 @@ internal static class TenantSchemaEnsureHelper
             applySchema,
             cancellationToken);
 
-    /// <summary>Shared form links (scripts/postgres/FormPublicLinks.sql).</summary>
-    public static Task EnsureFormPublicLinksAsync(
-        Guid tenantId,
-        string connectionString,
-        Func<Task> applySchema,
-        CancellationToken cancellationToken) =>
-        EnsureOnceAsync(
-            tenantId,
-            "form-public-links-v1",
-            connectionString,
-            Services.Forms.FormPublicLinkService.SchemaMarkerSql,
-            applySchema,
-            cancellationToken);
-
     public static Task EnsureDmsSchemaAsync(
         Guid tenantId,
         string connectionString,

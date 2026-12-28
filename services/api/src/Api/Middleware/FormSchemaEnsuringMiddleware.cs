@@ -1,4 +1,3 @@
-using SaaSApp.Api.Services.Forms;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Workflow.Infrastructure.Services;
 
@@ -40,12 +39,6 @@ public sealed class FormSchemaEnsuringMiddleware
             conn,
             FormService.FormAccessColumnsMarkerSql,
             () => FormService.EnsureFormAccessColumnsAsync(conn, context.RequestAborted),
-            context.RequestAborted);
-
-        await TenantSchemaEnsureHelper.EnsureFormPublicLinksAsync(
-            tenantId.Value,
-            conn,
-            () => FormPublicLinkService.EnsureSchemaAsync(conn, context.RequestAborted),
             context.RequestAborted);
 
         await _next(context);
