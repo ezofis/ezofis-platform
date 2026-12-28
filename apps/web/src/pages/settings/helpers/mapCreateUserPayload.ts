@@ -85,12 +85,18 @@ export const mapDraftUserToCreatePayload = (
 
 export const mapDraftUserToUpdatePayload = (
   current: DraftSettingsUser,
-  _original?: DraftSettingsUser,
+  original?: DraftSettingsUser,
 ): UpdateV6UserPayload => {
   const payload = mapDraftUserToCreatePayload(current)
 
-  // Password is not returned from the API; only send it when reset is enabled.
-  if (!(current.resetPassword && current.password?.trim())) {
+  // Password is not returned from the API; only send it when reset is enabled, or when it is the user's first one.
+  const isFirstPassword = Boolean(
+    original?.loginType && original.loginType !== 'Password',
+  )
+  if (!(
+    (current.resetPassword || isFirstPassword) &&
+    current.password?.trim()
+  )) {
     delete payload.password
   }
 
