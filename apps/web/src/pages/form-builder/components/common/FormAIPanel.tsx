@@ -221,11 +221,11 @@ const cnRole = (role: 'user' | 'assistant') =>
 
 /** The dots and changing word shown while AI works on the form. */
 const AiWorking = ({ word }: { word: null | string }) => (
-  <div className='flex items-center gap-2.5 self-start rounded-xl border border-cyan-4 bg-surface px-3.5 py-2.5'>
+  <div className='flex items-center gap-2.5 self-start rounded-xl border border-purple-4/60 bg-surface px-3.5 py-2.5'>
     <AnimatePresence mode='wait'>
       <motion.span
         animate={{ opacity: 1, y: 0 }}
-        className='text-13 text-cyan-11'
+        className='text-13 text-purple-11'
         exit={{ opacity: 0, y: -3 }}
         initial={{ opacity: 0, y: 3 }}
         key={word}
@@ -238,7 +238,7 @@ const AiWorking = ({ word }: { word: null | string }) => (
       {[0, 1, 2].map((dot) => (
         <motion.span
           animate={{ opacity: [0.35, 1, 0.35], y: [0, -3, 0] }}
-          className='size-1.5 rounded-full bg-cyan-8'
+          className='size-1.5 rounded-full bg-purple-8'
           key={dot}
           transition={{
             delay: dot * 0.16,
@@ -286,11 +286,11 @@ const NewFormAIPanel = () => {
 
   return (
     <div className='flex h-full w-full flex-col bg-surface font-inter'>
-      <div className='flex shrink-0 items-center gap-2.5 border-b border-gray-3 px-3.5 pt-2.5 pb-2'>
-        <div className='flex size-11 shrink-0 items-center justify-center rounded-xl border border-cyan-4 bg-cyan-2'>
-          <AiBrandIcon className='size-5' variant='outline-purple' />
+      <div className='flex shrink-0 items-start gap-2.5 border-b border-gray-3 px-3.5 py-3'>
+        <div className='flex size-9 shrink-0 items-center justify-center rounded-lg border border-purple-4/60 bg-purple-3/80'>
+          <AiBrandIcon className='size-4' variant='outline-purple' />
         </div>
-        <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
+        <div className='flex min-w-0 flex-1 flex-col'>
           <h2 className='truncate text-15/5 font-semibold text-gray-13'>
             {t`Ask AI`}
           </h2>
@@ -308,7 +308,7 @@ const NewFormAIPanel = () => {
       </div>
 
       <div
-        className='custom-scrollbar flex flex-1 flex-col gap-3.5 overflow-y-auto bg-surface-muted p-5'
+        className='custom-scrollbar flex flex-1 flex-col gap-3.5 overflow-y-auto bg-linear-to-b from-purple-3/70 via-purple-1 to-surface-muted p-5'
         ref={listRef}
       >
         {noCredits ? (
@@ -325,7 +325,7 @@ const NewFormAIPanel = () => {
                 {t`What should change?`}
               </label>
               <textarea
-                className='min-h-[96px] w-full resize-y rounded-[10px] border border-cyan-4 bg-surface px-3 py-2.5 text-13 text-gray-12 outline-none placeholder:text-gray-8 focus:border-cyan-8 focus:ring-2 focus:ring-cyan-5 disabled:opacity-60'
+                className='min-h-[96px] w-full resize-y rounded-[10px] border border-purple-4/60 bg-surface px-3 py-2.5 text-13 text-gray-12 outline-none placeholder:text-gray-8 focus:border-purple-8 focus:ring-2 focus:ring-purple-5 disabled:opacity-60'
                 disabled={isLoading}
                 id='form-ai-prompt'
                 placeholder={t`e.g. Add a section for bank details with IBAN and bank letter`}
@@ -345,7 +345,7 @@ const NewFormAIPanel = () => {
                 {t`${credits} of 15 generations left`}
               </span>
               <button
-                className='h-9 shrink-0 rounded-lg bg-cyan-9 px-4 text-13 font-semibold text-cyan-12 transition-colors hover:bg-cyan-10 disabled:cursor-not-allowed disabled:opacity-50'
+                className='h-9 shrink-0 rounded-lg bg-linear-to-r from-purple-9 to-primary-9 px-4 text-13 font-semibold text-white shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
                 disabled={!prompt.trim() || isLoading}
                 type='button'
                 onClick={handleSend}
@@ -363,7 +363,7 @@ const NewFormAIPanel = () => {
             </span>
             {suggestions.map((s) => (
               <button
-                className='min-h-10 rounded-[10px] border border-cyan-4 bg-surface px-3 py-2 text-left text-13 text-cyan-11 transition-colors hover:bg-cyan-2 disabled:opacity-60'
+                className='min-h-10 rounded-[10px] border border-purple-4/60 bg-surface px-3 py-2 text-left text-13 text-purple-11 transition-colors hover:border-purple-5 hover:bg-purple-2 disabled:opacity-60'
                 disabled={isLoading}
                 key={s}
                 type='button'
