@@ -26,6 +26,14 @@ Run **Swap prod** again with the tag that was live before (the previous swap's s
 - App Settings are applied to both the slot and production by `apply.sh`; they are not slot-sticky.
 - The prod Hangfire schema is `hangfire_prod` (the API never auto-creates the name `hangfire`).
 
+## Tailscale sidecar (prepared, not applied)
+A private link from the agents to the GPU boxes (`infra/tailscale-sidecar/README.md`). Nothing here has been run against prod. Each step needs Seth's explicit OK. It does not balance or switch calls between boxes: each model URL names one box.
+
+1. In the Tailscale admin, make a **reusable, ephemeral** auth key tagged `tag:ezofis-prod` (not the nonprod key), and let that tag reach the boxes. The key expires after at most 90 days: renew it before then.
+2. Set these App Settings on `ezofis-prod-app`, for production **and** with `--slot staging`: `TS_AUTHKEY` (secret), `TS_HOSTNAME=ezofis-prod-app` and `TS_TAGS=tag:ezofis-prod` (the image's defaults are the nonprod names), `TS_GPU_ROUTES` and, only for a box with a self-signed certificate, `TS_GPU_INSECURE_HOSTS`.
+3. Set the repository variable `PROD_TAILSCALE_SIDECAR` to `true`, then build, deploy to the staging slot and swap. While it is not `true`, a staging deploy writes no Tailscale container. The smoke test does not check the tailnet: look for `joined the tailnet as ...` in the container log.
+4. Only then change a model's URL to `http://127.0.0.1:9001/v1` (or `9002`). To roll back, put the public URL back.
+
 ## MCP server sidecar (prepared, not applied)
 Prepared the same way as nonprod (`infra/azure/nonprod/README.md`, "MCP server sidecar"). Nothing here has been run against prod. Each step needs Seth's explicit OK.
 - `apply.sh` now also sets `MCP_UPSTREAM`, `EZOFIS_API_INTERNAL`, `EZOFIS_PUBLIC_BASE` (= `PROD_HOST`), the limits and **`Mcp__Enabled=false`**: the kill switch stays off on prod until the pilot ends (design 3.4). It never creates, reads or prints `Mcp__ServerSecret`. `MCP_SECRET_REF` (a Key Vault reference) and `MCP_SIDECAR=true` work as on nonprod, and the settings go to production and the staging slot.
@@ -33,7 +41,7 @@ Prepared the same way as nonprod (`infra/azure/nonprod/README.md`, "MCP server s
 
 **Before the MCP container can run on prod (all manual, each with Seth's OK):**
 1. Set prod's own `Mcp__ServerSecret` (a different value from nonprod), with the command in the nonprod README pointed at `-g ezofis-prod-rg -n ezofis-prod-app --subscription ezofis-prod`, once for production and once with `--slot staging`. Or use a Key Vault reference through `MCP_SECRET_REF`.
-2. **Workflow changes, not made yet** (a follow-up PR): `build-images-prod.yml` must copy `mcp:nonprod-<sha>` to `mcp:prod-<sha>` as it does for api and agents. `deploy-prod-staging.yml` must pass `MCP_SIDECAR` (for example from a `PROD_MCP_SIDECAR` variable) and `SMOKE_MCP=1` to `sitecontainers.sh` and `smoke.sh`. Until then, a staging deploy writes no MCP container and removes one that `apply.sh` added.
+2. The release workflows are ready: `build-images-prod.yml` copies `mcp:nonprod-<sha>` to `mcp:prod-<sha>`, `deploy-prod-staging.yml` writes the MCP container and smoke-tests it when the repository variable `PROD_MCP_SIDECAR` is `true`, and `swap-prod.yml` checks it after a swap. Set that variable only after steps 1 and 3 and after `apply.sh` has written the settings above. While it is not `true`, a staging deploy writes no MCP container and removes one that `apply.sh` added.
 3. DNS: CNAME `mcp.ezofis.com` → `ezofis-prod-app.azurewebsites.net` plus the `asuid.mcp` TXT record, then the custom host name and a managed certificate on the prod app.
 4. `MCP_SIDECAR=true TAG=prod-<sha> bash infra/azure/prod/apply.sh`, then the release flow. Turn on `Mcp__Enabled=true` only when the pilot starts.
 5. Memory: P1v3 (8 GB) has room. Check the working set after the first start anyway.
