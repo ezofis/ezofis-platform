@@ -1,9 +1,10 @@
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { AgentUsage } from '@/api/v6/agentDraft'
 import { listDataTables } from '@/api/v6/dataTables'
+import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import Skeleton from '@/components/base/Skeleton'
 import { DATA_TABLES_KEY } from '@/pages/settings/components/tables/tableHelpers'
@@ -12,6 +13,7 @@ import { agentMastersQuery } from '@/pages/workflows/utils/agentMasters'
 import cn from '@/utils/cn'
 import {
   type ConnectedEntry,
+  type ConnectedMasterRow,
   type ConnectedSource,
   connectedTableRows,
 } from './connectedTables'
@@ -65,7 +67,7 @@ export default function ConnectedInWorkflows({ slug, usedBy }: Props) {
 
   return (
     <SettingCard
-      description={t`The table each workflow step reads for this agent. Change it in the workflow, on the agent step's Tables.`}
+      description={t`The table each workflow reads for this agent. Change it in the workflow's agent step.`}
       icon='lucide:workflow'
       status={status}
       testId='agent-connected-in-workflows'
@@ -78,54 +80,77 @@ export default function ConnectedInWorkflows({ slug, usedBy }: Props) {
       ) : steps === 0 ? (
         <p className='text-12 text-gray-10'>{t`No workflow uses this agent yet. When one does, the tables it connects show here.`}</p>
       ) : (
-        <div className='divide-y divide-gray-5 overflow-hidden rounded-lg border border-gray-5'>
-          {rows.map((row) => (
-            <div
-              className='grid gap-2 px-3 py-2.5 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]'
-              data-testid={`connected-master-${row.name}`}
-              key={row.name}
-            >
-              <span className='text-13 font-medium text-gray-12'>
-                {row.label}
-              </span>
-              <ul className='space-y-1'>
-                {row.entries.map((entry, n) => (
-                  <EntryLine
-                    entry={entry}
-                    key={`${entry.workflowId}-${entry.stepName}-${n}`}
-                  />
-                ))}
-              </ul>
-            </div>
-          ))}
+        <div className='overflow-hidden rounded-lg border border-gray-5'>
+          <div
+            className={cn(
+              GRID,
+              'border-b border-gray-5 bg-gray-2 text-12 font-medium text-gray-11',
+            )}
+          >
+            <span>{t`Table`}</span>
+            <span>{t`Workflow`}</span>
+            <span>{t`Reads from`}</span>
+          </div>
+          <div className='divide-y divide-gray-5'>
+            {rows.map((row) => (
+              <MasterRows key={row.name} row={row} />
+            ))}
+          </div>
         </div>
       )}
     </SettingCard>
   )
 }
 
-function EntryLine({ entry }: { entry: ConnectedEntry }) {
+/** Table · Workflow · Reads from, the same columns on every row so they line up under the header. */
+const GRID =
+  'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)] items-center gap-3 px-3 py-2'
+
+/** Workflows shown per table before "+ N more": keeps the card short when many workflows use the agent. */
+const FIRST = 3
+
+/** One table and every workflow step's choice for it; the table name only on its first row. */
+function MasterRows({ row }: { row: ConnectedMasterRow }) {
   const { t } = useLingui()
-  const where = entry.stepName
-    ? `${entry.workflowName} · ${entry.stepName}`
-    : entry.workflowName
+  const [all, setAll] = useState(false)
+  const shown = all ? row.entries : row.entries.slice(0, FIRST)
+  const more = row.entries.length - shown.length
   return (
-    <li className='flex min-w-0 flex-wrap items-center gap-x-1.5 text-12'>
-      {entry.workflowId ? (
-        <Link
-          className='truncate text-purple-11 hover:underline'
-          params={{ workflowId: entry.workflowId }}
-          title={t`Open the workflow`}
-          to='/workflow-builder/$workflowId'
+    <div data-testid={`connected-master-${row.name}`}>
+      {shown.map((entry, n) => (
+        <div
+          className={cn(GRID, 'text-13')}
+          key={`${entry.workflowId}-${entry.stepName}-${n}`}
         >
-          {where}
-        </Link>
-      ) : (
-        <span className='truncate text-gray-11'>{where}</span>
-      )}
-      <Icon className='size-3 shrink-0 text-gray-9' name='lucide:arrow-right' />
-      <SourceText source={entry.source} />
-    </li>
+          {n === 0 ? (
+            <span className='flex min-w-0 items-center gap-2 font-medium text-gray-12'>
+              <Icon
+                className='size-4 shrink-0 text-gray-10'
+                name='lucide:table-2'
+              />
+              <span className='truncate'>{row.label}</span>
+            </span>
+          ) : (
+            <span aria-hidden />
+          )}
+          <WorkflowLink entry={entry} />
+          <SourceText source={entry.source} />
+        </div>
+      ))}
+      {more > 0 ? (
+        <div className={cn(GRID, 'pt-0')}>
+          <span aria-hidden />
+          <Button
+            className='justify-self-start'
+            size='xs'
+            variant='ghost'
+            onClick={() => setAll(true)}
+          >
+            {more === 1 ? t`+ 1 more` : t`+ ${more} more`}
+          </Button>
+        </div>
+      ) : null}
+    </div>
   )
 }
 
@@ -159,5 +184,25 @@ function SourceText({ source }: { source: ConnectedSource }) {
       ) : null}
       {text}
     </span>
+  )
+}
+
+function WorkflowLink({ entry }: { entry: ConnectedEntry }) {
+  const { t } = useLingui()
+  const where = entry.stepName
+    ? `${entry.workflowName} · ${entry.stepName}`
+    : entry.workflowName
+  return entry.workflowId ? (
+    <Link
+      className='flex min-w-0 items-center gap-1 text-purple-11 hover:underline'
+      params={{ workflowId: entry.workflowId }}
+      title={t`Open the workflow`}
+      to='/workflow-builder/$workflowId'
+    >
+      <span className='truncate'>{where}</span>
+      <Icon className='size-3 shrink-0' name='lucide:arrow-up-right' />
+    </Link>
+  ) : (
+    <span className='truncate text-gray-11'>{where}</span>
   )
 }
