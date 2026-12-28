@@ -297,7 +297,15 @@ const bar = (over: Partial<Parameters<typeof AgentSaveBar>[0]> = {}) => (
     dirty
     usedBy={{
       count: 3,
-      items: [{ nodeName: 'n', pinned: false, workflowName: 'Order intake' }],
+      items: [
+        {
+          nodeName: 'n',
+          pinned: false,
+          steps: [],
+          workflowId: '',
+          workflowName: 'Order intake',
+        },
+      ],
     }}
     onReload={vi.fn()}
     onSave={vi.fn()}
