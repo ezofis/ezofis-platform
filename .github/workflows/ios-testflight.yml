@@ -46,7 +46,7 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: echo "BUILD_NUMBER=${INPUT_BUILD:-$((200 + RUN_NUMBER))}" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
