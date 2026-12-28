@@ -68,7 +68,8 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
             displayName,
             roleName,
             authStrategy: User.AuthStrategyEzofis,
-            userType: externalOnly ? "External" : null);
+            // "Internal" keeps a member added on purpose from being taken for an invite guest and made external later.
+            userType: externalOnly ? "External" : "Internal");
         user.SetLoginType("EZOFIS");
         // Invite guests skip tenant onboarding wizard (Configuration=0 would send them to onboard).
         user.MarkConfigurationCompleted();
