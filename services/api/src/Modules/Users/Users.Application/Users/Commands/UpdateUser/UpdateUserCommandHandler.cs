@@ -60,6 +60,15 @@ public sealed class UpdateUserCommandHandler : IRequestHandler<UpdateUserCommand
             && !UserCreateValidation.IsValidEmail(request.SecondaryEmail))
             return Fail("secondaryEmail is not a valid email address.");
 
+        // Leaving Google, Microsoft or AD sign-in without a password would leave no way to sign in.
+        if (loginType == UserCreateValidation.LoginTypePassword
+            && string.IsNullOrWhiteSpace(request.Password)
+            && string.IsNullOrEmpty(user.PasswordHash)
+            && user.LoginType != null
+            && user.LoginType != UserCreateValidation.LoginTypePassword
+            && UserCreateValidation.IsAllowedLoginType(user.LoginType))
+            return Fail("password is required when changing LoginType to Password.");
+
         var passwordExpiryDays = request.PasswordExpiryDays ?? user.PasswordExpiryDays;
         DateTime? accountExpiryDate = null;
         if (request.AccountExpiryDate != null)

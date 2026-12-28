@@ -1,7 +1,7 @@
 name: Build images (prod)
 
 # Makes the prod images for a release that has already run on nonprod. Manual run only, limited to DEPLOY_APPROVERS.
-#   - api and agents: the nonprod images are copied to a prod-<sha> tag. They are the same bits that were tested; all their
+#   - api, agents, mcp and tailscale: the nonprod images are copied to a prod-<sha> tag. They are the same bits that were tested; all their
 #     configuration comes from App Settings, so nothing environment-specific is inside them.
 #   - app (web): rebuilt, because the web image has the site address baked in at build time (VITE_BASE_URL). Same commit, prod address.
 # It builds only. It never talks to Azure. Deploying is deploy-prod-staging.yml, and going live is swap-prod.yml.
@@ -58,6 +58,20 @@ jobs:
         run: |
           for svc in api agents; do
             docker buildx imagetools create -t "$IMAGE_BASE/$svc:$PROD" "$IMAGE_BASE/$svc:$SOURCE"
+          done
+      # The MCP server and Tailscale images are copied only when nonprod built them for this tag. A prod deploy uses them only
+      # when the repository variables PROD_MCP_SIDECAR / PROD_TAILSCALE_SIDECAR are true (deploy-prod-staging.yml).
+      - name: Copy the optional mcp and tailscale images (no rebuild)
+        env:
+          SOURCE: ${{ inputs.source_tag }}
+          PROD: ${{ steps.tag.outputs.prod }}
+        run: |
+          for svc in mcp tailscale; do
+            if docker manifest inspect "$IMAGE_BASE/$svc:$SOURCE" >/dev/null 2>&1; then
+              docker buildx imagetools create -t "$IMAGE_BASE/$svc:$PROD" "$IMAGE_BASE/$svc:$SOURCE"
+            else
+              echo "::warning::$IMAGE_BASE/$svc:$SOURCE does not exist, so there is no $svc image for $PROD."
+            fi
           done
       - uses: docker/build-push-action@v5
         with:

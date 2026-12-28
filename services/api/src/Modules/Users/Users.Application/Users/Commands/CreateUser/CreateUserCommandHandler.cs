@@ -89,15 +89,19 @@ public sealed class CreateUserCommandHandler : IRequestHandler<CreateUserCommand
         }
 
         var email = SaaSApp.SharedKernel.Text.EmailText.Clean(request.Email);
-        if (await _userRepository.GetByEmailAsync(email, cancellationToken) != null)
+        // A share or sign invite leaves an external user behind, which Manage Users does not list.
+        // Adding that person here makes them an internal user; anyone else with the email is a duplicate.
+        var existing = await _userRepository.GetByEmailAsync(email, cancellationToken);
+        if (existing != null && (!IsExternal(existing.Role) || IsExternal(resolvedRole)))
             return Fail("A user with this email already exists.");
 
         // A username signs the user in, so two users of one organization cannot share it.
         if (!string.IsNullOrWhiteSpace(request.UserName)
-            && await _userRepository.LoginNameInUseAsync(request.UserName, null, cancellationToken))
+            && await _userRepository.LoginNameInUseAsync(request.UserName, existing?.Id, cancellationToken))
             return Fail("A user with this username already exists.");
 
-        var user = User.Create(
+        var userType = InternalUserType(request.UserType);
+        var user = existing ?? User.Create(
             tenantId,
             email,
             request.DisplayName,
@@ -125,10 +129,46 @@ public sealed class CreateUserCommandHandler : IRequestHandler<CreateUserCommand
             request.AvatarPath,
             request.UiPreference,
             request.SecondaryEmail,
-            request.UserType,
+            userType,
             request.IdCardPath,
             request.SignaturePath,
             request.CreatedBy);
+
+        if (existing != null)
+        {
+            user.Update(
+                displayName: request.DisplayName,
+                role: resolvedRole,
+                firstName: request.FirstName,
+                lastName: request.LastName,
+                phoneNo: request.PhoneNo,
+                department: request.Department,
+                jobTitle: request.JobTitle,
+                language: request.Language,
+                countryCode: request.CountryCode,
+                avatarPath: request.AvatarPath,
+                uiPreference: request.UiPreference,
+                authStrategy: UserCreateValidation.ResolveAuthStrategy(request.AuthStrategy),
+                loginName: request.UserName,
+                loginType: loginType,
+                passwordExpiryDays: passwordExpiryDays,
+                accountExpiryDate: accountExpiryDate,
+                forcePasswordResetOnLogin: forcePasswordResetOnLogin,
+                twoFactorAuthentication: twoFactorAuthentication,
+                mfaMethods: request.MfaMethods,
+                employeeId: request.EmployeeId,
+                businessUnit: request.BusinessUnit,
+                managerId: managerId,
+                applyManagerId: true,
+                location: request.Location,
+                groupName: groupNameValue,
+                applyGroupName: true,
+                userType: userType,
+                secondaryEmail: request.SecondaryEmail,
+                idCardPath: request.IdCardPath,
+                signaturePath: request.SignaturePath,
+                modifiedBy: request.CreatedBy);
+        }
 
         if (!string.IsNullOrWhiteSpace(request.Password))
             user.SetPasswordHash(BCrypt.Net.BCrypt.HashPassword(request.Password.Trim()));
@@ -136,7 +176,10 @@ public sealed class CreateUserCommandHandler : IRequestHandler<CreateUserCommand
         // Tenant-setup users stay Configuration=0 (onboarding wizard). Users created later skip it.
         user.MarkConfigurationCompleted();
 
-        await _userRepository.AddAsync(user, cancellationToken);
+        if (existing == null)
+            await _userRepository.AddAsync(user, cancellationToken);
+        else
+            _userRepository.Update(user);
 
         foreach (var groupName in groupNames)
         {
@@ -161,6 +204,14 @@ public sealed class CreateUserCommandHandler : IRequestHandler<CreateUserCommand
             RoleName: resolvedRole,
             StatusCode: 201);
     }
+
+    private static bool IsExternal(string? role) =>
+        string.Equals(role?.Trim(), User.RoleExternalUser, StringComparison.OrdinalIgnoreCase);
+
+    private static string InternalUserType(string? requested) =>
+        string.IsNullOrWhiteSpace(requested) || string.Equals(requested.Trim(), "External", StringComparison.OrdinalIgnoreCase)
+            ? "Internal"
+            : requested;
 
     private static CreateUserCommandResult Fail(string error, int statusCode = 400) =>
         new(Success: false, Error: error, StatusCode: statusCode);

@@ -56,6 +56,9 @@ jobs:
           PROD=$(IMGS "$URL" | grep -o -E 'prod-[0-9a-f]{7}' | sort -u | tr '\n' ' ')
           echo "staging slot: $STAGING | production: $PROD"
           echo "prod=$PROD" >> "$GITHUB_OUTPUT"
+          # What is on the staging slot goes live, so smoke-test MCP after the swap only when that release has the container.
+          MCP=""; if IMGS "$URL/slots/staging" | grep -q '/mcp:'; then MCP=1; fi
+          echo "mcp=$MCP" >> "$GITHUB_OUTPUT"
           [ "${STAGING% }" = "$TAG" ] || { echo "::error::The staging slot holds '${STAGING% }', not $TAG. Nothing swapped."; exit 1; }
       - name: Swap
         env:
@@ -65,6 +68,7 @@ jobs:
       - name: Smoke test production
         env:
           EXPECT_VERSION: ${{ inputs.expect_tag }}
+          SMOKE_MCP: ${{ steps.before.outputs.mcp }}
         run: |
           export EXPECT_VERSION="${EXPECT_VERSION#prod-}"
           bash infra/azure/nonprod/smoke.sh "$PROD_HOST" "$PROD_VIEWER"

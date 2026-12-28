@@ -1272,7 +1272,7 @@ public sealed partial class WorkflowsController : ControllerBase
 
     /// <summary>
     /// Share a workflow inbox file with an external user by email.
-    /// Creates a guest TenantUser (password set on first login), assigns the open inbox task to them
+    /// Creates an external user (password set on first login), or a member when <c>addToUserList</c> is set, assigns the open inbox task to them
     /// (owner remains visible on inbox via share CC), and returns a share link for read-only file access.
     /// When the guest moves next, their row goes to Sent and the next open step returns to the sharer inbox.
     /// </summary>
@@ -1302,7 +1302,7 @@ public sealed partial class WorkflowsController : ControllerBase
         try
         {
             var guestUserId = (await _guestProvisioning.EnsureGuestUserAsync(
-                tenantId, request.Email, externalOnly: false, cancellationToken)).UserId;
+                tenantId, request.Email, externalOnly: !request.AddToUserList, cancellationToken)).UserId;
 
             var ticketInfo = await _inboxShareAssignment.GetTicketInfoAsync(instanceId, cancellationToken);
             var share = await _itemShares.CreateWorkflowInboxShareAsync(

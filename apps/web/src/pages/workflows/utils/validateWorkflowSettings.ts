@@ -1,4 +1,5 @@
 import type { Edge, Node } from '@xyflow/react'
+import { isBuiltInDocumentApproval } from '@/pages/dashboard/workflows/document-approval/isBuiltInDocumentApproval'
 import { validateAgentNode } from './agentNode'
 import { readAgentNode } from './agentNode'
 import { type MultiFormSettings, validateMultiFormSettings } from './multiForm'
@@ -113,8 +114,10 @@ export const validateWorkflowSettings = (settings: {
   }
 
   const initiateType = normalizeInitiateUsing(settings.initiateUsing)
+  // Document Approval starts from a document already in a folder, so it has none of its own.
   const isFolderRequired =
-    initiateType === 'DOCUMENT' || initiateType === 'DOCUMENT_FORM'
+    !isBuiltInDocumentApproval({ name: settings.workflowName ?? undefined }) &&
+    (initiateType === 'DOCUMENT' || initiateType === 'DOCUMENT_FORM')
   const isFormRequired =
     initiateType === 'FORM' || initiateType === 'DOCUMENT_FORM'
 

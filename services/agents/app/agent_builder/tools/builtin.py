@@ -49,6 +49,18 @@ def missing_required_tools(ctx: ToolContext) -> list[str]:
     return [t for t in ctx.definition.required_tools if t not in ctx.called_tools]
 
 
+def po_lookup_missing(output: dict[str, Any], ctx: ToolContext) -> bool:
+    """An invoice with a PO number is answered without a PO, and the PO master was never searched. The model can say "PO not
+    found" without looking, so this is checked from the run's own calls; it also covers saved copies of the AP agent."""
+    invoice, po = output.get("invoice"), output.get("po")
+    if output.get("doc_type") != "invoice" or not isinstance(invoice, dict) or not isinstance(po, dict) or po.get("found") is not False:
+        return False
+    if not str(invoice.get("po_number") or "").strip() or "find_record" not in ctx.definition.tools:
+        return False
+    readable = any(r.name == "po_master" for r in (ctx.definition.records or []))
+    return readable and "po_master" not in ctx.searched_sources
+
+
 async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
     """The only way to finish. First the ``required_tools`` gate, then the platform-computed fields are dropped from the
     submission, the rest is checked against the schema (without the computed fields), the platform fills the computed fields,
@@ -69,6 +81,15 @@ async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
         ctx.events.append({"kind": "tool_call", "request": {"event": "computed_fields_ignored"},
                            "response": {"ignored": dropped[:50], "count": len(dropped), "note": "platform-computed fields are recomputed; ignored: " + ", ".join(dropped[:10])}})
     issues = schema_issues(strip_computed_schema(ctx.output_schema), output)
+    if not issues and po_lookup_missing(output, ctx):
+        ctx.po_lookup_owed = True
+        msg = ("Not accepted yet: the invoice has a PO number and the PO master was never searched. Call find_record with source "
+               "`po_master` for that number, use its result, then call submit_output again with the complete output. "
+               "This is not a repair of your output.")
+        ctx.events.append({"kind": "tool_call", "request": {"event": "po_lookup"},
+                           "response": {"gate": "required_tools", "missing": ["find_record"], "called": sorted(ctx.called_tools)}})
+        return {"accepted": False, "gate": "required_tools", "missing_tools": ["find_record"],
+                "errors": [{"id": "po_lookup", "message": msg, "severity": "error", "path": "po"}], "instruction": msg}
     if not issues:  # differences that are not differences (line breaks, punctuation, St/Street) are dropped before the checks read them
         output, same = await drop_same(ctx.output_schema, output, ctx.same_judge)
         if same:

@@ -125,8 +125,17 @@ export interface AgentUsage {
   items: Array<{
     nodeName: string
     pinned: boolean
+    /** Every step of this workflow on the agent; empty for a conversational form. */
+    steps: AgentUsageStep[]
+    workflowId: string
     workflowName: string
   }>
+}
+
+/** One step of a workflow on the agent, with the table it reads for each master (master name → saved source). */
+export interface AgentUsageStep {
+  nodeName: string
+  recordSources: Record<string, string>
 }
 
 export interface AgentVersionDiff {
@@ -207,6 +216,18 @@ const usage = (raw: unknown): AgentUsage | null => {
       return {
         nodeName: str(e.node_name),
         pinned: e.version_policy === 'pinned',
+        steps: asList(e.steps).map((raw) => {
+          const s = asRecord(raw)
+          const sources: Record<string, string> = {}
+          for (const [master, source] of Object.entries(
+            asRecord(s.record_sources),
+          )) {
+            const value = str(source).trim()
+            if (master && value) sources[master] = value
+          }
+          return { nodeName: str(s.node_name), recordSources: sources }
+        }),
+        workflowId: str(e.workflow_id),
         workflowName: str(e.workflow_name),
       }
     }),

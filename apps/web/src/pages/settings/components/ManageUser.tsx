@@ -1505,6 +1505,7 @@ export default function ManageUser({ onBack }: ManageUserProps) {
         activeStep={activeStep}
         businessUnitOptions={businessUnitSelectOptions}
         draftUser={draftUser}
+        savedLoginType={originalUser?.loginType as LoginType | undefined}
         editingUserId={editingUserId}
         groupOptions={groupOptions}
         isLoadingGroups={isLoadingGroups}
@@ -2248,12 +2249,15 @@ function GroupAssignment({
 function LoginDetails({
   autoFocusFirstName,
   isEditing,
+  savedLoginType,
   showErrors,
   user,
   onChange,
 }: FormSectionProps & {
   autoFocusFirstName?: boolean
   isEditing?: boolean
+  /** The sign-in method the user has today (edit only). */
+  savedLoginType?: LoginType
   showErrors?: boolean
 }) {
   const { i18n, t } = useLingui()
@@ -2270,6 +2274,11 @@ function LoginDetails({
   const firstNameRef = useRef<HTMLInputElement>(null)
   const [showEmailFormatError, setShowEmailFormatError] = useState(false)
   const showPasswordField = user.loginType === 'Password'
+  // Moving from Google, Microsoft or Active Directory: there is no password to reset, so one is required.
+  const needsFirstPassword = Boolean(
+    isEditing && savedLoginType && savedLoginType !== 'Password',
+  )
+  const canResetPassword = Boolean(isEditing) && !needsFirstPassword
 
   useEffect(() => {
     if (!autoFocusFirstName) return
@@ -2416,6 +2425,12 @@ function LoginDetails({
                   onClick={() => {
                     const nextUser = { ...user, loginType: opt.value }
 
+                    if (isEditing && opt.value !== user.loginType) {
+                      nextUser.password = ''
+                      nextUser.resetPassword =
+                        needsFirstPassword && opt.value === 'Password'
+                    }
+
                     if (opt.value === 'Password') {
                       Object.assign(
                         nextUser,
@@ -2469,7 +2484,7 @@ function LoginDetails({
       {showPasswordField ? (
         <AnimateFadeIn delay={0.35}>
           <div className='space-y-3'>
-            {isEditing ? (
+            {canResetPassword ? (
               <div className='flex items-center justify-between gap-4 rounded-[12px] border border-[var(--border-default)] bg-surface p-3.5'>
                 <div className='min-w-0'>
                   <div className='text-xs font-semibold text-[var(--gray-13)]'>
@@ -2492,10 +2507,10 @@ function LoginDetails({
               </div>
             ) : null}
 
-            {(!isEditing || Boolean(user.resetPassword)) && (
+            {(!canResetPassword || Boolean(user.resetPassword)) && (
               <>
                 <EzPasswordField
-                  label={isEditing ? t`New Password` : t`Password`}
+                  label={canResetPassword ? t`New Password` : t`Password`}
                   value={user.password}
                   required
                   error={
@@ -2690,6 +2705,7 @@ function UserSetup({
   locationOptions,
   managerOptions,
   roleOptions,
+  savedLoginType,
   onBack,
   onBackToSettings,
   onCancel,
@@ -2710,6 +2726,7 @@ function UserSetup({
   locationOptions: string[]
   managerOptions: SettingsOption[]
   roleOptions: SettingsOption[]
+  savedLoginType?: LoginType
   onBack: () => void
   onBackToSettings?: () => void
   onCancel: () => void
@@ -2865,6 +2882,7 @@ function UserSetup({
             <LoginDetails
               autoFocusFirstName={!editingUserId}
               isEditing={Boolean(editingUserId)}
+              savedLoginType={savedLoginType}
               showErrors={showErrors}
               user={draftUser}
               onChange={onChange}

@@ -3,9 +3,14 @@ import { useNavigate, useParams } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
+import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import LeaveGuardDialog from '@/components/common/LeaveGuardDialog'
+import {
+  canUseOldUi,
+  useBuilderUiStore,
+} from '@/pages/form-builder/store/builderUiStore'
 import {
   cleanFormPayload,
   clearFormBaseline,
@@ -39,6 +44,8 @@ const Header = () => {
   const { formId } = useParams({ strict: false }) as { formId?: string }
   const navigate = useNavigate()
   const [isSaving, setIsSaving] = useState(false)
+  // The Old UI / New UI switch is for the team only (see OLD_UI_FLAG).
+  const [showUiSwitch] = useState(canUseOldUi)
   const isGoingBackRef = useRef(false)
   // Staff console › Templates: the builder is open to make a template, so Save hands the design back instead of saving a form.
   const templateDraft = useTemplateStudioStore((s) => s.draft)
@@ -150,7 +157,7 @@ const Header = () => {
   }
 
   return (
-    <header className='relative z-10 flex h-16 shrink-0 items-center justify-between border-b border-gray-3 bg-gradient-to-r from-gray-1 via-white to-gray-2 px-4 font-inter shadow-xs'>
+    <header className='relative z-10 flex h-16 shrink-0 items-center justify-between border-b border-gray-3 bg-gradient-to-r from-gray-1 via-surface to-gray-2 px-4 font-inter shadow-xs'>
       {/* Left: Navigation & Metadata */}
       <div className='flex min-w-0 items-center gap-3'>
         <IconButton
@@ -171,7 +178,7 @@ const Header = () => {
               <input
                 className='col-start-1 row-start-1 w-full min-w-0 cursor-text rounded-md border border-transparent bg-transparent px-1 py-0.5 text-15/5 font-semibold text-gray-13 transition-all placeholder:text-gray-5 hover:bg-gray-1 focus:border-gray-2 focus:bg-surface focus:shadow-sm focus:outline-none'
                 placeholder='Untitled Form'
-                style={{ fieldSizing: 'content' } as any}
+                style={{ fieldSizing: 'content' } as React.CSSProperties}
                 type='text'
                 value={name}
                 onBlur={() => {
@@ -207,6 +214,8 @@ const Header = () => {
 
       {/* Right: Controls */}
       <div className='flex items-center gap-2'>
+        {showUiSwitch && <BuilderUiSwitch />}
+
         <IconButton
           className='cursor-pointer'
           color='gray'
@@ -268,3 +277,25 @@ const Header = () => {
 }
 
 export default Header
+
+const BUILDER_UI_OPTIONS = [
+  { id: 'classic', name: 'Old UI' },
+  { id: 'new', name: 'New UI' },
+]
+
+/** Team only: flip between the old and the new field settings UI to compare them. */
+function BuilderUiSwitch() {
+  const ui = useBuilderUiStore((state) => state.ui)
+  const setUi = useBuilderUiStore((state) => state.setUi)
+  return (
+    <InputSegmentedControl
+      className='w-44'
+      options={BUILDER_UI_OPTIONS}
+      variant='compact'
+      value={
+        BUILDER_UI_OPTIONS.find((o) => o.id === ui) ?? BUILDER_UI_OPTIONS[1]
+      }
+      onChange={(o) => setUi(o.id === 'classic' ? 'classic' : 'new')}
+    />
+  )
+}

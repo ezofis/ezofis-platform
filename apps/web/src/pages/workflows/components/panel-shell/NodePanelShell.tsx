@@ -38,6 +38,8 @@ interface Props<TabId extends string> {
   iconTone?: 'green' | 'red'
   /** Show "This step is ready to run" as a full-width green bar instead of the small badge (the email step's design). */
   readyBanner?: boolean
+  /** When set, "Save step" is greyed out and this short reason replaces "Edited" in the footer. */
+  saveBlockedReason?: string
   onTabChange: (tab: TabId) => void
 }
 
@@ -56,6 +58,7 @@ export default function NodePanelShell<TabId extends string>({
   iconTone,
   issues,
   readyBanner = false,
+  saveBlockedReason,
   subtitle,
   tabs,
   onTabChange,
@@ -256,13 +259,25 @@ export default function NodePanelShell<TabId extends string>({
               edited ? 'bg-orange-9' : 'bg-green-9',
             )}
           />
-          {edited ? t`Edited` : t`No changes`}
+          {saveBlockedReason ? (
+            <span className='text-orange-11' data-testid='save-blocked-reason'>
+              {saveBlockedReason}
+            </span>
+          ) : edited ? (
+            t`Edited`
+          ) : (
+            t`No changes`
+          )}
         </span>
         {footerActions}
         <Button color='gray' variant='outline' onClick={chrome.onCancel}>
           {t`Cancel`}
         </Button>
-        <Button color='primary' onClick={chrome.onSave}>
+        <Button
+          color='primary'
+          disabled={Boolean(saveBlockedReason)}
+          onClick={chrome.onSave}
+        >
           {t`Save step`}
         </Button>
       </footer>

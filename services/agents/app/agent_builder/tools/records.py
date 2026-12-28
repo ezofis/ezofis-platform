@@ -234,6 +234,7 @@ async def find_record(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
 
     read = (_connection_records if src.connector_id else _table_records if src.table_id
             else _agent_table_records if src.lookup_table else _form_records)
+    ctx.searched_sources.add(name)
     records, more = await read(ctx, src, match, limit)
     result: dict[str, Any] = {"source": name, "found": bool(records), "count": len(records), "more": more, "records": records}
     if src.connector_id:  # where the records came from, for the result's "via QuickBooks" (ap_po_system)
