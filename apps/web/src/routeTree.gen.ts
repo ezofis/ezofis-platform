@@ -109,7 +109,6 @@ import { Route as AuthRecoverIndexRouteImport } from './routes/_auth/recover/ind
 import { Route as AuthSetupIndexRouteImport } from './routes/_auth/setup/index'
 import { Route as AuthSignInIndexRouteImport } from './routes/_auth/sign-in/index'
 import { Route as AuthSignUpIndexRouteImport } from './routes/_auth/sign-up/index'
-import { Route as FTenantIdFormIdRouteImport } from './routes/f.$tenantId.$formId'
 import { Route as PortalsTenantIdPortalIdRouteImport } from './routes/portals_.$tenantId.$portalId'
 import { Route as AppAgentsSlugIndexRouteImport } from './routes/_app/agents/$slug/index'
 import { Route as AppAgentsSlugTabRouteImport } from './routes/_app/agents/$slug/$tab'
@@ -621,11 +620,6 @@ const AuthSignUpIndexRoute = AuthSignUpIndexRouteImport.update({
   path: '/sign-up/',
   getParentRoute: () => AuthRouteRoute,
 } as any)
-const FTenantIdFormIdRoute = FTenantIdFormIdRouteImport.update({
-  id: '/f/$tenantId/$formId',
-  path: '/f/$tenantId/$formId',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const PortalsTenantIdPortalIdRoute = PortalsTenantIdPortalIdRouteImport.update({
   id: '/portals_/$tenantId/$portalId',
   path: '/portals/$tenantId/$portalId',
@@ -747,7 +741,6 @@ export interface FileRoutesByFullPath {
   '/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/reports/$reportId': typeof AppReportsReportIdRoute
   '/upgrade/success': typeof AppUpgradeSuccessRoute
-  '/f/$tenantId/$formId': typeof FTenantIdFormIdRoute
   '/portals/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
   '/agents/': typeof AppAgentsIndexRoute
   '/account-creation/': typeof AuthAccountCreationIndexRoute
@@ -852,7 +845,6 @@ export interface FileRoutesByTo {
   '/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/reports/$reportId': typeof AppReportsReportIdRoute
   '/upgrade/success': typeof AppUpgradeSuccessRoute
-  '/f/$tenantId/$formId': typeof FTenantIdFormIdRoute
   '/portals/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
   '/agents': typeof AppAgentsIndexRoute
   '/account-creation': typeof AuthAccountCreationIndexRoute
@@ -962,7 +954,6 @@ export interface FileRoutesById {
   '/_app/my-account/{-$slug}': typeof AppMyAccountChar123SlugChar125Route
   '/_app/reports_/$reportId': typeof AppReportsReportIdRoute
   '/_app/upgrade_/success': typeof AppUpgradeSuccessRoute
-  '/f/$tenantId/$formId': typeof FTenantIdFormIdRoute
   '/portals_/$tenantId/$portalId': typeof PortalsTenantIdPortalIdRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
   '/_auth/account-creation/': typeof AuthAccountCreationIndexRoute
@@ -1071,7 +1062,6 @@ export interface FileRouteTypes {
     | '/my-account/{-$slug}'
     | '/reports/$reportId'
     | '/upgrade/success'
-    | '/f/$tenantId/$formId'
     | '/portals/$tenantId/$portalId'
     | '/agents/'
     | '/account-creation/'
@@ -1176,7 +1166,6 @@ export interface FileRouteTypes {
     | '/my-account/{-$slug}'
     | '/reports/$reportId'
     | '/upgrade/success'
-    | '/f/$tenantId/$formId'
     | '/portals/$tenantId/$portalId'
     | '/agents'
     | '/account-creation'
@@ -1285,7 +1274,6 @@ export interface FileRouteTypes {
     | '/_app/my-account/{-$slug}'
     | '/_app/reports_/$reportId'
     | '/_app/upgrade_/success'
-    | '/f/$tenantId/$formId'
     | '/portals_/$tenantId/$portalId'
     | '/_app/agents/'
     | '/_auth/account-creation/'
@@ -1320,7 +1308,6 @@ export interface RootRouteChildren {
   WorkflowBuilderWorkflowIdRoute: typeof WorkflowBuilderWorkflowIdRoute
   FormBuilderIndexRoute: typeof FormBuilderIndexRoute
   OnBoardingIndexRoute: typeof OnBoardingIndexRoute
-  FTenantIdFormIdRoute: typeof FTenantIdFormIdRoute
   PortalsTenantIdPortalIdRoute: typeof PortalsTenantIdPortalIdRoute
 }
 
@@ -2026,13 +2013,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSignUpIndexRouteImport
       parentRoute: typeof AuthRouteRoute
     }
-    '/f/$tenantId/$formId': {
-      id: '/f/$tenantId/$formId'
-      path: '/f/$tenantId/$formId'
-      fullPath: '/f/$tenantId/$formId'
-      preLoaderRoute: typeof FTenantIdFormIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/portals_/$tenantId/$portalId': {
       id: '/portals_/$tenantId/$portalId'
       path: '/portals/$tenantId/$portalId'
@@ -2323,7 +2303,6 @@ const rootRouteChildren: RootRouteChildren = {
   WorkflowBuilderWorkflowIdRoute: WorkflowBuilderWorkflowIdRoute,
   FormBuilderIndexRoute: FormBuilderIndexRoute,
   OnBoardingIndexRoute: OnBoardingIndexRoute,
-  FTenantIdFormIdRoute: FTenantIdFormIdRoute,
   PortalsTenantIdPortalIdRoute: PortalsTenantIdPortalIdRoute,
 }
 export const routeTree = rootRouteImport

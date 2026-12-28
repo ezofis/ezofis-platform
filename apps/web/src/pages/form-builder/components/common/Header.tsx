@@ -24,12 +24,10 @@ import {
 } from '@/pages/workflows/utils/formRoundTrip'
 import useLeaveGuardStore, { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import cn from '@/utils/cn'
-import FormShareModal from './FormShareModal'
 
 const Header = () => {
   const {
     description,
-    formType,
     name,
     publishStatus,
     saveForm,
@@ -41,7 +39,6 @@ const Header = () => {
   const { formId } = useParams({ strict: false }) as { formId?: string }
   const navigate = useNavigate()
   const [isSaving, setIsSaving] = useState(false)
-  const [isShareOpen, setIsShareOpen] = useState(false)
   // The Old UI / New UI switch is for the team only (see OLD_UI_FLAG).
   const [showUiSwitch] = useState(canUseOldUi)
   const isGoingBackRef = useRef(false)
@@ -223,18 +220,6 @@ const Header = () => {
           <span className='font-semibold'>Ask AI</span>
         </Button>
 
-        {!isNewForm && (
-          <Button
-            className='cursor-pointer font-medium'
-            color='gray'
-            icon='lucide:share-2'
-            label='Share'
-            size='sm'
-            variant='ghost'
-            onClick={() => setIsShareOpen(true)}
-          />
-        )}
-
         <Button
           className='cursor-pointer font-medium'
           color='gray'
@@ -257,16 +242,6 @@ const Header = () => {
         />
       </div>
       <LeaveGuardDialog />
-      {!isNewForm && formId && (
-        <FormShareModal
-          formId={formId}
-          formName={name}
-          isPublished={publishStatus === 'PUBLISHED'}
-          isWorkflowForm={formType === 'WORKFLOW'}
-          opened={isShareOpen}
-          onClose={() => setIsShareOpen(false)}
-        />
-      )}
     </header>
   )
 }

@@ -14,7 +14,6 @@ import formApi from '@/api/form/form'
 import userApi from '@/api/user'
 import { getRepositoryItemFacets } from '@/api/v6/folder/folder'
 import { formAccessQueryOptions } from '@/api/v6/formAccess'
-import { formLinkSourcesQueryOptions } from '@/api/v6/formLink'
 import { getUsers } from '@/api/v6/user'
 import {
   type SlaFormUsage,
@@ -52,7 +51,6 @@ import showToast from '@/components/base/toast/showToast'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
 import CustomFilter from '@/components/common/CustomFilter'
 import CalculatedFieldInput from '@/pages/form-builder/components/common/CalculatedFieldInput'
-import FormShareModal from '@/pages/form-builder/components/common/FormShareModal'
 import {
   LegacyInlineFieldRenderer,
   RuntimeMatrixField,
@@ -1536,11 +1534,6 @@ const FormEntriesPage = () => {
   // Master-form access lists: View Only users can't add/change entries and only the
   // creator and Coordinators can edit the form. Hidden while loading; open if the check fails.
   const formAccessQuery = useQuery(formAccessQueryOptions(String(formId || '')))
-  // Entries sent through the form's shared link or embed code (entry id → Link | Embedded).
-  const { data: linkSources = {} } = useQuery(
-    formLinkSourcesQueryOptions(String(formId || '')),
-  )
-  const [isShareOpen, setIsShareOpen] = useState(false)
   const canAddEntries = formAccessQuery.isSuccess
     ? formAccessQuery.data.canAddEntries
     : formAccessQuery.isError
@@ -2603,46 +2596,13 @@ const FormEntriesPage = () => {
         {resolveUserName(userId)}
       </span>
     )
-    const cameFrom = (row: any) =>
-      linkSources[String(row.entryId ?? '').toLowerCase()] ||
-      linkSources[String(row.entryId ?? '')]
-    const cameFromLabel = (row: any) => {
-      const via = cameFrom(row)
-      if (via === 'Embedded') return t`Embedded`
-      if (via === 'Link') return t`Shared link`
-      return t`In the app`
-    }
     colList.push(
       {
         id: 'createdBy',
         label: t`Created By`,
         size: 180,
-        exportValue: (row: any) =>
-          cameFrom(row) ? t`Not signed in` : resolveUserName(row.createdBy),
-        renderCell: (row: any) =>
-          cameFrom(row) ? (
-            <span className='text-gray-10'>{t`Not signed in`}</span>
-          ) : (
-            userCell(row.createdBy)
-          ),
-      },
-      {
-        exportValue: cameFromLabel,
-        id: 'cameFrom',
-        label: t`Came from`,
-        size: 140,
-        renderCell: (row: any) => (
-          <Badge
-            label={cameFromLabel(row)}
-            color={
-              cameFrom(row) === 'Embedded'
-                ? 'cyan'
-                : cameFrom(row)
-                  ? 'purple'
-                  : 'gray'
-            }
-          />
-        ),
+        exportValue: (row: any) => resolveUserName(row.createdBy),
+        renderCell: (row: any) => userCell(row.createdBy),
       },
       {
         id: 'createdAt',
@@ -2741,7 +2701,6 @@ const FormEntriesPage = () => {
     t,
     isSlaFormPage,
     slaUsage,
-    linkSources,
   ])
 
   // Initialize selected columns (all columns visible by default)
@@ -3730,18 +3689,6 @@ const FormEntriesPage = () => {
         </div>
 
         <div className='ml-auto flex items-center gap-2 py-2'>
-          {formAccessQuery.data?.canEditForm &&
-            !isSlaFormPage &&
-            !isWorkflowForm && (
-              <Button
-                color='gray'
-                icon='lucide:share-2'
-                label={t`Share link`}
-                size='sm'
-                variant='outline'
-                onClick={() => setIsShareOpen(true)}
-              />
-            )}
           {canAddEntries && (
             <>
               <Button
@@ -4014,15 +3961,6 @@ const FormEntriesPage = () => {
           </div>
         )}
       </Modal>
-      {formId && (
-        <FormShareModal
-          formId={String(formId)}
-          formName={formName}
-          isPublished={!isDraftForm}
-          opened={isShareOpen}
-          onClose={() => setIsShareOpen(false)}
-        />
-      )}
     </div>
   )
 }
