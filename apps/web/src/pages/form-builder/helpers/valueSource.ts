@@ -73,7 +73,7 @@ export const valueSourceOptions = (type: string): ValueSourceOption[] => {
       },
       { group: 'auto', id: 'email', name: "Logged in user's email" },
       { group: 'auto', id: 'fname', name: "Logged in user's first name" },
-      { group: 'auto', id: 'uname', name: 'Login Username' },
+      { group: 'auto', id: 'uname', name: "Logged in user's name" },
       { group: 'auto', id: 'year', name: 'Current year' },
       { group: 'auto', id: 'reqno', name: 'Workflow Request No' },
       fromTable,
