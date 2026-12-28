@@ -653,7 +653,6 @@ export default function AgentNodeSettingsPanel({
       onClose: guard(chrome.onClose),
       onNext: chrome.onNext && guard(chrome.onNext),
       onPrev: chrome.onPrev && guard(chrome.onPrev),
-      onSave: guard(chrome.onSave),
     }
     const issuesForShell: PanelIssue<AgentTab>[] = errors.map((i) => ({
       message: i.message,
@@ -721,6 +720,11 @@ export default function AgentNodeSettingsPanel({
               onClick={() => setActiveTab('test')}
             />
           )
+        }
+        saveBlockedReason={
+          editor.dirty
+            ? t`Save the agent changes first (Agent tab).`
+            : undefined
         }
         onTabChange={setActiveTab}
       >
@@ -882,7 +886,7 @@ export default function AgentNodeSettingsPanel({
         <ConfirmDialog
           cancelLabel={t`Go back and save them`}
           confirmLabel={t`Continue without them`}
-          description={t`The instructions belong to the agent, so "Save step" does not save them. Save them with the bar at the bottom of the Agent tab: publish them as a new version, or keep them in this workflow only.`}
+          description={t`The instructions belong to the agent, so the step does not keep them. Save them with the bar at the bottom of the Agent tab first.`}
           opened={leaving !== null}
           title={t`Your changes to the agent are not saved yet`}
           variant='danger'
