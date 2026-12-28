@@ -108,6 +108,6 @@ The new screens use `components/base`, Tailwind tokens and Lingui text, and they
 ## Decisions (answered 24 Dec)
 
 1. **Old and new side by side:** a switch at the top of the builder flips between the old and the new settings UI, so the team can compare them and report anything missing.
-2. **Share link, embed and Entries** from the design are in scope: they are built into the app with the new UI.
+2. **Share link, embed and Entries** from the design were built, then taken out of this work on 28 Dec; they are not part of the new UI release.
 3. **Missing settings** go into the design artifact first. Each one is reported with its field and its place. The app work starts only after the artifact is confirmed.
 4. **Branch:** `feature/form-builder-new-ui`, cut from the latest `origin/main`, in `E:/ezofis-platform-form-builder-ui`.

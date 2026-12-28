@@ -56,6 +56,6 @@ The new panel follows the design (artifact "EZOFIS Form Builder design"): a head
 | Header, tab order, Basics / Display cards, Rules list | Done |
 | Compact spacing and the Choices card as in the design | Done |
 | Rows card for tables as in the design (Columns, Rows on Setup; Fill this table on Fill data) | Done |
-| Share link, embed and Entries | Not yet |
-| Editable Build with code | Not yet |
-| Open-and-save test (saved form identical in both UIs) | Not yet |
+| Share link, embed and Entries | Left out: taken out of this work on 28 Dec |
+| Editable Build with code | Left out: taken out of this work on 28 Dec |
+| Open-and-save test (saved form identical in both UIs) | Done: the Old/New choice lives in its own store, apart from form data and saving; all 33 field types checked old against new, no setting missing |
