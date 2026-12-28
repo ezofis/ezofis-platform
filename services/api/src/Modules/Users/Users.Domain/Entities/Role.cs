@@ -31,6 +31,10 @@ public sealed class Role : Entity<Guid>, ITenantEntity
         CreatedAtUtc = DateTime.UtcNow;
     }
 
+    /// <summary>Admin and Business User: the roles every workspace starts with. They cannot be deleted.</summary>
+    public static bool IsDefaultName(string name) =>
+        IsReservedName(name) && !User.IsExternalUserRole(name);
+
     public static bool IsReservedName(string name) =>
         string.Equals(name, User.RoleTenantAdmin, StringComparison.OrdinalIgnoreCase)
         || string.Equals(name, User.RoleAdmin, StringComparison.OrdinalIgnoreCase)

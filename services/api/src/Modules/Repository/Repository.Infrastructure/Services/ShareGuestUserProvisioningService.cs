@@ -52,7 +52,6 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
             {
                 existing.Update(role: User.RoleExternalUser, userType: "External");
                 await DetachTenantUserRoleAsync(context, existing.Id, cancellationToken);
-                await AttachExternalRoleAsync(context, tenantId, existing.Id, cancellationToken);
             }
 
             await context.SaveChangesAsync(cancellationToken);
@@ -75,9 +74,6 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
         user.MarkConfigurationCompleted();
 
         context.Users.Add(user);
-        await context.SaveChangesAsync(cancellationToken);
-        if (externalOnly)
-            await AttachExternalRoleAsync(context, tenantId, user.Id, cancellationToken);
         await context.SaveChangesAsync(cancellationToken);
         await _userTenantRegistry.AddOrUpdateAsync(normalizedEmail, tenantId, roleName, user.Id, cancellationToken);
         return new ProvisionedGuestUser(user.Id, roleName);
@@ -142,43 +138,6 @@ public sealed class ShareGuestUserProvisioningService : IShareGuestUserProvision
             .ToListAsync(cancellationToken);
         if (links.Count > 0)
             context.UserRoles.RemoveRange(links);
-    }
-
-    private static async Task AttachExternalRoleAsync(
-        UsersDbContext context,
-        Guid tenantId,
-        Guid userId,
-        CancellationToken cancellationToken)
-    {
-        var role = await context.Roles
-            .Include(r => r.Permissions)
-            .FirstOrDefaultAsync(r => r.Name == User.RoleExternalUser, cancellationToken);
-
-        if (role == null)
-        {
-            role = Role.Create(
-                tenantId,
-                User.RoleExternalUser,
-                "External share or sign recipient. Can open the shared file and repository only.");
-            role.AssignPermissions(["folder"]);
-            context.Roles.Add(role);
-            await context.SaveChangesAsync(cancellationToken);
-        }
-        else
-        {
-            var folderOnly = role.Permissions.Count == 1
-                && role.Permissions.Any(p => p.PermissionKey.Equals("folder", StringComparison.OrdinalIgnoreCase));
-            if (!folderOnly)
-            {
-                role.ReplacePermissions(["folder"]);
-                await context.SaveChangesAsync(cancellationToken);
-            }
-        }
-
-        var linked = await context.UserRoles
-            .AnyAsync(ur => ur.UserId == userId && ur.RoleId == role.Id, cancellationToken);
-        if (!linked)
-            context.UserRoles.Add(UserRole.Create(tenantId, role.Id, userId));
     }
 
     public async Task<bool> RequiresPasswordSetupAsync(
