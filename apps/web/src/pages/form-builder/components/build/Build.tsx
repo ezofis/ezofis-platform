@@ -37,8 +37,8 @@ const Build = () => {
         <div
           className={cn(
             'animate-in slide-in-from-right relative z-20 h-full shrink-0 border-l border-gray-2 bg-surface shadow-xl duration-300',
-            // The new field panel is wider; Publish and Ask AI keep main's widths.
-            isNewUi && !isPublishOpen && !isAskAIOpen
+            // The new UI panels are wider; Publish keeps main's widths.
+            isNewUi && !isPublishOpen
               ? 'w-[360px] xl:w-[440px]'
               : 'w-[320px] xl:w-[400px]',
           )}

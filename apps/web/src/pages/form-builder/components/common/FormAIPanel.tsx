@@ -1,3 +1,4 @@
+import { useLingui } from '@lingui/react/macro'
 import { Button, Textarea } from '@mantine/core'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
@@ -6,6 +7,7 @@ import Icon from '@/components/base/icon/Icon'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import AiDisclaimer from '@/components/common/AiDisclaimer'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
+import { useBuilderUiStore } from '@/pages/form-builder/store/builderUiStore'
 
 const FORM_AI_STATUS_WORDS = [
   'Thinking',
@@ -39,7 +41,7 @@ const useFormAiStatusWord = (active: boolean) => {
  * `appendAIResponse`. It renders inside form-builder's own right-hand panel
  * slot (see Build.tsx) so it never competes with the app-wide assistant.
  */
-const FormAIPanel = () => {
+const ClassicFormAIPanel = () => {
   const {
     close,
     credits,
@@ -216,6 +218,190 @@ const cnRole = (role: 'user' | 'assistant') =>
   role === 'user'
     ? 'ml-auto max-w-[85%] rounded-2xl rounded-tr-sm bg-accent-primary px-3.5 py-2 text-13 text-white'
     : 'mr-auto max-w-[85%] rounded-2xl rounded-tl-sm border border-gray-1 bg-surface px-3.5 py-2 text-13 text-gray-12'
+
+/** The dots and changing word shown while AI works on the form. */
+const AiWorking = ({ word }: { word: null | string }) => (
+  <div className='flex items-center gap-2.5 self-start rounded-xl border border-purple-4/60 bg-surface px-3.5 py-2.5'>
+    <AnimatePresence mode='wait'>
+      <motion.span
+        animate={{ opacity: 1, y: 0 }}
+        className='text-13 text-purple-11'
+        exit={{ opacity: 0, y: -3 }}
+        initial={{ opacity: 0, y: 3 }}
+        key={word}
+        transition={{ duration: 0.2 }}
+      >
+        {word}
+      </motion.span>
+    </AnimatePresence>
+    <div className='flex items-center gap-1'>
+      {[0, 1, 2].map((dot) => (
+        <motion.span
+          animate={{ opacity: [0.35, 1, 0.35], y: [0, -3, 0] }}
+          className='size-1.5 rounded-full bg-purple-8'
+          key={dot}
+          transition={{
+            delay: dot * 0.16,
+            duration: 0.7,
+            ease: 'easeInOut',
+            repeat: Infinity,
+          }}
+        />
+      ))}
+    </div>
+  </div>
+)
+
+/**
+ * Ask AI in the new UI, as in the design: say what should change, then
+ * "Make the change"; ideas to try below, then what AI has done so far.
+ * Same store and calls as the classic panel.
+ */
+const NewFormAIPanel = () => {
+  const { t } = useLingui()
+  const {
+    close,
+    credits,
+    isLoading,
+    messages,
+    sendMessage,
+    sendSuggestion,
+    suggestions,
+  } = useAskAIStore()
+  const [prompt, setPrompt] = useState('')
+  const listRef = useRef<HTMLDivElement>(null)
+  const statusWord = useFormAiStatusWord(isLoading)
+
+  useEffect(() => {
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight })
+  }, [messages, isLoading])
+
+  const handleSend = async () => {
+    const text = prompt.trim()
+    if (!text || isLoading || credits <= 0) return
+    setPrompt('')
+    await sendMessage(text)
+  }
+  const noCredits = credits <= 0
+
+  return (
+    <div className='flex h-full w-full flex-col bg-surface font-inter'>
+      <div className='flex shrink-0 items-start gap-2.5 border-b border-gray-3 px-3.5 py-3'>
+        <div className='flex size-9 shrink-0 items-center justify-center rounded-lg border border-purple-4/60 bg-purple-3/80'>
+          <AiBrandIcon className='size-4' variant='outline-purple' />
+        </div>
+        <div className='flex min-w-0 flex-1 flex-col'>
+          <h2 className='truncate text-15/5 font-semibold text-gray-13'>
+            {t`Ask AI`}
+          </h2>
+          <span className='text-12 leading-snug text-gray-10'>
+            {t`Describe a change and AI makes it on the form`}
+          </span>
+        </div>
+        <IconButton
+          ariaLabel={t`Close Ask AI`}
+          color='gray'
+          icon='lucide:x'
+          variant='ghost'
+          onClick={close}
+        />
+      </div>
+
+      <div
+        className='custom-scrollbar flex flex-1 flex-col gap-3.5 overflow-y-auto bg-linear-to-b from-purple-3/70 via-purple-1 to-surface-muted p-5'
+        ref={listRef}
+      >
+        {noCredits ? (
+          <div className='rounded-lg border border-gray-3 bg-surface px-3 py-2 text-center text-12 text-gray-10'>
+            {t`You've used all your AI generations for this session.`}
+          </div>
+        ) : (
+          <>
+            <div className='flex flex-col gap-1.5'>
+              <label
+                className='text-13 font-medium text-gray-11'
+                htmlFor='form-ai-prompt'
+              >
+                {t`What should change?`}
+              </label>
+              <textarea
+                className='min-h-[96px] w-full resize-y rounded-[10px] border border-purple-4/60 bg-surface px-3 py-2.5 text-13 text-gray-12 outline-none placeholder:text-gray-8 focus:border-purple-8 focus:ring-2 focus:ring-purple-5 disabled:opacity-60'
+                disabled={isLoading}
+                id='form-ai-prompt'
+                placeholder={t`e.g. Add a section for bank details with IBAN and bank letter`}
+                rows={4}
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault()
+                    handleSend()
+                  }
+                }}
+              />
+            </div>
+            <div className='flex items-center justify-between gap-3'>
+              <span className='text-12 text-gray-10'>
+                {t`${credits} of 15 generations left`}
+              </span>
+              <button
+                className='h-9 shrink-0 rounded-lg bg-linear-to-r from-purple-9 to-primary-9 px-4 text-13 font-semibold text-white shadow-xs transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50'
+                disabled={!prompt.trim() || isLoading}
+                type='button'
+                onClick={handleSend}
+              >
+                {t`Make the change`}
+              </button>
+            </div>
+          </>
+        )}
+
+        {messages.length === 0 && !noCredits && suggestions.length > 0 && (
+          <div className='flex flex-col gap-2'>
+            <span className='text-11 font-semibold tracking-widest text-gray-9 uppercase'>
+              {t`Try`}
+            </span>
+            {suggestions.map((s) => (
+              <button
+                className='min-h-10 rounded-[10px] border border-purple-4/60 bg-surface px-3 py-2 text-left text-13 text-purple-11 transition-colors hover:border-purple-5 hover:bg-purple-2 disabled:opacity-60'
+                disabled={isLoading}
+                key={s}
+                type='button'
+                onClick={() => sendSuggestion(s)}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {(messages.length > 0 || isLoading) && (
+          <div className='flex flex-col gap-2'>
+            <span className='text-11 font-semibold tracking-widest text-gray-9 uppercase'>
+              {t`So far`}
+            </span>
+            {messages.map((m, i) => (
+              <div className={cnRole(m.role)} key={i}>
+                {m.content}
+              </div>
+            ))}
+            {isLoading && <AiWorking word={statusWord} />}
+          </div>
+        )}
+      </div>
+
+      <div className='shrink-0 border-t border-gray-3 bg-surface px-4 py-2'>
+        <AiDisclaimer />
+      </div>
+    </div>
+  )
+}
+
+/** The new UI follows the design; the team-only old UI keeps the chat panel. */
+const FormAIPanel = () => {
+  const isNewUi = useBuilderUiStore((state) => state.ui === 'new')
+  return isNewUi ? <NewFormAIPanel /> : <ClassicFormAIPanel />
+}
 
 FormAIPanel.displayName = 'FormAIPanel'
 export default FormAIPanel

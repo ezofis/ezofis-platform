@@ -46,6 +46,7 @@ const FieldSettings = () => {
   const updateQuestion = useFormStore((state) => state.updateQuestion)
   const selectionType = useFormStore((state) => state.selectionType)
   const setSidebarOpen = useFormStore((state) => state.setSidebarOpen)
+  const formName = useFormStore((state) => state.name)
   const isNewUi = useBuilderUiStore((state) => state.ui === 'new')
 
   const activeQuestion = (panels ?? [])
@@ -95,7 +96,7 @@ const FieldSettings = () => {
   const getTitle = () => {
     switch (selectionType) {
       case 'general':
-        return 'General Settings'
+        return isNewUi ? 'Form settings' : 'General Settings'
       default:
         return 'Field Settings'
     }
@@ -129,6 +130,9 @@ const FieldSettings = () => {
           isEditingLabel={isEditingLabel}
           selectionType={selectionType}
           title={getTitle()}
+          subtitle={
+            isNewUi && selectionType === 'general' ? formName : undefined
+          }
           setHeaderLabel={setHeaderLabel}
           setIsEditingLabel={setIsEditingLabel}
           setSidebarOpen={setSidebarOpen}
@@ -148,11 +152,25 @@ const SettingsHeader = ({
   inputRef,
   isEditingLabel,
   selectionType,
+  subtitle,
   title,
   setHeaderLabel,
   setIsEditingLabel,
   setSidebarOpen,
-}: any) => {
+}: {
+  activeQuestion?: { label?: string; type: string }
+  headerLabel: string
+  icon: string
+  inputRef: React.RefObject<HTMLInputElement | null>
+  isEditingLabel: boolean
+  selectionType: string | null
+  subtitle?: string
+  title: string
+  handleLabelSave: () => void
+  setHeaderLabel: (value: string) => void
+  setIsEditingLabel: (value: boolean) => void
+  setSidebarOpen: (open: boolean) => void
+}) => {
   const headerIcon =
     selectionType === 'question' && activeQuestion
       ? FIELD_ICONS[activeQuestion.type] || 'lucide:settings-2'
@@ -204,9 +222,14 @@ const SettingsHeader = ({
             </div>
           )
         ) : (
-          <h2 className='truncate text-15/5 font-semibold text-gray-13'>
-            {title}
-          </h2>
+          <div className='flex min-w-0 flex-col'>
+            <h2 className='truncate text-15/5 font-semibold text-gray-13'>
+              {title}
+            </h2>
+            {subtitle && (
+              <span className='truncate text-12 text-gray-9'>{subtitle}</span>
+            )}
+          </div>
         )}
       </div>
 
