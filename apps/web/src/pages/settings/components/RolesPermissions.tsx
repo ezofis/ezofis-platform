@@ -61,6 +61,7 @@ import CustomFilter from '@/components/common/CustomFilter'
 import { ROLE_SETUP_GUIDES } from '@/constants/pageGuides'
 import { formatDatetime } from '@/utils/dayjs'
 import { matchesCategoryFilterValue } from '@/utils/filterUtils'
+import { isDefaultRole } from '@/utils/sessionPermissions'
 import {
   getFieldRequiredError,
   getMissingRequiredLabels,
@@ -1866,13 +1867,15 @@ function RoleList({
                   label={t`Edit`}
                   onClick={() => onEdit(role.id)}
                 />
-                <DropdownMenuItem
-                  className='text-red-11'
-                  icon='lucide:trash-2'
-                  iconClass='text-red-11'
-                  label={t`Delete`}
-                  onClick={() => onDelete(role.id)}
-                />
+                {isDefaultRole(role.name) ? null : (
+                  <DropdownMenuItem
+                    className='text-red-11'
+                    icon='lucide:trash-2'
+                    iconClass='text-red-11'
+                    label={t`Delete`}
+                    onClick={() => onDelete(role.id)}
+                  />
+                )}
               </Menu>
             </div>
           )

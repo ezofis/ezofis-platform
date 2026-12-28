@@ -72,6 +72,11 @@ export const isAdminRole = (role?: string | null) => {
   return name === 'admin' || name === 'tenantadmin' || name === 'administrator'
 }
 
+/** Admin and Business User: the roles every workspace starts with. They cannot be deleted. */
+export const isDefaultRole = (role?: string | null) =>
+  isAdminRole(role) ||
+  ['businessuser', 'tenantuser'].includes(normalizeRole(role))
+
 export const isPermissionVisible = (
   permissionKey?: string,
   sessionPermissions?: Array<SessionPermission | string> | null,

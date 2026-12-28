@@ -71,6 +71,10 @@ public sealed class RoleRepository : IRoleRepository
         string? userRoleName,
         CancellationToken cancellationToken = default)
     {
+        // Never empty for an outside person: the web app shows every menu to a session with no permissions.
+        if (User.IsExternalUserRole(userRoleName))
+            return User.ExternalUserPermissionKeys;
+
         var keysFromAssignments = _context.UserRoles
             .AsNoTracking()
             .Where(ur => ur.UserId == userId)
