@@ -122,7 +122,7 @@ const MasterAccessSettings = () => {
       <p className='mt-1 text-11 leading-relaxed text-gray-10'>
         {t`You always have full access to forms you create. Each person can be in one list only.`}
       </p>
-      <div className='mt-2 flex flex-col divide-y divide-gray-3'>
+      <div className='mt-2 flex flex-col'>
         {lists.map((list) => {
           const count = values[list.key].length
           return (
