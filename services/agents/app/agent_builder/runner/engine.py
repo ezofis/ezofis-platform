@@ -421,7 +421,7 @@ class AgentRunner:
         last_errors: list[dict[str, Any]] = []
         dup_cache: dict[tuple[str, str], dict[str, Any]] = {}  # (tool, canonical arguments) -> result of a successful pure call in this run
         gate_rejects = 0  # submit_output refused only because a required tool was not called yet (not counted as repairs)
-        max_gate_rejects = 2 + len(definition.required_tools)
+        max_gate_rejects = 3 + len(definition.required_tools)
         cap = (p.max_tool_rounds + max_repairs + 3 + max_gate_rejects) * 2
         owes_reading = False  # the last answer was refused for pages not read: one more reading turn, even with the rounds used up
 
@@ -436,6 +436,8 @@ class AgentRunner:
                 raise RunFailure("round_limit", "model call limit reached")
             forced = tool_rounds >= p.max_tool_rounds
             missing_req = [t for t in definition.required_tools if t not in ctx.called_tools]
+            if ctx.po_lookup_owed and "po_master" not in ctx.searched_sources and "find_record" not in missing_req:
+                missing_req.append("find_record")
             if forced and missing_req:  # the last round must still be able to call what submit_output is waiting for
                 tools, choice = registry.specs(["submit_output", *missing_req]), ToolChoice("auto")
             elif forced and owes_reading and "read_document" in definition.tools:
