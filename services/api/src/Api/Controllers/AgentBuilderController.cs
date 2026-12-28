@@ -715,6 +715,32 @@ public sealed partial class AgentBuilderController : ControllerBase
     }
 
     /// <summary>
+    /// Every step of one workflow on this agent, with the table it reads for each master (<c>recordSources</c>: master name →
+    /// table source, as the step saved it). The Agent Builder's Tables tab shows these, read-only.
+    /// </summary>
+    internal static JsonArray UsedBySteps(string? workflowJson, IEnumerable<KeyValuePair<string, AgentNodeSettings>> nodes)
+    {
+        var steps = new JsonArray();
+        foreach (var (activityId, node) in nodes)
+        {
+            var sources = new JsonObject();
+            foreach (var (master, source) in node.RecordSources ?? new Dictionary<string, string>())
+            {
+                if (!string.IsNullOrWhiteSpace(master) && !string.IsNullOrWhiteSpace(source))
+                    sources[master] = source;
+            }
+
+            steps.Add(new JsonObject
+            {
+                ["node_name"] = WorkflowAgentNodeJson.ReadBlockName(workflowJson, activityId),
+                ["record_sources"] = sources,
+            });
+        }
+
+        return steps;
+    }
+
+    /// <summary>
     /// Workflows with an Agent node on this agent, or a conversational start form that names it (counted per workflow). Null when it could not be read (the panel then says so rather than
     /// showing 0). Reads the stored designer JSON of each workflow of the tenant, at most <see cref="UsedByMaxWorkflows"/>; the list shows
     /// <see cref="UsedByMaxItems"/> items, the count is exact within that limit.
@@ -762,6 +788,7 @@ public sealed partial class AgentBuilderController : ControllerBase
                     ["node_name"] = WorkflowAgentNodeJson.ReadBlockName(json, first.Key),
                     ["version_policy"] = first.Value.VersionPolicy,
                     ["pinned_version"] = first.Value.PinnedVersion,
+                    ["steps"] = UsedBySteps(json, nodes),
                 });
             }
 

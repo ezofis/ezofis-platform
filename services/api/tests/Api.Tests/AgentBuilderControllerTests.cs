@@ -641,6 +641,33 @@ public class AgentBuilderControllerTests
     }
 
     [Fact]
+    public async Task DraftGet_ListsEachStepWithTheTablesItReads()
+    {
+        const string workflowJson =
+            "{\"Blocks\":[" +
+            "{\"Id\":\"a1\",\"Name\":\"AP AGENT 1\",\"Settings\":{\"agentNode\":{\"agentSlug\":\"ap-invoice\",\"recordSources\":{\"po_master\":\"table:11111111-1111-1111-1111-111111111111\",\"gl_master\":\" \"}}}}," +
+            "{\"Id\":\"a2\",\"Name\":\"AP check\",\"Settings\":{\"agentNode\":{\"agentSlug\":\"ap-invoice\"}}}]}";
+        var ap = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Accounts Payable", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton(StubProxy.Create<IWorkflowRepository>((name, _) => name == "ListAsync"
+                ? Task.FromResult<IReadOnlyList<SaaSApp.Workflow.Domain.Entities.Workflow>>(new[] { ap }) : throw new NotSupportedException(name)))
+            .AddSingleton(StubProxy.Create<IWorkflowJsonStorageService>((name, _) => name == "GetWorkflowJsonAsync"
+                ? Task.FromResult<string?>(workflowJson) : throw new NotSupportedException(name)))
+            .BuildServiceProvider();
+        var client = new RecordingClient { Respond = _ => new AgentBuilderReply(200, "{\"etag\":\"v1-aa\"}") };
+        var content = Assert.IsType<ContentResult>(await Controller(client, new FakeAuthorizer(false, "edit"), services: services).DraftGet("ap-invoice", default));
+        using var doc = JsonDocument.Parse(content.Content!);
+        var item = Assert.Single(doc.RootElement.GetProperty("used_by").GetProperty("items").EnumerateArray());
+        Assert.Equal(ap.Id.ToString("D"), item.GetProperty("workflow_id").GetString());
+        var steps = item.GetProperty("steps").EnumerateArray().ToList();
+        Assert.Equal(new[] { "AP AGENT 1", "AP check" }, steps.Select(s => s.GetProperty("node_name").GetString()));
+        var sources = steps[0].GetProperty("record_sources");
+        Assert.Equal("table:11111111-1111-1111-1111-111111111111", sources.GetProperty("po_master").GetString());
+        Assert.False(sources.TryGetProperty("gl_master", out _)); // a blank choice is the agent default, not a table
+        Assert.Empty(steps[1].GetProperty("record_sources").EnumerateObject());
+    }
+
+    [Fact]
     public async Task DraftGet_CountsAWorkflowWhoseConversationalFormNamesTheAgent()
     {
         var chat = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Purchase chat", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
