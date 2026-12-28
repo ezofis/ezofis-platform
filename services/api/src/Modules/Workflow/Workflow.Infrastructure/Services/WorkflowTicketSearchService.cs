@@ -203,6 +203,8 @@ public sealed class WorkflowTicketSearchService : IWorkflowTicketSearchService
         var filterParameters = new List<NpgsqlParameter>();
         var filters = request.FilterBy ?? Array.Empty<WorkflowTicketSearchFilter>();
         var index = 0;
+        // A renumbered request is still found by the numbers it had before.
+        var hasNumberHistory = await TableExistsAsync(connection, "workflow", "request_number_history", cancellationToken);
         foreach (var filter in filters)
         {
             // Inbox search box with no column picked: match the term in the request
@@ -214,6 +216,8 @@ public sealed class WorkflowTicketSearchService : IWorkflowTicketSearchService
                     continue;
                 var anyParam = $"@p{index++}";
                 var anyParts = new List<string> { $"CAST(wi.reference_number AS text) ILIKE {anyParam}" };
+                if (hasNumberHistory)
+                    anyParts.Add($"EXISTS (SELECT 1 FROM workflow.request_number_history h WHERE h.workflow_instance_id = wi.id AND h.reference_number ILIKE {anyParam})");
                 foreach (var anyColumn in ResolveAllControlColumns(controls, ezfbColumns))
                     anyParts.Add($"CAST(e.\"{EscapeColumn(anyColumn)}\" AS text) ILIKE {anyParam}");
                 ezfbWhereParts.Add($"({string.Join(" OR ", anyParts)})");

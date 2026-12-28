@@ -43,7 +43,7 @@ VALIDATORS = {"A1-NON-INVOICE-NO-LINES", "A1-LINE-HAS-CONTENT", "A1-INVOICE-HAS-
               "A4-NON-INVOICE-NOT-CHECKED", "A4-NOT-FOUND-IS-EMPTY", "A4-FOUND-HAS-RECORD", "A4-MISMATCH-VALUES-DIFFER",
               "A4-MISMATCH-ONCE-PER-FIELD",
               "A5-NO-GL-MASTER-IS-EMPTY", "A5-GL-SEARCHED", "A5-GL-LINE-ONCE", "A5-GL-FROM-MASTER",
-              "A6-NO-RECEIPT-MASTER-IS-EMPTY", "A6-RECEIPTS-LOOKED-UP", "A6-ALL-RECEIPTS-LISTED", "A6-RECEIPT-FROM-MASTER",
+              "A6-NO-RECEIPT-MASTER-IS-EMPTY", "A6-RECEIPTS-LOOKED-UP", "A6-ALL-RECEIPTS-LISTED", "A6-RECEIPT-FROM-MASTER", "A6-COMMENT-AGREES-WITH-RECEIPTS",
               "A6-RECEIPT-LINES-COMPLETE", "A6-RECEIPT-LINE-EXISTS",
               "A7-NO-MATTER-MASTER-IS-EMPTY", "A7-NOT-FOUND-IS-EMPTY", "A7-MATTER-LOOKED-UP", "A7-MATTER-FROM-MASTER", "A7-FOUND-MATTER-IS-USED"}
 
@@ -932,3 +932,11 @@ async def test_the_same_supplier_written_differently_still_matches(invoice_vendo
     out["invoice"]["vendor"], out["po"]["vendor"] = invoice_vendor, po_vendor
     done = await V.finalized(out)
     assert done["ap_vendor_similarity"] == 1.0 and done["ap_supplier_status"] == "ACTIVE" and done["decision"] == "MATCHED"
+
+
+async def test_a_duplicate_is_not_discarded_over_the_po_line_pairing():
+    out = invoice_output()
+    out["searches"] = [search({"Invoice No": "INV-1001"}, 1)]
+    out["invoice"]["lines"][1].update(po_line=3)
+    out["po"].update(record_id="")
+    assert await V.issues(await V.finalized(out)) == []

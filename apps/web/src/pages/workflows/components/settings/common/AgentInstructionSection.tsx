@@ -168,15 +168,17 @@ export default function AgentInstructionSection({
                 onChange={onInstructions}
               />
               <div className='flex items-center gap-2'>
-                <Button
-                  className='border-wf-brand/30 bg-wf-brand-tint text-wf-brand-deep hover:bg-wf-brand-tint'
-                  disabled={!canImprove || busy}
-                  label={busy ? t`Improving...` : t`Improve with AI`}
-                  leftSection={<AiBrandIcon className='size-3.5' />}
-                  size='sm'
-                  variant='outline'
-                  onClick={runImprove}
-                />
+                {improve ? (
+                  <Button
+                    className='border-wf-brand/30 bg-wf-brand-tint text-wf-brand-deep hover:bg-wf-brand-tint'
+                    disabled={!canImprove || busy}
+                    label={busy ? t`Improving...` : t`Improve with AI`}
+                    leftSection={<AiBrandIcon className='size-3.5' />}
+                    size='sm'
+                    variant='outline'
+                    onClick={runImprove}
+                  />
+                ) : null}
                 <span className='flex-1' />
                 <Button
                   color='gray'
@@ -287,15 +289,17 @@ export default function AgentInstructionSection({
                   ? ` — ${t`long, consider moving detail into a skill`}`
                   : ''}
               </span>
-              <Button
-                color='gray'
-                disabled={!canImprove || busy}
-                label={busy ? t`Improving...` : t`Improve with AI`}
-                leftSection={<AiBrandIcon className='size-3.5' />}
-                size='sm'
-                variant='outline'
-                onClick={runImprove}
-              />
+              {improve ? (
+                <Button
+                  color='gray'
+                  disabled={!canImprove || busy}
+                  label={busy ? t`Improving...` : t`Improve with AI`}
+                  leftSection={<AiBrandIcon className='size-3.5' />}
+                  size='sm'
+                  variant='outline'
+                  onClick={runImprove}
+                />
+              ) : null}
             </div>
             {improveFailed ? (
               <p className='text-11 text-red-10' role='alert'>

@@ -34,7 +34,7 @@ async def main():
         await pg.click('.file-row:has-text("INV-2026-4001")'); await pg.wait_for_timeout(1800)
         t=await pg.inner_text('.fv'); print('FILE OPEN:', await pg.locator('.fv canvas').count(), 'Vertex Industrial Supply' in t, 'OCR confidence' in t, '92%' in t, 'lots of text' not in t, 'AI Summary' in t)
         await pg.screenshot(path=OUT+'folders-file.png')
-        await pg.click('.fv-ai'); await pg.wait_for_timeout(300); await pg.click('button:has-text("Summarise this document")'); await pg.wait_for_timeout(800)
+        await pg.click('.fv-ai'); await pg.wait_for_timeout(1100)
         print('AI SUMMARY:', 'Industrial Supplies Invoice' in await pg.inner_text('.fv-ai-sec'), M.STATE.get('aiSum', 0) >= 1, '| in the page, no overlay:', await pg.locator('.sheet').count() == 0)
         acts=[' '.join(x.split()) for x in await pg.locator('.fv-actions button').all_inner_texts()]
         print('FILE MENU only Delete (no Share / Request signature / Edit details):', acts == ['Delete'], '| share icon at the top:', await pg.locator('.fv-bar button[aria-label="Share"]').count() == 1)

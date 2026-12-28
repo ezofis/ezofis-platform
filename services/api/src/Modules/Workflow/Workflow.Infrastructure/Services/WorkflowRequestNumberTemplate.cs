@@ -29,6 +29,29 @@ internal static class WorkflowRequestNumberTemplate
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+    /// <summary>
+    /// The number a request gets or keeps for these values: <c>REQ-n</c> while the format has a Form
+    /// Column token and none of its fields has a value yet, otherwise the rendered format.
+    /// </summary>
+    public static string RenderAllocated(
+        IReadOnlyList<RequestNumberToken> tokens,
+        int number,
+        DateTime now,
+        IReadOnlyDictionary<string, string> formColumnValues) =>
+        FormColumnLabels(tokens).Count > 0 && formColumnValues.Count == 0
+            ? Placeholder(tokens, number)
+            : Render(tokens, number, now, formColumnValues);
+
+    /// <summary>The stand-in number (<c>REQ-n</c>), padded like the format's Auto Increment.</summary>
+    public static string Placeholder(IReadOnlyList<RequestNumberToken> tokens, int number)
+    {
+        var autoIncrement = tokens.FirstOrDefault(t => IsKey(t.Key, "autoIncrement"));
+        var sequence = autoIncrement is null
+            ? number.ToString(CultureInfo.InvariantCulture)
+            : RenderToken(autoIncrement, number, default, new Dictionary<string, string>(), "-");
+        return $"REQ-{sequence}";
+    }
+
     /// <param name="formColumnValues">Field label → submitted value, for the labels in <see cref="FormColumnLabels"/>.</param>
     public static string Render(
         IReadOnlyList<RequestNumberToken> tokens,

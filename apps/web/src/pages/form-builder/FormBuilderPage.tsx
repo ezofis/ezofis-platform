@@ -4,6 +4,10 @@ import formApi from '@/api/form/form'
 import { getFormAccess } from '@/api/v6/formAccess'
 import LargerScreenNotice from '@/components/common/LargerScreenNotice'
 import { isSlaForm } from '@/pages/forms/utils/slaForm'
+import {
+  readFormRoundTrip,
+  saveFormRoundTrip,
+} from '@/pages/workflows/utils/formRoundTrip'
 import Build from './components/build/Build'
 import LivePreview from './components/build/components/preview/LivePreview'
 import FormBuilderSkeleton from './components/common/FormBuilderSkeleton'
@@ -68,6 +72,18 @@ const FormBuilderPage = () => {
       cancelled = true
     }
   }, [formId, loadForm, navigate, resetForm])
+
+  // Left for somewhere other than the form builder or back: forget the way back to the workflow.
+  useEffect(
+    () => () => {
+      setTimeout(() => {
+        const trip = readFormRoundTrip()
+        const leftBuilder = !window.location.pathname.includes('/form-builder')
+        if (trip && !trip.returning && leftBuilder) saveFormRoundTrip(null)
+      })
+    },
+    [],
+  )
 
   if (isLoading) {
     return <FormBuilderSkeleton />

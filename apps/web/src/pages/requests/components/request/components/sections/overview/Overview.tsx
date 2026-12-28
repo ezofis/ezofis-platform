@@ -4208,6 +4208,7 @@ const Overview = (props: any) => {
   const userId = session?.id
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [previewRetry, setPreviewRetry] = useState(0)
   const [fileType, setFileType] = useState<string | null>(null)
   const [isViewerLoading, setIsViewerLoading] = useState(false)
   // The chosen file could not be had, so the preview has nothing to wait for.
@@ -4505,7 +4506,34 @@ const Overview = (props: any) => {
       }
     }
     fetchFile()
-  }, [selectedFile, repositoryId, selectedItem, tenantId, userId])
+  }, [selectedFile, repositoryId, selectedItem, tenantId, userId, previewRetry])
+
+  // A request opened while the agent is still working may not have its file
+  // stored yet: ask again every few seconds instead of leaving it empty.
+  useEffect(() => {
+    setPreviewRetry(0)
+  }, [requestFileKey])
+
+  useEffect(() => {
+    if (previewUrl || isViewerLoading || !attachmentsFetched) return
+    if (!isFileMissing && attachmentData?.length) return
+    if (previewRetry >= (isCurrentlyProcessing ? 30 : 3)) return
+    const timer = window.setTimeout(() => {
+      lastFetchedRef.current = null
+      void refetchAttachments()
+      setPreviewRetry((count) => count + 1)
+    }, 4000)
+    return () => window.clearTimeout(timer)
+  }, [
+    previewUrl,
+    isViewerLoading,
+    attachmentsFetched,
+    attachmentData,
+    isFileMissing,
+    isCurrentlyProcessing,
+    previewRetry,
+    refetchAttachments,
+  ])
 
   const handleFieldChange = (key: string, value: string) => {
     setFormModel?.((prev: any) => {
@@ -5189,6 +5217,7 @@ const Overview = (props: any) => {
                       attachments={selectedItem?.attachments || []}
                       instanceId={resolvedInstanceId}
                       key={resolvedInstanceId}
+                      processing={Boolean(isCurrentlyProcessing)}
                       viewOnly={viewOnly}
                       workflowId={workflowId || selectedWorkflow?.id}
                       nodeIsCurrent={
@@ -6423,8 +6452,12 @@ const Overview = (props: any) => {
                                     activeBackOrderTab
                                   ] || {}
                             const items = currentData?.missing_qty_by_item || []
+                            // The invoice's own currency first (a CAD invoice shows CAD), then the PO's, then "$".
                             const currencySymbol =
-                              agentData?.po_row?.Currency || '$'
+                              agentData?.['Extracted Invoice JSON']
+                                ?.invoice_header?.Currency ||
+                              agentData?.po_row?.Currency ||
+                              '$'
 
                             const totalInvoiceAmt = items.reduce(
                               (sum: number, r: any) => {

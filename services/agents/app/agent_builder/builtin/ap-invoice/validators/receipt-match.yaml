@@ -45,3 +45,11 @@ validators:
     && receipt_check.receipts.all(g, g.lines.all(x, x.invoice_line == null || x.invoice_line <= size(invoice.lines)))
   message: "invoice_line and not_goods are numbers (1-based) of existing invoice lines."
   applies_to: receipt_check
+- id: A6-COMMENT-AGREES-WITH-RECEIPTS
+  severity: error
+  when: doc_type == 'invoice' && type(receipt_lookups) == list && ap_receipt_lowers
+  expect: >-
+    !reason.matches('(?i)(3-?way|3 way|three-?way|three way)( match| matching)? *[:=-]? *(is )?(ok|okay|passed|fine|clean|good|matched)([^a-z]|$)|(?i)all (the )?(goods|items|lines) (were |was )?received')
+    && !ai_insight.matches('(?i)(3-?way|3 way|three-?way|three way)( match| matching)? *[:=-]? *(is )?(ok|okay|passed|fine|clean|good|matched)([^a-z]|$)|(?i)all (the )?(goods|items|lines) (were |was )?received')
+  message: "The goods receipts show this invoice bills more than was received: reason and ai_insight must not say the 3-way match is OK. Leave receipts out of both; the platform adds the receipt result."
+  applies_to: reason

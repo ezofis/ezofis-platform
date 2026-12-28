@@ -54,4 +54,90 @@ public sealed class ApDashboardNumbersTests
     [Fact]
     public void Dpo_is_null_when_nothing_was_invoiced() =>
         Assert.Null(ApDashboardBuilder.ComputeDpoDays([], Start, End));
+
+    [Fact]
+    public void A_rejected_invoice_is_neither_paid_nor_owed()
+    {
+        var r = Build(ApDashboardPeriod.ThisMonth,
+            [Invoice(100m, "paid"), Invoice(40m, "pending"), Invoice(900m, "rejected")], []);
+
+        Assert.Equal(100m, r.Kpis.Single(k => k.Key == "total_paid").Value);
+        Assert.Equal(40m, r.Kpis.Single(k => k.Key == "total_outstanding").Value);
+    }
+
+    [Fact]
+    public void Spend_leaves_out_rejected_and_duplicate_invoices()
+    {
+        var r = Build(ApDashboardPeriod.ThisMonth,
+            [Invoice(100m, "paid"), Invoice(40m, "pending"), Invoice(900m, "rejected"), Invoice(70m, "duplicate")], []);
+
+        Assert.Equal(140m, r.TopSuppliersByInvoice.Single().Amount);
+        Assert.Equal(140m, r.DepartmentSpend.Single().Amount);
+    }
+
+    [Fact]
+    public void A_rejected_request_on_an_end_step_is_not_paid() =>
+        Assert.Equal("rejected", ApDashboardQueryService.ResolvePaymentStatus("Completed", "Reject", "END", null));
+
+    [Theory]
+    [InlineData("Reject", "rejected")]
+    [InlineData("Approve", "paid")]
+    public void A_finished_request_reports_the_decision_before_its_blank_end_row(string decision, string expected)
+    {
+        var state = ApDashboardQueryService.LatestState(
+            [new(null, "END"), new(decision, "INTERNAL_ACTOR"), new("Verified", "INTERNAL_ACTOR")]);
+
+        Assert.Equal(expected, ApDashboardQueryService.ResolvePaymentStatus("Completed", state.Review, state.StageType, null));
+    }
+
+    [Fact]
+    public void A_forward_row_is_not_taken_as_the_decision()
+    {
+        var state = ApDashboardQueryService.LatestState(
+            [new(null, "END"), new("Forward", "INTERNAL_ACTOR"), new("Reject", "INTERNAL_ACTOR")]);
+
+        Assert.Equal("Reject", state.Review);
+    }
+
+    [Fact]
+    public void An_open_step_does_not_inherit_an_earlier_rejection()
+    {
+        var state = ApDashboardQueryService.LatestState(
+            [new(null, "INTERNAL_ACTOR"), new("Reject", "INTERNAL_ACTOR")]);
+
+        Assert.Null(state.Review);
+    }
+
+    [Fact]
+    public void A_held_duplicate_is_not_owed_and_does_not_change_dpo()
+    {
+        var r = Build(ApDashboardPeriod.ThisMonth,
+            [Invoice(75m, "paid"), Invoice(25m, "pending"), Invoice(900m, "duplicate")], []);
+
+        Assert.Equal(25m, r.Kpis.Single(k => k.Key == "total_outstanding").Value);
+        Assert.Equal(8m, ApDashboardBuilder.ComputeDpoDays(
+            [Invoice(75m, "paid"), Invoice(25m, "pending"), Invoice(900m, "duplicate")], Start, End));
+    }
+
+    [Fact]
+    public void A_duplicate_counts_again_once_someone_verifies_it()
+    {
+        var held = ApDashboardQueryService.LatestState([new(null, "INTERNAL_ACTOR"), new("Duplicate", "AGENT")]);
+        var verified = ApDashboardQueryService.LatestState(
+            [new(null, "INTERNAL_ACTOR"), new("Verify", "INTERNAL_ACTOR"), new("Duplicate", "AGENT")]);
+
+        Assert.False(held.Accepted);
+        Assert.True(verified.Accepted);
+        Assert.Equal("duplicate", ApDashboardQueryService.ResolvePaymentStatus("Running", held.Review, held.StageType, null, true));
+    }
+
+    [Theory]
+    [InlineData("""{"invoice_errors":{"severity":"DUPLICATE"}}""", true)]
+    [InlineData("""{"invoice_errors":{"severity":"NONE"}}""", false)]
+    [InlineData("""{"decision":"Matched"}""", false)]
+    public void Duplicate_flag_is_read_from_the_agent_result(string json, bool expected)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        Assert.Equal(expected, ApDashboardQueryService.IsFlaggedDuplicate(doc.RootElement));
+    }
 }

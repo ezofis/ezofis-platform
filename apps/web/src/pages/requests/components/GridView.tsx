@@ -812,6 +812,12 @@ interface TermsColumnProps {
   activeTab?: string
 }
 
+/** The step's name; engine codes and the placeholder 'Start' are not shown. */
+const getWaitingStep = (row: any): string => {
+  const step = String(row?.stage || '').trim()
+  return step && step !== 'Start' && !/^[A-Z0-9_]+$/.test(step) ? step : ''
+}
+
 const TermsColumn = ({ activeTab, row }: TermsColumnProps) => {
   const isCompleted =
     activeTab === 'Processed' ||
@@ -1206,6 +1212,15 @@ export const GridRowItem = memo(
                 row={row}
               />
             </div>
+            {/* The step it waits at, so a Verify or Approve visibly moves it. */}
+            {activeTab !== 'Processed' && getWaitingStep(row) && (
+              <span
+                className='max-w-[120px] shrink-0 truncate rounded-full border border-gray-4 bg-gray-2 px-2 py-0.5 text-[11px] font-medium text-gray-11'
+                title={getWaitingStep(row)}
+              >
+                {getWaitingStep(row)}
+              </span>
+            )}
           </div>
 
           {/* Sub-metadata row — PO / GL / category stay on line 2 */}

@@ -28,6 +28,7 @@ public sealed class LegacyWorkflowTransactionService : ILegacyWorkflowTransactio
     private readonly IWorkflowRepository _workflowRepository;
     private readonly IWorkflowLegacyMailboxSyncService _mailboxSync;
     private readonly IWorkflowTicketNumberService _ticketNumbers;
+    private readonly IWorkflowRequestRenumberService? _renumber;
 
     public LegacyWorkflowTransactionService(
         IHttpClientFactory httpClientFactory,
@@ -40,8 +41,10 @@ public sealed class LegacyWorkflowTransactionService : ILegacyWorkflowTransactio
         IWorkflowTicketNumberService ticketNumbers,
         ILogger<LegacyWorkflowTransactionService> logger,
         ICurrentUserProvider? currentUser = null,
-        IWorkflowFormCompletionGate? formCompletionGate = null)
+        IWorkflowFormCompletionGate? formCompletionGate = null,
+        IWorkflowRequestRenumberService? renumber = null)
     {
+        _renumber = renumber;
         _currentUser = currentUser;
         _formCompletionGate = formCompletionGate;
         _httpClientFactory = httpClientFactory;
@@ -229,9 +232,11 @@ public sealed class LegacyWorkflowTransactionService : ILegacyWorkflowTransactio
             var referenceNumber = body.TryGetProperty("requestNo", out var rnEl) && rnEl.ValueKind == JsonValueKind.String
                 ? rnEl.GetString()
                 : null;
-            referenceNumber = string.IsNullOrWhiteSpace(referenceNumber)
-                ? await _ticketNumbers.AllocateNextAsync(workflowId, cancellationToken: cancellationToken).ConfigureAwait(false)
-                : referenceNumber.Trim();
+            // A number the caller supplies is theirs and is never renumbered.
+            RequestNumberAllocation? allocation = null;
+            if (string.IsNullOrWhiteSpace(referenceNumber))
+                allocation = await _ticketNumbers.AllocateNextAsync(workflowId, cancellationToken: cancellationToken).ConfigureAwait(false);
+            referenceNumber = allocation?.Number ?? referenceNumber!.Trim();
 
             var newWorkflowInstanceId = Guid.NewGuid();
             if (body.TryGetProperty("workflowInstanceId", out var wiEl) && wiEl.ValueKind == JsonValueKind.String
@@ -258,7 +263,9 @@ public sealed class LegacyWorkflowTransactionService : ILegacyWorkflowTransactio
                 insInst.Parameters.AddWithValue("@Status", (int)WorkflowInstanceStatus.Running);
                 insInst.Parameters.AddWithValue("@StartedBy", (object?)createdBy ?? Guid.Empty);
                 insInst.Parameters.AddWithValue("@ReferenceNumber", referenceNumber);
-                await insInst.ExecuteNonQueryAsync(cancellationToken);
+                // No row means the instance already existed and keeps its own number.
+                if (await insInst.ExecuteNonQueryAsync(cancellationToken) == 1 && allocation != null && _renumber != null)
+                    await _renumber.TrackAsync(workflowId, newWorkflowInstanceId, allocation, cancellationToken);
             }
 
             // Optional fields for first transaction row

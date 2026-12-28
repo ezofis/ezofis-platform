@@ -92,6 +92,41 @@ const pickString = (...candidates: unknown[]): string => {
   return ''
 }
 
+const isFormMatch = (value: string, field = '') =>
+  /^\s*form_?data\s*$/i.test(field) || /^\s*form_?data\s*:/i.test(value)
+
+/** Generated field ids ("RXwLGHILLrreMmRqlk9mj") mean nothing to a reader. */
+const isFieldId = (key: string) => /^[A-Za-z0-9_-]{16,}$/.test(key)
+
+const JSON_PAIR =
+  /"((?:[^"\\]|\\.)*)"\s*:\s*(?:"((?:[^"\\]|\\.)*)"?|([^,{}[\]"]+))/g
+
+/** "AI Agent: PARTIALLY_MATCHED (0.98)." reads as "AI Agent: Partially matched." */
+const readableAgentStatus = (value: string) =>
+  value.replace(
+    /^(\s*AI Agent:\s*)([A-Z]+(?:_[A-Z]+)*)(?:\s*\(\d*\.?\d+\))?/,
+    (_match, prefix: string, status: string) =>
+      `${prefix}${status[0]}${status.slice(1).toLowerCase().replace(/_/g, ' ')}`,
+  )
+
+/**
+ * A match inside a form comes as raw, often cut-off JSON: show its values, with
+ * the name only where it is a real one.
+ */
+export const readableSnippet = (value: string, field = ''): string => {
+  if (!isFormMatch(value, field)) return readableAgentStatus(value)
+  const body = value.replace(/^\s*form_?data\s*:\s*/i, '').trim()
+  if (!body.startsWith('{') && !body.startsWith('[')) return body
+  return Array.from(body.matchAll(JSON_PAIR))
+    .map(([, key, text, raw]) => {
+      const shown = (text ?? raw ?? '').trim()
+      if (!shown || shown === 'null') return ''
+      return isFieldId(key) ? shown : `${key}: ${shown}`
+    })
+    .filter(Boolean)
+    .join(', ')
+}
+
 const normalizeHitId = (
   rawId: unknown,
   hit: RawSearchHit,
@@ -262,16 +297,18 @@ export function normalizeGlobalSearchHit(raw: unknown): GlobalSearchHit | null {
   const hit = raw as RawSearchHit
 
   const type = pickString(hit.type, hit.entity_type, hit.entityType, 'document')
-  const matchedField = pickString(
+  const rawMatchedField = pickString(
     hit.matched_field,
     hit.matchedField,
     hit.matchField,
   )
-  const matchedValue = pickString(
-    hit.matched_value,
-    hit.matchedValue,
-    hit.matchValue,
+  const matchedValue = readableSnippet(
+    pickString(hit.matched_value, hit.matchedValue, hit.matchValue),
+    rawMatchedField,
   )
+  const matchedField = isFormMatch('', rawMatchedField)
+    ? 'Form'
+    : rawMatchedField
   const matchSource =
     pickString(
       hit.matchSource,
@@ -356,14 +393,30 @@ export function normalizeGlobalSearchHit(raw: unknown): GlobalSearchHit | null {
     id.workflowName,
     name,
   )
-  const folder = isRedundant(rawFolder, title) ? undefined : rawFolder
+  // A comment hit can carry its own text as the folder; that is not a folder.
+  const folder =
+    isRedundant(rawFolder, title) || readableSnippet(rawFolder) === matchedValue
+      ? undefined
+      : rawFolder
+
+  // A tag that repeats the title the card shows adds nothing.
+  const shownTitle = getSearchHitTitle({
+    description,
+    entity_name: entityName,
+    id,
+    ifileName,
+    name,
+    requestNo,
+    title,
+    type,
+  })
 
   const finalBadges: GlobalSearchHit['badges'] = []
   const seenBadges = new Set<string>()
   for (const b of badges) {
     const lbl = String(b.label || '').trim()
     const lblLower = lbl.toLowerCase()
-    if (isRedundant(lbl, title) || (folder && isRedundant(lbl, folder)))
+    if (isRedundant(lbl, shownTitle) || (folder && isRedundant(lbl, folder)))
       continue
     if (!seenBadges.has(lblLower)) {
       seenBadges.add(lblLower)
@@ -408,7 +461,8 @@ export function normalizeGlobalSearchHit(raw: unknown): GlobalSearchHit | null {
     needles: needles.length ? needles : undefined,
     pinned: Boolean(hit.pinned),
     requestNo: requestNo || undefined,
-    snippet: matchedValue || pickString(hit.snippet) || undefined,
+    snippet:
+      matchedValue || readableSnippet(pickString(hit.snippet)) || undefined,
     subtitle: pickString(hit.subtitle) || undefined,
     title: title || undefined,
     type,
@@ -429,15 +483,21 @@ export type GlobalSearchCachePayload = {
   tenantId: string
 }
 
+const RAW_ID = /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i
+
 export function getSearchHitTitle(hit: GlobalSearchHit) {
+  // Request hits can come back named by their instance id; never show that.
   return (
-    hit.title?.trim() ||
-    hit.entity_name?.trim() ||
-    hit.ifileName?.trim() ||
-    hit.name?.trim() ||
-    hit.requestNo?.trim() ||
-    hit.description?.trim() ||
-    'Untitled'
+    [
+      hit.title,
+      hit.entity_name,
+      hit.ifileName,
+      hit.requestNo,
+      hit.name,
+      hit.description,
+    ]
+      .map((value) => value?.trim())
+      .find((value) => value && !RAW_ID.test(value)) || 'Untitled'
   )
 }
 
@@ -645,7 +705,12 @@ export function getSearchHitIcon(type: string) {
   if (normalized.includes('folder') || normalized.includes('repository')) {
     return 'lucide:folder'
   }
-  if (normalized.includes('request') || normalized.includes('clipboard')) {
+  if (normalized.includes('comment')) return 'lucide:message-square'
+  if (
+    normalized.includes('request') ||
+    normalized.includes('ticket') ||
+    normalized.includes('clipboard')
+  ) {
     return 'lucide:clipboard-list'
   }
   if (normalized.includes('workflow') || normalized.includes('process')) {

@@ -1,10 +1,11 @@
 // In-app viewer for workflow files: GET /repositories/{repositoryId}/items/{itemId}/file?disposition=inline (§5.7).
 // PDFs render with pdf.js, images inline, e-mails (.eml / message/rfc822) as a readable message with their own
 // attachments, text files as text. Works inside the Android/iOS WebView (no external viewer needed).
-import React, { useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Icon, FileThumb, Sparkle } from '../ui.jsx';
 import { useStore } from '../store.jsx';
-import { saveFile, shareFile } from '../download.js';
+import { canShareFiles, saveFile, shareFile } from '../download.js';
+import { ShareSheet } from './DocActions.jsx';
 import { t } from '../i18n.js';
 import { wfApi, isTechnicalKey, toGuid } from '../wf.js';
 import { docApi, parseSummary, hasSummary } from '../repo.js';
@@ -172,9 +173,19 @@ function FileBody({ file, blob, url, onOpenChild, save }) {
 
 // ---------- shared layout: file on top (70%), then the AI summary and metadata below (scrolls). The floating
 // AI Summary button scrolls to the summary inside the page (overlays are only for the assistant chat). ----------
+// One AI Summary button: the floating one. It starts the summary and scrolls to it; it is hidden while the summary is
+// made and once there is one. AiSummaryBody reports its state through AiCtl ('idle' = can start, 'busy', 'done').
+const AiCtl = createContext(null);
+
 export function FileShell({ title, sub, onBack, backIcon = 'back', onDownload, canDownload = true, onShare, preview, meta, ai, page }) {
   const aiRef = useRef(null);
-  const toAi = () => { const el = aiRef.current; if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); const b = el.querySelector('button.btn.primary'); if (b) b.focus({ preventScroll: true }); } };
+  const startRef = useRef(null);
+  const [aiState, setAiState] = useState('done'); // content without AiSummaryBody (sample files) has nothing to start
+  const ctl = useRef({ register: (fn) => { startRef.current = fn; }, report: (st) => setAiState(st) }).current;
+  const toAi = () => {
+    if (startRef.current) startRef.current();
+    setTimeout(() => { const el = aiRef.current; if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+  };
   return (
     <div className={'fv' + (page ? ' page' : '')} role={page ? undefined : 'dialog'} aria-modal={page ? undefined : 'true'} aria-label={title}>
       <header className="fv-bar">
@@ -187,11 +198,11 @@ export function FileShell({ title, sub, onBack, backIcon = 'back', onDownload, c
         <div className="fv-preview">{preview}</div>
         <section className="fv-meta" aria-label="Metadata">
           <span className="fv-grab" aria-hidden="true" />
-          {ai ? <section className="fv-ai-sec" ref={aiRef} aria-label="AI summary"><div className="fv-h"><span>AI summary</span></div>{typeof ai === 'function' ? ai(() => {}) : ai}</section> : null}
+          {ai ? <AiCtl.Provider value={ctl}><section className={'fv-ai-sec' + (aiState === 'empty' ? ' is-empty' : '')} ref={aiRef} aria-label="AI summary"><div className="fv-h"><span>AI summary</span></div>{typeof ai === 'function' ? ai(() => {}) : ai}</section></AiCtl.Provider> : null}
           {meta}
         </section>
       </div>
-      {ai ? <button type="button" className="fv-ai" onClick={toAi}><Sparkle size={18} color="#fff" />AI Summary</button> : null}
+      {ai && (aiState === 'idle' || aiState === 'empty') ? <button type="button" className="fv-ai" onClick={toAi} aria-label="AI Summary: summarise this document (uses 1 AI credit the first time)"><Sparkle size={18} color="#fff" />AI Summary</button> : null}
     </div>
   );
 }
@@ -232,6 +243,11 @@ function AiSummaryBody({ file, saved }) {
     try { const s = parseSummary(await docApi.summary(file.repositoryId, toGuid(file.itemId))); summaryCache.set(key, s); setState(s); } catch (e) { setErr(e && e.status === 400 ? "This document has no readable text to summarise." : e && (e.status === 502 || e.status === 504) ? 'The AI service is busy. Try again in a moment.' : apiErrorMessage(e, 'the AI summary')); } finally { setBusy(false); }
   };
   const a = file.ai;
+  const ctl = useContext(AiCtl);
+  const has = hasSummary(state);
+  // 'empty': nothing to show in the page yet (the section is hidden until the summary starts); 'idle': the agent card shows.
+  const st = !key ? 'done' : has ? 'done' : busy ? 'busy' : a || err ? 'idle' : 'empty';
+  useEffect(() => { if (ctl) { ctl.register(key && !has && !busy ? run : null); ctl.report(st); } }); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       {a ? (
@@ -263,12 +279,13 @@ function AiSummaryBody({ file, saved }) {
       ) : null}
       {err ? <div className="notice bad" role="alert"><span className="grow">{err}</span></div> : null}
       {key && !hasSummary(state) && busy ? <SummaryBusy /> : null}
-      {key && !hasSummary(state) && !busy ? (
+      {key && !has && !busy && !ctl ? (
         <>
           <button type="button" className="btn primary" onClick={run}><Sparkle size={16} color="#fff" />Summarise this document</button>
           <p className="sum-hint">Uses 1 AI credit the first time.</p>
         </>
       ) : null}
+      {key && !has && !busy && ctl && a ? <p className="sum-hint" style={{ textAlign: 'left' }}>Tap AI Summary to summarise this document. Uses 1 AI credit the first time.</p> : null}
       {!key && !a ? <p className="muted" style={{ margin: 0, fontSize: 13 }}>AI summary is available for files stored in EZOFIS.</p> : null}
     </div>
   );
@@ -295,6 +312,7 @@ export default function FileViewer({ file, onClose, actions }) {
   const [item, setItem] = useState(undefined);
   const [metaTick, setMetaTick] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
 
   useEffect(() => {
     if (!file) return undefined;
@@ -332,11 +350,15 @@ export default function FileViewer({ file, onClose, actions }) {
     setSaving(false);
     if (r.message) showToast(r.message, r.ok ? (r.open ? { action: t('Open'), onAction: r.open, duration: 6000 } : {}) : { tone: 'bad' });
   };
-  const share = async () => {
+  const phoneShare = async () => {
     if (!blob) return;
     const r = await shareFile(blob, file.fileName || 'file');
     if (r.message) showToast(r.message, r.ok ? {} : { tone: 'bad' });
   };
+  // Share works like the web app: a file of your repository is shared with people by email (can view / can edit).
+  // A file without a repository item (or one shared with you) can only be sent from the phone.
+  const canInvite = !!(file.repositoryId && file.itemId && !file.shareToken);
+  const share = canInvite ? () => setShareOpen(true) : phoneShare;
   const kind = kindOf(file.fileName, file.contentType);
   const typeLabel = { email: 'Email', msg: 'Outlook email', pdf: 'PDF', image: 'Image', docx: 'Word document', sheet: 'Spreadsheet', pptx: 'Presentation' }[kind] || file.contentType;
   const fields = item && item.fields ? Object.entries(item.fields).filter(([k, v]) => !isTechnicalKey(k) && fmtMeta(k, v)).map(([k, v]) => [prettyKey(k), fmtMeta(k, v)]) : [];
@@ -364,6 +386,8 @@ export default function FileViewer({ file, onClose, actions }) {
         onDownload={save} canDownload={!!blob && !saving} onShare={share} preview={preview} meta={meta}
         ai={file.ai || (file.repositoryId && file.itemId && !file.shareToken) ? <AiSummaryBody file={file} saved={item && item.fields ? item.fields.SummaryJson || item.fields.summaryJson : null} /> : null} />
       {child ? <FileViewer file={child} onClose={() => setChild(null)} /> : null}
+      {canInvite ? <ShareSheet open={shareOpen} onClose={() => setShareOpen(false)} repoId={file.repositoryId} item={{ id: toGuid(file.itemId), fileName: file.fileName }}
+        onPhoneShare={blob && canShareFiles() ? () => { setShareOpen(false); phoneShare(); } : null} /> : null}
     </>
   );
 }

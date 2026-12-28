@@ -5,7 +5,15 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import fs from 'node:fs'
 import { resolve } from 'node:path'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
+
+// Opt-in, dev server only: a shared agents service that doesn't allow localhost (CORS) is called
+// through this server instead. Never point this at production.
+const reportAgentProxyTarget = loadEnv(
+  'development',
+  __dirname,
+  'REPORT_AGENT_',
+).REPORT_AGENT_PROXY_TARGET
 
 export default defineConfig({
   assetsInclude: ['**/*.zip'],
@@ -78,6 +86,13 @@ export default defineConfig({
   },
   server: {
     proxy: {
+      // Must stay above '/api': the first matching entry wins.
+      ...(reportAgentProxyTarget && {
+        '/api/report-agent-v2': {
+          changeOrigin: true,
+          target: reportAgentProxyTarget,
+        },
+      }),
       // Same-site /api for pages that call it relative (the API Playground in public/playground), like nginx
       // does in production. The app itself uses VITE_V6_BASE_URL. Never point this at production.
       '/api': {

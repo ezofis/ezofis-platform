@@ -1405,41 +1405,9 @@ const GenericRequestOverview = ({
 
   const currentUserId = String(authUserStore.getState().session?.id || '')
 
-  // Fields whose values were used to compose the Request Number (a
-  // formColumn token in the workflow's Request Number Format) stay locked
-  // for the lifetime of the request, independent of per-stage edit access,
-  // since editing them after generation would desync the request number.
-  const requestNumberFieldIds = useMemo(() => {
-    const raw = rawWorkflowData?.workflowJson?.settings?.general
-      ?.processNumberPrefix as string | undefined
-    if (!raw) return new Set<string>()
-    try {
-      const segments = JSON.parse(raw)
-      if (!Array.isArray(segments)) return new Set<string>()
-      const ids: string[] = []
-      segments.forEach((segment: any) => {
-        if (segment?.key !== 'formColumn') return
-        String(segment.value || '')
-          .split(',')
-          .map((id: string) => id.trim())
-          .filter(Boolean)
-          .forEach((id: string) => ids.push(id))
-      })
-      return new Set(ids)
-    } catch {
-      return new Set<string>()
-    }
-  }, [rawWorkflowData])
-
   const readOnlyFieldIds = useMemo(
-    () =>
-      getStageReadOnlyFieldIds(
-        blockSettings,
-        allFieldIds,
-        currentUserId,
-        requestNumberFieldIds,
-      ),
-    [blockSettings, allFieldIds, currentUserId, requestNumberFieldIds],
+    () => getStageReadOnlyFieldIds(blockSettings, allFieldIds, currentUserId),
+    [blockSettings, allFieldIds, currentUserId],
   )
 
   const hiddenFieldIds = useMemo(
@@ -1448,13 +1416,11 @@ const GenericRequestOverview = ({
   )
 
   // Fields this stage explicitly opens for editing — they override a form
-  // read-only setting/rule. Request-number fields stay locked regardless.
-  const stageEditableFieldIds = useMemo(() => {
-    const ids = getStageEditableFieldIds(blockSettings, currentUserId)
-    if (!ids) return undefined
-    requestNumberFieldIds.forEach((id) => ids.delete(id))
-    return ids
-  }, [blockSettings, currentUserId, requestNumberFieldIds])
+  // read-only setting/rule.
+  const stageEditableFieldIds = useMemo(
+    () => getStageEditableFieldIds(blockSettings, currentUserId),
+    [blockSettings, currentUserId],
+  )
 
   const summaryHiddenFieldIds = useMemo(() => {
     const ids = new Set(hiddenFieldIds || [])

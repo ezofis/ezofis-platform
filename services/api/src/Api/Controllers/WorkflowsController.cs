@@ -1796,9 +1796,7 @@ public sealed partial class WorkflowsController : ControllerBase
     }
 
     private static bool HasDedicatedApAgentStep(IReadOnlyList<WorkflowStepItem>? steps) =>
-        steps?.Any(s =>
-            string.Equals(s.StageType, "AP_AGENT", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(s.Name, "Ap Agent", StringComparison.OrdinalIgnoreCase)) == true;
+        steps?.Any(s => WorkflowStepTransitionHelper.IsApAgent(s.StageType, s.Name)) == true;
 
     private static bool HasStartStagedFile(IReadOnlyList<StartWorkflowStagedFileRef>? stagedFiles) =>
         stagedFiles?.Any(s =>

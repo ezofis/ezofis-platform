@@ -97,7 +97,7 @@ records:
   instructions: |-
     ## Goods receipts (this workflow has a goods receipt master)
     Only for an invoice (doc_type `invoice`). Fill `receipt_check`; the platform adds up the quantities and compares them. Do not compare them
-    yourself and do not write about receipts in `reason`.
+    yourself and do not write about receipts in `reason` or `ai_insight` (never "3-way: OK"): the platform adds the receipt result itself.
     - `not_goods`: the numbers (1-based) of the invoice lines that are not goods anyone receives: freight, delivery, services, labour, fees,
       discounts, deposits, tax. A physical item is always goods, also when there is no receipt for it.
     - When at least one line is goods and the invoice has a PO number, call find_record with source `goods_receipt_master`, match =

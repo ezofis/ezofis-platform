@@ -785,10 +785,13 @@ const StepFour = () => {
           workflowPayload,
         )
         if (updateRes.error) {
-          console.warn(
-            'Updating the existing workflow failed:',
-            updateRes.error,
-          )
+          // Not just a console warning: the old workflow would keep its earlier start (e.g. Gmail when Quick Drop was chosen now).
+          showToast({
+            message: `Failed to update the workflow with your choices: ${updateRes.error}`,
+            variant: 'error',
+          })
+          setIsSaving(false)
+          return
         }
       } else {
         const workflowRes = await workflowApi.createWorkflow(workflowPayload)

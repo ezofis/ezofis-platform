@@ -101,9 +101,50 @@ async def submit_output(args: dict[str, Any], ctx: ToolContext) -> dict[str, Any
         return _reject(ctx, errors, warns)
     if final is not output:
         ctx.events[-1]["response"]["computed"] = [k for k in final if final.get(k) != output.get(k)]
+    final = name_po_system(final, ctx)
+    final = drop_false_receipt_claims(final)
     ctx.accepted_output = final
     ctx.warnings = [{"rule": i.id, "level": "warn", "msg": i.message, "path": i.path} for i in warns]
     return {"accepted": True, "warnings": [i.to_dict() for i in warns]}
+
+
+_RECEIPTS_OK = re.compile(
+    r"[^.;]*(?:\b(?:3-?way|3 way|three-?way|three way)(?: match| matching)? *[:=-]? *(?:is )?(?:ok|okay|passed|fine|clean|good|matched)\b"
+    r"|\ball (?:the )?(?:goods|items|lines) (?:were |was )?received\b)[^.;]*[.;]?",
+    re.IGNORECASE,
+)
+
+
+def drop_false_receipt_claims(output: dict[str, Any]) -> dict[str, Any]:
+    """When the goods receipts show the invoice bills more than was received (``ap_receipt_lowers``), take out a sentence of the model's
+    that says the 3-way match is fine ("3-way: OK"), so the comment never contradicts the cards. Current definitions also reject it with
+    A6-COMMENT-AGREES-WITH-RECEIPTS; this covers agent copies made before that check. Changes nothing otherwise."""
+    if output.get("ap_receipt_lowers") is not True:
+        return output
+
+    def clean(text: Any) -> Any:
+        return _RECEIPTS_OK.sub("", text).strip() if isinstance(text, str) else text
+
+    out = {**output, "reason": clean(output.get("reason")), "ai_insight": clean(output.get("ai_insight"))}
+    ap = output.get("ap_result")
+    if isinstance(ap, dict):
+        out["ap_result"] = {**ap, "reason": clean(ap.get("reason")), "ai_insight": clean(ap.get("ai_insight"))}
+    return {k: v for k, v in out.items() if k in output}
+
+
+def name_po_system(output: dict[str, Any], ctx: ToolContext) -> dict[str, Any]:
+    """Saved copies of the AP agent made before ``ap_po_system`` existed (for example a release copy, which gets no
+    "Update available" card) still compute ``ap_result.source_type`` as "EZOFIS DB" even when the PO came from a connected
+    system. When this run found the PO through one (``find_record`` on ``po_master`` answering ``system``), name that
+    system instead. Current definitions already compute it, so for them this changes nothing."""
+    ap = output.get("ap_result")
+    if not isinstance(ap, dict) or ap.get("source_type") != "EZOFIS DB":
+        return output
+    for call in ctx.tool_results.get("find_record", []):
+        res = call.get("result") or {}
+        if call.get("arguments", {}).get("source") == "po_master" and res.get("found") is True and str(res.get("system") or "").strip():
+            return {**output, "ap_result": {**ap, "source_type": str(res["system"]).strip()}}
+    return output
 
 
 def _tool_calls(ctx: ToolContext, field_name: str, tool: str) -> list[dict[str, Any]]:

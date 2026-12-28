@@ -39,6 +39,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
 
     private readonly IFormJsonStorageService? _formJsons;
     private readonly IWorkflowFormCompletionGate? _formCompletionGate;
+    private readonly IWorkflowRequestRenumberService? _renumber;
 
     public MoveToNextStepCommandHandler(
         IWorkflowRepository repository,
@@ -68,8 +69,10 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         IFormJsonStorageService? formJsons = null,
         IWorkflowFormCompletionGate? formCompletionGate = null,
         IWorkflowFtpStepJobClient? ftpStepJobClient = null,
-        IWorkflowPromptAgentStepJobClient? promptAgentJobClient = null)
+        IWorkflowPromptAgentStepJobClient? promptAgentJobClient = null,
+        IWorkflowRequestRenumberService? renumber = null)
     {
+        _renumber = renumber;
         _ftpStepJobClient = ftpStepJobClient;
         _promptAgentJobClient = promptAgentJobClient;
         _formCompletionGate = formCompletionGate;
@@ -337,6 +340,12 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
             // Always prefer ezfb for inbox after AP-agent move-next (full row incl. PO Amount/Date/Line Item).
             appliedPoRowToEzfb = true;
         }
+
+        // The form is saved and the request still open: last chance to bring its number in line before
+        // a completing action locks it. Also covers values written straight to the table by an agent.
+        if (_renumber != null
+            && await _renumber.RenumberAsync(instance.WorkflowId, instance.Id, cancellationToken) is { } renumbered)
+            instance.Renumber(renumbered);
 
         // After po_row → ezfb, prefer ezfb for inbox (client formData usually omits PO Amount/Date/Line Item).
         var mailboxForm = await BuildMailboxFormSnapshotAsync(

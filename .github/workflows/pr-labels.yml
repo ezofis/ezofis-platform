@@ -3,10 +3,12 @@ name: PR labels
 # Colour-coded labels on every pull request (where it lands, which part it touches, what merging does, review state), so
 # people can spot, review and merge the right PR quickly. The rules are in .github/scripts/pr-labels.sh.
 #
-# This runs from the base branch and never checks out or runs the PR's code: it only reads the list of changed files.
+# It uses `pull_request`, because GitHub blocks `pull_request_target` on public repositories and every run failed at
+# startup. PRs from forks are skipped: their token is read-only. The PR's code is never checked out or run: the script
+# comes from the default branch and only reads the list of changed files.
 # Run it by hand (Actions > PR labels > Run workflow) to label every open PR, for example right after this workflow is added.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, ready_for_review, edited]
   pull_request_review:
     types: [submitted, dismissed]
@@ -24,6 +26,7 @@ concurrency:
 jobs:
   label:
     name: Label the PR
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       # The script comes from the default branch, not from the PR.

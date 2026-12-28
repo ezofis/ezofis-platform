@@ -79,6 +79,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IEzfbEntryIdMigrationService, EzfbEntryIdMigrationService>();
         services.AddScoped<IWorkflowTicketSearchService, WorkflowTicketSearchService>();
         services.AddScoped<IWorkflowTicketNumberService, WorkflowTicketNumberService>();
+        services.AddScoped<IWorkflowRequestRenumberService, WorkflowRequestRenumberService>();
         services.AddScoped<IFormMasterFileUploadService, FormMasterFileUploadService>();
         services.AddScoped<IConnectorService, ConnectorService>();
         services.AddScoped<ISapPurchaseOrderLookupService, SapPurchaseOrderLookupService>();

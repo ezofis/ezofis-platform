@@ -36,6 +36,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
     private readonly IWorkflowJsonStorageService? _workflowJson;
     private readonly IWorkflowInstanceFormStore? _instanceForms;
     private readonly IFormJsonStorageService? _formJsons;
+    private readonly IWorkflowRequestRenumberService? _renumber;
     private readonly ILogger<StartWorkflowCommandHandler> _logger;
 
     public StartWorkflowCommandHandler(
@@ -64,8 +65,10 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         IWorkflowInstanceFormStore? instanceForms = null,
         IFormJsonStorageService? formJsons = null,
         IWorkflowFtpStepJobClient? ftpStepJobClient = null,
-        IWorkflowPromptAgentStepJobClient? promptAgentJobClient = null)
+        IWorkflowPromptAgentStepJobClient? promptAgentJobClient = null,
+        IWorkflowRequestRenumberService? renumber = null)
     {
+        _renumber = renumber;
         _ftpStepJobClient = ftpStepJobClient;
         _promptAgentJobClient = promptAgentJobClient;
         _workflowJson = workflowJson;
@@ -162,7 +165,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
                 throw new WorkflowDynamicAssignmentException(timeError);
         }
 
-        var ticketNumber = await _ticketNumbers.AllocateNextAsync(
+        var allocation = await _ticketNumbers.AllocateNextAsync(
             workflow.Id, request.FormDataFields, workflow.FormId, cancellationToken);
 
         var instance = WorkflowInstance.Create(
@@ -172,7 +175,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
             workflow.Version,
             userId,
             request.Context,
-            referenceNumber: ticketNumber);
+            referenceNumber: allocation.Number);
         instance.Start();
 
         foreach (var step in workflow.Steps.OrderBy(s => s.Order))
@@ -212,6 +215,8 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
 
         await _repository.AddInstanceAsync(instance, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (_renumber != null)
+            await _renumber.TrackAsync(workflow.Id, instance.Id, allocation, cancellationToken);
 
         // Stored before the start moves on, so a "By forms filled" condition right after Start can read them.
         if (multiFormRows is { Count: > 0 } && _instanceForms != null)
@@ -243,6 +248,11 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
                     request.AttachmentBlobPath,
                     request.StartAction),
                 cancellationToken);
+
+            // The bootstrap can write form values the start request did not carry (a staged file, for one).
+            if (_renumber != null
+                && await _renumber.RenumberAsync(workflow.Id, instance.Id, cancellationToken) is { } renumbered)
+                instance.Renumber(renumbered);
 
             _logger.LogInformation(
                 "Started workflow {WorkflowId}: instance {WorkflowInstanceId}, first transaction {FirstTransactionId}, current transaction {CurrentTransactionId}",
@@ -515,7 +525,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
                 apAgentJobId,
                 skills,
                 pythonInput,
-                RequestNo: ticketNumber);
+                RequestNo: instance.ReferenceNumber!);
         }
         finally
         {

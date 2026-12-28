@@ -1,14 +1,11 @@
 import { useLingui } from '@lingui/react/macro'
-import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { AnimatePresence, motion } from 'motion/react'
 import React, { useEffect, useState } from 'react'
 import type { Option } from '@/types/option'
-import { getAuditStatus } from '@/api/v6/auditLogs'
 import dashboardApiV6 from '@/api/v6/dashboard'
 import { getRepositorys } from '@/api/v6/folder/folder'
 import workflowsApiV6 from '@/api/v6/workflows'
-import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import EmptyState from '@/components/base/EmptyState'
 import InputSelect from '@/components/base/inputs/InputSelect'
@@ -26,6 +23,7 @@ import DashboardApiBuilder, {
 } from './components/DashboardApiBuilder'
 import McpAskStrip from './components/McpAskStrip'
 import useDashboardStore from './stores/useDashboardStore'
+import trackScrollbarWidth from './utils/trackScrollbarWidth'
 import AccountsPayable from './workflows/accounts-payable/AccountsPayable'
 import setupStore from './workflows/accounts-payable/stores/useSetupStore'
 import DocumentRepositorySetup from './workflows/document-repository/DocumentRepositorySetup'
@@ -69,16 +67,6 @@ const DashboardPage = () => {
     userRole.toLowerCase() === 'adminuser' ||
     userRole.toLowerCase() === 'admin user' ||
     userRole.toLowerCase().includes('admin')
-
-  // Dashboard › Monitoring: admins, once Audit & Logs (the customer's log database) is on.
-  const auditStatus = useQuery({
-    enabled: isAdminUser,
-    queryFn: getAuditStatus,
-    queryKey: ['audit-logs', 'status'],
-    retry: false,
-    staleTime: 60_000,
-  })
-  const showMonitoring = isAdminUser && Boolean(auditStatus.data?.enabled)
 
   const isActivatingAutomation = setupStore(
     (state) => state.isActivatingAutomation,
@@ -320,6 +308,7 @@ const DashboardPage = () => {
 
   return (
     <div
+      ref={trackScrollbarWidth}
       className={cn(
         'flex h-full flex-col bg-gray-1',
         isDmsSetupStarted ||
@@ -336,7 +325,7 @@ const DashboardPage = () => {
         <>
           {!isSetupStarted && (
             <AnimateFadeIn delay={0.05}>
-              <div className='flex flex-wrap items-center justify-between gap-3 border-b border-gray-3 px-4 py-3'>
+              <div className='flex flex-wrap items-center justify-between gap-3 border-b border-gray-3 py-3 pr-[max(0px,calc(1rem-var(--scrollbar-width,0px)))] pl-4'>
                 <div className='min-w-0'>
                   <p className='text-14 font-medium text-gray-13'>
                     {displayTitle}
@@ -346,16 +335,6 @@ const DashboardPage = () => {
                   </p>
                 </div>
                 <div className='flex items-center gap-3'>
-                  {showMonitoring ? (
-                    <Button
-                      color='gray'
-                      icon='lucide:activity'
-                      label={t`Live Monitoring`}
-                      size='md'
-                      variant='outline'
-                      onClick={() => void navigate({ to: '/monitoring' })}
-                    />
-                  ) : null}
                   <div className='w-[220px] sm:w-[280px]'>
                     <InputSelect
                       disabled={isLoadingRepos}

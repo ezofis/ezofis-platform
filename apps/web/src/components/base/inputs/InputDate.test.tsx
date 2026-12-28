@@ -4,6 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 import InputDate from './InputDate'
 
+// The real icon loads over the network on a timer, which can fire after the
+// test environment is gone and fail the whole run.
+vi.mock('@iconify/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@iconify/react')>()),
+  Icon: () => null,
+}))
+
 afterEach(cleanup)
 
 const renderDate = (value: string | null) => {

@@ -102,13 +102,14 @@ internal static class RepositoryNamingFieldMetadataInjector
     /// Target is usually the archive naming field (e.g. Request No). When the naming field is the
     /// literal Filename column (Expense Reimbursement: Year→Month→RequestNo→Filename), the target
     /// is the deepest folder level under Filename (RequestNo) — Filename itself never receives the
-    /// ticket reference. File-name placeholders from the old overwrite bug count as empty.
+    /// ticket reference. A value that is already there is always kept, even when it matches the file
+    /// name: files are named after this field, so a match is normal (Employee ID "EMP-001" is
+    /// archived as EMP-001.pdf).
     /// </summary>
     public static void ApplyFallbackIfMissing(
         IReadOnlyList<RepositoryFieldDto> allFields,
         IDictionary<string, string> metadata,
-        string? fallbackValue,
-        string? originalFileName = null)
+        string? fallbackValue)
     {
         if (string.IsNullOrWhiteSpace(fallbackValue))
             return;
@@ -117,8 +118,7 @@ internal static class RepositoryNamingFieldMetadataInjector
         if (target == null)
             return;
 
-        var existing = ResolveNamingValue(metadata, target);
-        if (!string.IsNullOrWhiteSpace(existing) && !IsFileNamePlaceholder(existing, originalFileName))
+        if (!string.IsNullOrWhiteSpace(ResolveNamingValue(metadata, target)))
             return;
 
         if (!string.IsNullOrWhiteSpace(target.SqlColumnName))
@@ -154,29 +154,6 @@ internal static class RepositoryNamingFieldMetadataInjector
         }
 
         return null;
-    }
-
-    /// <summary>
-    /// True when <paramref name="value"/> is only the uploaded file's name or stem -- i.e. not a
-    /// real business value for a naming field like Request Number.
-    /// </summary>
-    public static bool IsFileNamePlaceholder(string? value, string? originalFileName)
-    {
-        if (string.IsNullOrWhiteSpace(value) || string.IsNullOrWhiteSpace(originalFileName))
-            return false;
-
-        var file = Path.GetFileName(originalFileName.Trim());
-        if (string.IsNullOrWhiteSpace(file))
-            return false;
-
-        var stem = Path.GetFileNameWithoutExtension(file);
-        var val = value.Trim();
-        var valStem = Path.GetFileNameWithoutExtension(val);
-
-        return string.Equals(val, file, StringComparison.OrdinalIgnoreCase)
-            || (!string.IsNullOrWhiteSpace(stem)
-                && (string.Equals(val, stem, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(valStem, stem, StringComparison.OrdinalIgnoreCase)));
     }
 
     public static void EnsureInFieldList(

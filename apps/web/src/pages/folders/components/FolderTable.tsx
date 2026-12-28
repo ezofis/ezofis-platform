@@ -907,12 +907,24 @@ export default function FolderTableDataTableSplit({
       effectiveArchivedCount > 0 ||
       archivedFiles.length > 0 ||
       loadingArchived)
+  // A search that found nothing says so, rather than showing empty tables.
+  const noMatches =
+    isSearching &&
+    !loading &&
+    !loadingPage &&
+    !loadingFolders &&
+    !loadingArchived &&
+    !folders.length &&
+    !files.length &&
+    !archivedFiles.length
   const showFoldersPane =
+    !noMatches &&
     splitViewMode !== 'files-only' &&
     (!isSearching ||
       folders.length > 0 ||
       (!files.length && !loading && !loadingPage))
   const showFilesPane =
+    !noMatches &&
     splitViewMode !== 'folders-only' &&
     (!isSearching ||
       files.length > 0 ||
@@ -1035,7 +1047,7 @@ export default function FolderTableDataTableSplit({
         </div>
       ) : null}
 
-      <div className='flex min-h-0 flex-1 flex-col gap-0 overflow-hidden bg-surface px-4 pt-2 pb-1'>
+      <div className='flex min-h-0 flex-1 flex-col gap-0 overflow-hidden bg-surface px-4 pt-2 pb-1 [@media(max-height:600px)]:overflow-y-auto'>
         {showFoldersPane ? (
           <FolderDataTableSection
             effectiveFolderTotal={effectiveFolderTotal}
@@ -1119,6 +1131,7 @@ export default function FolderTableDataTableSplit({
         !folders.length &&
         !files.length ? (
           <EmptyState
+            noMatches={noMatches}
             uploadDisabled={uploadDisabled}
             onUpload={onUpload}
             onUploadFile={onUploadFile}
@@ -1144,10 +1157,12 @@ export default function FolderTableDataTableSplit({
 }
 
 function EmptyState({
+  noMatches = false,
   uploadDisabled = false,
   onUpload,
   onUploadFile,
 }: {
+  noMatches?: boolean
   uploadDisabled?: boolean
   onUpload?: () => void
   onUploadFile?: (files: File[]) => void
@@ -1163,14 +1178,16 @@ function EmptyState({
         </div>
 
         <h3 className='mt-5 text-[16px] font-bold text-gray-13'>
-          {t`No repository items found`}
+          {noMatches ? t`No matching results` : t`No files yet`}
         </h3>
 
         <p className='mt-2 max-w-[460px] text-[14px] leading-6 font-medium text-gray-10'>
-          {t`This folder does not contain any folders or files yet.`}
+          {noMatches
+            ? t`No folder or file matches your search. Try different words.`
+            : t`This folder does not contain any folders or files yet.`}
         </p>
 
-        {onUpload && (
+        {onUpload && !noMatches && (
           <button
             className='mt-4 flex items-center gap-2 rounded-xl bg-[var(--primary-9)] px-4 py-2 text-[13px] font-bold text-white shadow-xs transition-all hover:bg-[var(--primary-10)] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40'
             disabled={uploadDisabled}
@@ -1622,7 +1639,7 @@ function FileDataTableSection({
   if (!showFiles) return null
 
   return (
-    <section className='flex min-h-0 flex-1 flex-col overflow-hidden'>
+    <section className='flex min-h-0 flex-1 flex-col overflow-hidden [@media(max-height:600px)]:min-h-72 [@media(max-height:600px)]:shrink-0'>
       {/* The table fills the space left under the folders, so its own
           scroll area (and horizontal scrollbar) stays fully on screen. */}
       <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>

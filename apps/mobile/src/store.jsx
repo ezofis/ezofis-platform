@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { REQUESTS, ACTIONED, FILES, UPLOAD_POOL, NOTIFS } from './data.js';
 import { loadSession, rememberName, SESSION_REFRESHED } from './api.js';
-import { wfApi, clearWfCache } from './wf.js';
+import { wfApi, clearWfCache, prettyName } from './wf.js';
 import { repoApi } from './repo.js';
 import { bgSession, bgAllowNotifications } from './background.js';
 import { pushRegister } from './push.js';
@@ -77,7 +77,7 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     if (!session) return undefined;
     let off = false;
-    wfApi.userSession().then((u) => { if (!off) { setMe(u); rememberName(u && (u.displayName || [u.firstName, u.lastName].filter(Boolean).join(' '))); } }).catch(() => { /* profile is optional; screens fall back to the session email */ });
+    wfApi.userSession().then((u0) => { if (!off) { const u = personWithName(u0); setMe(u); rememberName(u && (u.displayName || [u.firstName, u.lastName].filter(Boolean).join(' '))); } }).catch(() => { /* profile is optional; screens fall back to the session email */ });
     wfApi.allInbox(1).then((d) => { if (!off) setInboxCount(d.totalCount || 0); }).catch(() => { /* badge is optional */ });
     return () => { off = true; };
   }, [session, liveTick]);
@@ -174,4 +174,14 @@ export function StoreProvider({ children }) {
   }), [live, session, me, liveTick, syncSession, bumpLive, addNotif, inboxCount, folderCount, requests, actioned, files, staged, notifs, toast, lastResult, platform, platformPref, setPlatform, showToast, actOn, addUpload, updateRequest, updateStaged, skipStaged, exportStaged, markAllRead, markRead, refreshNotifs, removeNotif]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+// Accounts without a name come back with the email as displayName ("name.surname@company.com"): that overflowed every
+// greeting. Show a name made from the email instead ("Name Surname"); the email itself stays in me.email.
+export function personWithName(u) {
+  if (!u) return u;
+  const full = [u.firstName, u.lastName].filter((x) => x && !String(x).includes('@')).join(' ').trim();
+  const dn = String(u.displayName || '').trim();
+  if (dn && !dn.includes('@')) return u;
+  return { ...u, displayName: full || prettyName(dn || u.email || '') };
 }

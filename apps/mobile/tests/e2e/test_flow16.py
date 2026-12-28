@@ -57,7 +57,7 @@ async def main():
         # 7, 8 AI summary: saved summary shows at once (no new call / credit), designed, extra sections, never raw JSON
         n0=len([c for c in M.STATE['calls'] if c[1].endswith('/ai-summary')])
         await open_file(pg, 'repo-ap', 'INV-2026-4002')
-        await pg.click('.fv-ai'); await pg.wait_for_timeout(500)
+        await pg.wait_for_timeout(500); print('#8 saved summary hides the AI Summary button:', await pg.locator('.fv-ai').count() == 0)
         t=await text(pg, '.fv-ai-sec'); n1=len([c for c in M.STATE['calls'] if c[1].endswith('/ai-summary')])
         print('#8 saved summary direct:', 'Supplier Invoice INV-2026-4002' in t, 'Summarise this document' not in t, n1 == n0, 'no credit used' in t)
         print('#7 designed:', 'PARTIES' in t.upper() and 'Buyer: Example Corp' in t, 'Subtotal' in t, '{' not in t and '"' not in t, 'should never show' not in t)

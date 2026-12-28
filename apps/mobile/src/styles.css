@@ -878,9 +878,22 @@ b.hl { color: var(--deep); background: rgba(25, 193, 212, .14); border-radius: 4
   .nr-sec-b > .field.wide, .nr-sec-b > section, .nr-sec-b > hr { grid-column: 1 / -1; }
 }
 .nr-sec-b { border-top: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 16px; }
-.notif-row { display: flex; align-items: stretch; gap: 6px; }
-.notif-row .card.read { border: 1px solid var(--line); box-shadow: none; }
-.notif-row .notif-del { flex: none; align-self: center; }
+/* Notifications: one card per item; the delete button sits inside the card's top-right corner */
+.notif-row { position: relative; display: flex; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 16px; margin-bottom: 10px; min-width: 0; }
+.notif-row.unread { border-color: transparent; box-shadow: 0 1px 3px rgba(40,20,80,.08); }
+.notif-main { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: flex-start; padding: 12px 8px 12px 12px; border: 0; background: transparent; text-align: start; color: inherit; font: inherit; border-radius: 16px; }
+.notif-ic { position: relative; flex: none; width: 36px; height: 36px; border-radius: 999px; background: #fff; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; }
+.notif-ic i { position: absolute; top: -1px; right: -1px; width: 10px; height: 10px; border-radius: 999px; border: 2px solid #fff; }
+.notif-tx { flex: 1; min-width: 0; display: block; }
+.notif-t { display: block; font-size: 14px; font-weight: 500; line-height: 1.35; color: var(--body); overflow-wrap: anywhere; }
+.notif-row.unread .notif-t { font-weight: 600; }
+.notif-m { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); line-height: 1.35; overflow-wrap: anywhere; }
+.notif-del { flex: none; width: 32px; height: 32px; margin: 8px 8px 0 0; border: 0; border-radius: 999px; background: transparent; color: #9C96AB; display: flex; align-items: center; justify-content: center; }
+.notif-del:active { background: var(--chip); }
+.notif-m .nw { white-space: nowrap; }
+.notif-sec { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.notif-sec .sec-label { min-width: 0; }
+.notif-all { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 4px; border: 0; background: transparent; color: var(--purple); font-size: 13px; font-weight: 600; white-space: nowrap; }
 
 /* ---------- assistant landing (design B · Minimal) ---------- */
 .asst { height: 100%; min-height: 0; }
@@ -1188,3 +1201,58 @@ html[dir="rtl"][data-platform="android"] .topbar-title { text-align: right; }
 .sum-hint { margin: -4px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
 [dir="rtl"] .fab.fab-corner { right: auto; left: calc(env(safe-area-inset-left, 0px) + 20px); }
 @media (min-width: 768px) { [dir="rtl"] .fab.fab-corner { left: calc(env(safe-area-inset-left, 0px) + 32px); } }
+
+/* ---- Text that must never run off the screen (long names, emails, file names, folder names) ----
+   Headings and paragraphs wrap even inside a long unbroken word such as an email; flex children may shrink;
+   .clip ends a single line with "…"; placeholders in one-line boxes stay on one line. */
+h1, h2, h3, h4, p, .ct, .cb, .notice, .err, .toast, .sheet-title { overflow-wrap: anywhere; }
+.grow, .content > *, .card > *, .row > * { min-width: 0; }
+.clip { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.id-card span { min-width: 0; overflow-wrap: anywhere; }
+input::placeholder, textarea.ask-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn, .sso { min-width: 0; max-width: 100%; }
+.btn > span:not(.spinner), .sso > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-ai-sec.is-empty { display: none; }
+.up-dest { display: flex; align-items: center; gap: 8px; text-align: left; min-width: 0; }
+.up-dest-sw { flex: none; font-size: 13px; font-weight: 600; color: var(--purple); padding: 4px 10px; border-radius: 999px; background: var(--tint-p); }
+.smart-done span, .smart-wait span, .rv-ai span, .repo-opt .grow { min-width: 0; overflow-wrap: anywhere; }
+.grid2 > .btn { min-width: 0; }
+.id-card span.clip, .id-card .clip { display: block; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+input { text-overflow: ellipsis; }
+.ask-input.empty { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Dashboard header: menu, avatar, Welcome + name, ✨, bell in one row on every width. The text gives way first
+   ("…"), then the gaps and the avatar shrink on narrow phones, and the avatar goes on the narrowest. */
+.home-head { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.home-head > * { flex: none; }
+.home-head > div { flex: 1 1 auto; min-width: 0; }
+.home-av { width: 56px; height: 56px; border-radius: 999px; background: linear-gradient(135deg, #19C1D4, #0A7C89); display: flex; align-items: center; justify-content: center; font-family: var(--head); font-weight: 700; font-size: 24px; box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+.home-hi { font-family: var(--head); font-weight: 700; font-size: 22px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-name { font-size: 15px; letter-spacing: .4px; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-bell { position: relative; width: 46px; height: 46px; border: 1.5px solid rgba(255,255,255,.6); border-radius: 999px; background: rgba(255,255,255,.08); color: #fff; display: flex; align-items: center; justify-content: center; }
+.home-bell > span { position: absolute; top: 9px; right: 11px; width: 9px; height: 9px; border-radius: 999px; background: #5CE1E6; }
+[dir="rtl"] .home-bell > span { right: auto; left: 11px; }
+@media (max-width: 430px) {
+  .home-head { gap: 8px; }
+  .home-av { width: 42px; height: 42px; font-size: 18px; }
+  .home-hi { font-size: 19px; }
+  .home-name { font-size: 13px; }
+}
+@media (max-width: 350px) { .home-av { display: none; } }
+/* A pill keeps one line while it fits; a long one (translations: "Désactivé pour votre organisation") wraps
+   inside the pill instead of being cut off. Single words never break. */
+.pill { max-width: 100%; white-space: normal; overflow-wrap: break-word; line-height: 1.3; text-align: center; }
+.row-between > .pill { flex: 0 1 auto; }
+/* Narrow phones: the top bar keeps room for its title next to several icons (Inbox: ✨, +, refresh, search). */
+@media (max-width: 380px) {
+  .topbar { padding-left: 12px; padding-right: 12px; gap: 6px; }
+  .topbar-right .icon-btn { width: 36px; height: 36px; }
+  .topbar .asst-btn { width: 36px; height: 36px; margin-right: 2px; }
+  .topbar-title .t { font-size: 17px; }
+}
+@media (max-width: 380px) {
+  .topbar-right .text-btn { max-width: 76px; white-space: normal; line-height: 1.15; text-align: end; font-size: 13px; height: auto; min-height: 36px; }
+}
+
+/* Choice buttons (New request options) take as many lines as their text needs and never run past the form */
+.choice-row .chip { flex: 0 1 auto; max-width: 100%; height: auto; min-height: 36px; padding: 8px 14px; white-space: normal; overflow-wrap: break-word; word-break: normal; text-align: start; line-height: 1.35; border-radius: 16px; }

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { isAwaitingApAgentResult } from './inboxList.utils'
+import {
+  countInboxSplit,
+  filterInboxItemsByTab,
+  isActionableListTab,
+  isAwaitingApAgentResult,
+  isExceptionInboxItem,
+  isRejectedInboxItem,
+} from './inboxList.utils'
 
 const NOW = Date.parse('2026-11-26T10:40:00Z')
 
@@ -51,5 +58,64 @@ describe('isAwaitingApAgentResult', () => {
     expect(
       isAwaitingApAgentResult(row({ transactionCreatedAt: undefined }), NOW),
     ).toBe(false)
+  })
+})
+
+describe('Not Matched invoices and the Exceptions tab', () => {
+  const invoice = (decision: string) => ({ _agentResponse: { decision } })
+
+  it.each(['NOT MATCHED', 'Not Matched', 'NOT_MATCHED', 'NO MATCH'])(
+    'counts a %s invoice as an exception',
+    (decision) => {
+      expect(isExceptionInboxItem(invoice(decision))).toBe(true)
+    },
+  )
+
+  it('reads the Matched Status field of the form', () => {
+    const item = {
+      ...invoice(''),
+      formData: { fields: { '2MH_BMDFEVKsU0uAQjoI1': 'Not Matched' } },
+    }
+    expect(isExceptionInboxItem(item)).toBe(true)
+  })
+
+  it('leaves matched and partially matched invoices out', () => {
+    expect(isExceptionInboxItem(invoice('MATCHED'))).toBe(false)
+    expect(isExceptionInboxItem(invoice('PARTIALLY MATCHED'))).toBe(false)
+  })
+
+  it('does not mark a Not Matched invoice as rejected', () => {
+    expect(isRejectedInboxItem(invoice('NOT MATCHED'))).toBe(false)
+  })
+
+  it('counts and lists it under Exceptions, and keeps it under Invoices', () => {
+    const items = [invoice('MATCHED'), invoice('NOT MATCHED')]
+
+    expect(countInboxSplit(items)).toEqual({
+      exceptionsCount: 1,
+      inboxTabCount: 2,
+    })
+    expect(filterInboxItemsByTab(items, 'Exceptions')).toEqual([items[1]])
+    expect(filterInboxItemsByTab(items, 'Inbox')).toEqual(items)
+  })
+})
+
+describe('the list tabs a request can be acted on from', () => {
+  it.each(['Inbox', 'Invoices', 'Exceptions', ' exceptions '])(
+    'offers the stage buttons from %s',
+    (tab) => {
+      expect(isActionableListTab(tab)).toBe(true)
+    },
+  )
+
+  it.each(['Sent', 'Processed', 'Completed', '', undefined])(
+    'offers none from %s',
+    (tab) => {
+      expect(isActionableListTab(tab)).toBe(false)
+    },
+  )
+
+  it('knows a tab by its translated name', () => {
+    expect(isActionableListTab('Translated', ['Translated'])).toBe(true)
   })
 })

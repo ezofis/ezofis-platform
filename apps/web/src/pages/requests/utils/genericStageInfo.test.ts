@@ -99,3 +99,40 @@ describe('getStageNameFromWorkflow', () => {
     expect(getStageNameFromWorkflow('cond', workflow)).toBe('Condition')
   })
 })
+
+describe('getGenericStageInfo rejected', () => {
+  const ended = {
+    blocks: [
+      { id: 'no', type: 'END', settings: { label: 'Rejected' } },
+      { id: 'yes', type: 'END', settings: { label: 'Completed' } },
+    ],
+    rules: [],
+  }
+
+  it('is red on a Rejected end step', () => {
+    const info = getGenericStageInfo(ended, {
+      activityId: 'no',
+      stage: 'Rejected',
+    })
+    expect(info).toMatchObject({ color: 'red', isRejected: true })
+  })
+
+  it('stays green on a Completed end step', () => {
+    const info = getGenericStageInfo(ended, {
+      activityId: 'yes',
+      stage: 'Completed',
+    })
+    expect(info).toMatchObject({ color: 'green', isRejected: false })
+  })
+
+  it('does not mark a waiting stage that only mentions rejection', () => {
+    const info = getGenericStageInfo(
+      {
+        blocks: [{ id: 'r', type: 'INTERNAL_ACTOR' }],
+        rules: [{ action: 'Submit', fromBlockId: 'r', toBlockId: 'x' }],
+      },
+      { activityId: 'r', stage: 'Rejection Review' },
+    )
+    expect(info.isRejected).toBe(false)
+  })
+})

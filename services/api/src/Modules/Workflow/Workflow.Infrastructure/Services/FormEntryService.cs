@@ -16,13 +16,16 @@ public sealed class FormEntryService : IFormEntryService
     private readonly ICurrentUserProvider _currentUserProvider;
     private readonly IWorkflowEzfbFormDataLoader _formDataLoader;
     private readonly ILogger<FormEntryService> _logger;
+    private readonly IWorkflowRequestRenumberService? _renumber;
 
     public FormEntryService(
         ITenantContext tenantContext,
         ICurrentUserProvider currentUserProvider,
         IWorkflowEzfbFormDataLoader formDataLoader,
-        ILogger<FormEntryService> logger)
+        ILogger<FormEntryService> logger,
+        IWorkflowRequestRenumberService? renumber = null)
     {
+        _renumber = renumber;
         _tenantContext = tenantContext;
         _currentUserProvider = currentUserProvider;
         _formDataLoader = formDataLoader;
@@ -146,11 +149,16 @@ public sealed class FormEntryService : IFormEntryService
         if (!updated)
             return Failed("form entry not found");
 
+        await RenumberAsync(entryId, cancellationToken);
         return new FormEntryResult(
             2,
             entryId.ToString("D"),
             "updated form entry");
     }
+
+    /// <summary>A request whose number comes from this form is renumbered when the form is saved.</summary>
+    private Task RenumberAsync(Guid entryId, CancellationToken cancellationToken) =>
+        _renumber?.RenumberForEntryAsync(entryId, cancellationToken) ?? Task.CompletedTask;
 
     public async Task<FormEntryDeleteResult> DeleteEntryAsync(
         string formId,
@@ -756,6 +764,7 @@ public sealed class FormEntryService : IFormEntryService
                 connection, tableName, entryId, resolvedFields, now, userStamp, ezfbColumns, cancellationToken);
             if (!updated)
                 return NotFoundByColumn(normalizedFormId, matchKey, "form entry not found.");
+            await RenumberAsync(entryId, cancellationToken);
         }
         else
         {
@@ -872,6 +881,7 @@ public sealed class FormEntryService : IFormEntryService
             connection, tableName, entryId, resolvedFields, now, userStamp, ezfbColumns, cancellationToken);
         if (!updated)
             return NotFoundByColumn(normalizedFormId, columnName, "form entry not found.", resolvedColumn);
+        await RenumberAsync(entryId, cancellationToken);
 
         var row = await LoadEntryRowAsync(connection, tableName, ezfbColumns, entryId, cancellationToken);
         var rows = row != null

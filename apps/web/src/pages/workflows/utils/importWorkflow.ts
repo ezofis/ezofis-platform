@@ -14,6 +14,7 @@ import {
 import { NODE_TOOL_TYPE, normalizeNodeToolType } from './nodeToolTypes'
 import { poSourceToNodeData } from './poSourceConfig'
 import { normalizeSlaSettings } from './slaSettings'
+import { spreadOverlappingSteps } from './spreadOverlappingSteps'
 import { normalizeVisibilityMode } from './visibilityMode'
 import { WORKFLOW_CONNECTOR_NODE } from './workflowConnector'
 
@@ -879,5 +880,5 @@ export const importWorkflow = (
     }
   }
 
-  return { edges, nodes }
+  return { edges, nodes: spreadOverlappingSteps(nodes) }
 }

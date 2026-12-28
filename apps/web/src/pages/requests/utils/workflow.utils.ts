@@ -329,6 +329,11 @@ export function offersFormOnInitiate(workflow: any): boolean {
 // request (its "form visibility" access and secure-control rules). Shared by
 // the in-app new request and the portal so both hide the same fields.
 // The start block's settings: the first trigger / start / manual user block.
+/** The workflow asks for at least one file before a request can be raised. */
+export function isStartAttachmentRequired(workflow: any): boolean {
+  return Boolean(getStartBlockSettings(workflow).documentRequired)
+}
+
 function getStartBlockSettings(workflow: any): Record<string, any> {
   const blocks = extractBlocks(workflow)
   const startBlock =
@@ -1109,6 +1114,8 @@ export interface GenericStageInfo {
   currentLabel: string
   /** Sitting on the workflow's END block (finished). */
   isEnd: boolean
+  /** Finished on a Rejected / Disqualified step. */
+  isRejected: boolean
   isTerminal: boolean
   previousLabel: string | null
   /**
@@ -1250,14 +1257,19 @@ export const getGenericStageInfo = (
   // Ids can arrive as number or string, so compare as strings here.
   const isEnd = isAtEndBlock(workflow, activityId)
   const incoming = incomingColors.length === 1 ? incomingColors[0] : undefined
-  // Red is never a stage color (same rule as the stage trail): a stage
+  // A request that finished on a Rejected / Disqualified step did not succeed.
+  const isRejected =
+    (isEnd || !outgoingRule) && /reject|disqualif/i.test(String(currentLabel))
+  // Otherwise red is never a stage color (same rule as the stage trail): a stage
   // reached by a red route (e.g. a condition's "not satisfied") is waiting
   // with someone, not an error, so it shows primary.
-  const color = isEnd
-    ? 'green'
-    : incoming?.toLowerCase() === 'red'
-      ? 'primary'
-      : incoming
+  const color = isRejected
+    ? 'red'
+    : isEnd
+      ? 'green'
+      : incoming?.toLowerCase() === 'red'
+        ? 'primary'
+        : incoming
 
-  return { color, currentLabel, isEnd, isTerminal, previousLabel }
+  return { color, currentLabel, isEnd, isRejected, isTerminal, previousLabel }
 }

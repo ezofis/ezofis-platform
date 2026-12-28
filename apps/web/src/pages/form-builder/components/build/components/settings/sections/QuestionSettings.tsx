@@ -713,6 +713,10 @@ const QuestionSettings = ({
   const isFIB = activeQuestion.type === 'FILL_IN_THE_BLANKS'
   const isFullName = activeQuestion.type === 'FULL_NAME'
   const isDate = activeQuestion.type === 'DATE'
+  // Email, phone and URL check their own format; they still need Required.
+  const isContactField = ['EMAIL', 'PHONE_NUMBER', 'URL'].includes(
+    activeQuestion.type,
+  )
   const isTime = activeQuestion.type === 'TIME'
   const isDateTime = activeQuestion.type === 'DATE_TIME'
   const isSelect = [
@@ -5468,7 +5472,8 @@ const QuestionSettings = ({
           isAddress ||
           isFIB ||
           isFullName ||
-          isTextBuilder) && (
+          isTextBuilder ||
+          isContactField) && (
           <SettingsSection
             icon='lucide:shield-check'
             isOpen={openValidation}

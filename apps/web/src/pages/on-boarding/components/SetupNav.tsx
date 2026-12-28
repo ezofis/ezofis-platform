@@ -1,4 +1,5 @@
 import Icon from '@/components/base/icon/Icon'
+import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
 import './setupFlow.css'
 
@@ -12,7 +13,15 @@ interface Props {
 }
 
 /** Sign-up progress in the EZOFIS workflow style: ✓ done › ② current › ③ next. */
-const SetupNav = ({ active, provider, skipped }: Props) => {
+const PROVIDERS: Record<string, string> = {
+  GOOGLE: 'Google',
+  MICROSOFT: 'Microsoft',
+}
+
+const SetupNav = ({ active, provider: given, skipped }: Props) => {
+  // The same first step on every screen, also where the caller does not pass the provider.
+  const loginType = authUserStore((s) => s.signUpUserData.loginType)
+  const provider = given ?? PROVIDERS[String(loginType || '').toUpperCase()]
   const items: { done?: string; label: string; note?: string }[] = [
     { label: provider ? `Signed in with ${provider}` : 'Email verified' },
     { label: 'Account', note: 'Required' },

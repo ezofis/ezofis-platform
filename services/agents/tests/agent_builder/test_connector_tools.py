@@ -103,6 +103,17 @@ def test_one_tool_per_master():
                                         connector_tools=[QB, {**QB, "name": "quickbooks_pos_2"}]))
 
 
+def test_an_off_tool_does_not_block_another_system_for_the_same_master():
+    off_qb = {**QB, "enabled": False}
+    on_xero = {**QB, "name": "xero_po_master", "system": "XERO"}
+    d = definition_from_dict(definition(tools=TOOLS, records=[{"name": "po_master", "form": "PO Master"}],
+                                        connector_tools=[off_qb, on_xero]))
+    assert [t.name for t in d.connector_tools] == [QB["name"], "xero_po_master"]
+    with pytest.raises(DefinitionError, match="duplicate master of a connected-system tool"):
+        definition_from_dict(definition(tools=TOOLS, records=[{"name": "po_master", "form": "PO Master"}],
+                                        connector_tools=[QB, on_xero]))
+
+
 def test_a_master_cannot_mix_a_connection_with_a_form():
     with pytest.raises(DefinitionError, match="no form or table"):
         definition_from_dict(definition(tools=TOOLS, records=[{"name": "po_master", "form": "PO Master", "connector_id": CONN,

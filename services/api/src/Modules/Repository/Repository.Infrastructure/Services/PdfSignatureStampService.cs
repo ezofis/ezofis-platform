@@ -4,7 +4,6 @@ using PdfSharp.Pdf.IO;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
 
 namespace SaaSApp.Repository.Infrastructure.Services;
 
@@ -174,12 +173,11 @@ public static class PdfSignatureStampService
             // Keep the drawn image as-is (no trimming of blank margins): trimming made the ink
             // fill the whole box, so the stamp looked larger than the size the user placed.
             using var image = Image.Load<Rgba32>(signatureImageBytes);
-            image.Mutate(ctx => ctx.BackgroundColor(Color.White));
-
+            // The background stays transparent so the signature does not hide the text under it.
             using var ms = new MemoryStream();
             image.Save(ms, new PngEncoder
             {
-                ColorType = PngColorType.Rgb,
+                ColorType = PngColorType.RgbWithAlpha,
                 CompressionLevel = PngCompressionLevel.BestSpeed
             });
             return ms.ToArray();

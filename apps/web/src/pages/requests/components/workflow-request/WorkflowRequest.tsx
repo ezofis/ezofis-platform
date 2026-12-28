@@ -25,6 +25,7 @@ import {
 } from '@/pages/requests/utils/registerApAgentJobProcessing'
 import { getSharedObjectUrl } from '@/pages/requests/utils/sharedObjectUrl'
 import {
+  isStartAttachmentRequired,
   computeWorkflowStages,
   extractBlocks,
   extractWorkflowGraph,
@@ -731,6 +732,14 @@ const WorkflowRequest = ({
       showToast({
         message: t`A file is still uploading. Please wait for it to finish.`,
         variant: 'error',
+      })
+      return
+    }
+
+    if (isStartAttachmentRequired(workflow) && uploadedFiles.length === 0) {
+      showToast({
+        message: t`Please attach at least one file before continuing.`,
+        variant: 'info',
       })
       return
     }

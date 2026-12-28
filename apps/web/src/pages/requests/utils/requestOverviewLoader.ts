@@ -131,11 +131,13 @@ export const findRequestRow = async (
   transactionId?: string,
   options: { useLocate?: boolean } = {},
 ): Promise<any> => {
-  if (options.useLocate) {
+  const locate = async () => {
     const located = await workflowsApiV6.locateInstance(workflowId, instanceId)
-    // TEMP: inspecting the new /locate response shape before mapping it.
-    console.log('[requestOverviewLoader] /locate response', located)
-    const instance = located.error ? null : unwrapInstance(located.data)
+    return located.error ? null : unwrapInstance(located.data)
+  }
+
+  if (options.useLocate) {
+    const instance = await locate()
     if (instance) return instance
   }
 
@@ -171,5 +173,9 @@ export const findRequestRow = async (
   } catch (e) {
     console.warn('⚠️ getProcess request failed', e)
   }
+
+  // A transaction id goes stale once the request moves on (a notification for
+  // a finished request), so look the request up by instance alone.
+  if (transactionId && !options.useLocate) return locate()
   return null
 }

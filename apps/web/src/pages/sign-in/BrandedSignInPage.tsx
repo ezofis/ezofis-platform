@@ -176,6 +176,9 @@ const BrandedSignInPage = ({ encryptedName }: BrandedSignInPageProps) => {
         <p className='max-w-sm text-13/5 text-gray-10'>
           {t`This branded sign-in link is invalid or no longer available.`}
         </p>
+        <a className='text-13 font-semibold text-primary-9 underline' href='/'>
+          {t`Go to the home page`}
+        </a>
       </div>
     )
   }

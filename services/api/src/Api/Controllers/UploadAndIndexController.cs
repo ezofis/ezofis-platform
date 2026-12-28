@@ -474,8 +474,10 @@ public sealed class UploadAndIndexController : ControllerBase
 
             return Ok(result);
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
+            // Ids only: field values are the customer's data.
+            _logger.LogWarning(ex, "Filing staged file {StageId} into repository {RepositoryId} was refused.", stageId, request.RepositoryId);
             return BadRequest(new { error = ex.Message });
         }
     }

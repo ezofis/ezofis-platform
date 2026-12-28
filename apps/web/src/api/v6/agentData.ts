@@ -344,8 +344,13 @@ export const agentDataApi = {
       axiosV6.get(dataUrl(slug, `${coll}/${enc(name)}/history`)),
     ),
 
+  // The step's Tools tab asks for the overview three times at once (Knowledge, Tables, the masters list). Without
+  // skipCancellation the shared "cancel the earlier identical request" rule aborts one of them, and Knowledge shows
+  // "The knowledge could not be loaded".
   overview: (slug: string) =>
-    call<DataOverview>(() => axiosV6.get(dataUrl(slug, 'overview'))),
+    call<DataOverview>(() =>
+      axiosV6.get(dataUrl(slug, 'overview'), { skipCancellation: true }),
+    ),
 
   publish: (slug: string, coll: Coll, name: string, revision: number) =>
     call<WriteResult<unknown>>(() =>

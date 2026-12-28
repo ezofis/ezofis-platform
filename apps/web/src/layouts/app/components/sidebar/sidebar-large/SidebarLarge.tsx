@@ -35,28 +35,31 @@ const SidebarLarge = ({ menus }: Props) => {
             />
           </div>
 
-          <ScrollArea height='calc(100dvh - 310px)'>
-            <div className='flex h-full flex-col'>
-              <nav className='space-y-4 px-3'>
-                {menus.map((group) => (
-                  <div key={group.label}>
-                    <div className='flex h-6 items-center px-2 py-0 text-xs text-gray-10'>
-                      {group.label}
+          {/* Takes whatever the logo and the card below leave, so the menu keeps the room when the card is hidden. */}
+          <div className='min-h-0 flex-1'>
+            <ScrollArea height='100%'>
+              <div className='flex h-full flex-col'>
+                <nav className='space-y-4 px-3'>
+                  {menus.map((group) => (
+                    <div key={group.label}>
+                      <div className='flex h-6 items-center px-2 py-0 text-xs text-gray-10'>
+                        {group.label}
+                      </div>
+                      <ul className='m-0 list-none space-y-1 p-0'>
+                        {group.items.map((item) => (
+                          <MenuItem
+                            key={item.label}
+                            {...item}
+                            onClick={closeSidebar}
+                          />
+                        ))}
+                      </ul>
                     </div>
-                    <ul className='m-0 list-none space-y-1 p-0'>
-                      {group.items.map((item) => (
-                        <MenuItem
-                          key={item.label}
-                          {...item}
-                          onClick={closeSidebar}
-                        />
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </nav>
-            </div>
-          </ScrollArea>
+                  ))}
+                </nav>
+              </div>
+            </ScrollArea>
+          </div>
         </div>
 
         {/* Pinned CTA */}

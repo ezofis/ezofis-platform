@@ -535,7 +535,8 @@ export function TablesList({
       const header = String(column.label).length * CHAR + 32 + 24
       const width = Math.ceil(
         Math.min(
-          Math.max(longest * CHAR + extra[column.id], header, 80),
+          // Below this a short title ("Rows") is cut off by its sort icon.
+          Math.max(longest * CHAR + extra[column.id], header, 104),
           max[column.id] ?? 260,
         ),
       )

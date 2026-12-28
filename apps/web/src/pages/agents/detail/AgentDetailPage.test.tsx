@@ -6,6 +6,7 @@ import { renderWithProviders } from '@/test-utils/renderWithProviders'
 const mocks = vi.hoisted(() => ({
   draft: vi.fn(),
   navigate: vi.fn(),
+  one: vi.fn(),
   overview: vi.fn(),
   readiness: vi.fn(),
   can: (_: string): boolean => true,
@@ -21,6 +22,7 @@ vi.mock('../useAgentsModule', () => ({
   default: () => ({ can: mocks.can, isLoading: false, visible: true }),
 }))
 vi.mock('@/api/v6/agentLifecycle', () => ({
+  getAgentOne: mocks.one,
   getAgentsOverview: mocks.overview,
 }))
 vi.mock('@/api/v6/agentReadiness', async (importOriginal) => ({
@@ -61,6 +63,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.can = () => true
   mocks.overview.mockResolvedValue([row])
+  mocks.one.mockResolvedValue(null)
   mocks.readiness.mockResolvedValue(
     normalizeReadiness({ headline: 'Ready to publish.', state: 'passing' }),
   )
@@ -131,5 +134,28 @@ describe('AgentDetailPage', () => {
     expect(
       await screen.findByText('This agent could not be found'),
     ).toBeTruthy()
+    expect(mocks.one).toHaveBeenCalledWith('triage')
+  })
+
+  it("opens a workflow's own copy, which the list hides, and labels it", async () => {
+    mocks.overview.mockResolvedValue([])
+    mocks.one.mockResolvedValue({
+      ...row,
+      name: 'Purchase triage (this workflow)',
+      status: 'live',
+    })
+    renderWithProviders(<AgentDetailPage slug='triage' tab='overview' />)
+    expect(
+      await screen.findByText('Purchase triage (this workflow)'),
+    ).toBeTruthy()
+    expect(screen.getByTestId('agent-workflow-copy')).toBeTruthy()
+    expect(screen.queryByText('This agent could not be found')).toBeNull()
+  })
+
+  it('does not ask again for an agent that is in the list', async () => {
+    renderWithProviders(<AgentDetailPage slug='triage' tab='overview' />)
+    expect(await screen.findByText('Purchase triage')).toBeTruthy()
+    expect(mocks.one).not.toHaveBeenCalled()
+    expect(screen.queryByTestId('agent-workflow-copy')).toBeNull()
   })
 })

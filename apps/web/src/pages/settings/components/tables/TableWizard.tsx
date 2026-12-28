@@ -700,7 +700,9 @@ function ColumnsStep({
                 ? t`${selectedCount}/${columnCount} selected`
                 : synced
                   ? t`${mappedCount}/${columnCount} mapped`
-                  : t`${columnCount} columns`}
+                  : columnCount === 1
+                    ? t`1 column`
+                    : t`${columnCount} columns`}
             </span>
           </div>
           <p className='text-13 text-gray-11'>

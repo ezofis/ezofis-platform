@@ -170,7 +170,7 @@ const InlineSelect = ({
             }}
           />
         )}
-        <Combobox.Options className='max-h-60 overflow-y-auto p-1'>
+        <Combobox.Options className='max-h-[min(15rem,35vh)] overflow-y-auto p-1'>
           {canCreate && (
             <Combobox.Option
               className='mb-1 flex min-h-9 cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-13 font-medium text-primary-9 transition-colors hover:bg-primary-4 data-[combobox-selected]:bg-primary-4'
