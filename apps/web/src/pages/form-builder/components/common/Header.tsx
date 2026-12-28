@@ -6,7 +6,10 @@ import InputSegmentedControl from '@/components/base/inputs/InputSegmentedContro
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import useAskAIStore from '@/components/common/ask-ai/stores/useAskAIStore'
 import LeaveGuardDialog from '@/components/common/LeaveGuardDialog'
-import { useBuilderUiStore } from '@/pages/form-builder/store/builderUiStore'
+import {
+  canUseOldUi,
+  useBuilderUiStore,
+} from '@/pages/form-builder/store/builderUiStore'
 import {
   clearFormBaseline,
   getDefaultFormName,
@@ -37,6 +40,8 @@ const Header = () => {
   const [isSaving, setIsSaving] = useState(false)
   const [isShareOpen, setIsShareOpen] = useState(false)
   const [isCodeOpen, setIsCodeOpen] = useState(false)
+  // The Old UI / New UI switch is for the team only (see OLD_UI_FLAG).
+  const [showUiSwitch] = useState(canUseOldUi)
   const isGoingBackRef = useRef(false)
 
   const navigateBack = () => {
@@ -161,7 +166,7 @@ const Header = () => {
 
       {/* Right: Controls */}
       <div className='flex items-center gap-2'>
-        <BuilderUiSwitch />
+        {showUiSwitch && <BuilderUiSwitch />}
 
         <div className='mx-1 h-6 w-px bg-gray-3' />
 
@@ -266,7 +271,7 @@ const BUILDER_UI_OPTIONS = [
   { id: 'new', name: 'New UI' },
 ]
 
-/** Lets the team flip between the old and the new field settings UI to compare them. */
+/** Team only: flip between the old and the new field settings UI to compare them. */
 function BuilderUiSwitch() {
   const ui = useBuilderUiStore((state) => state.ui)
   const setUi = useBuilderUiStore((state) => state.setUi)
