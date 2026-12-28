@@ -3,7 +3,6 @@ import { UnstyledButton } from '@mantine/core'
 import { useState } from 'react'
 import type {
   FormLayout,
-  FormType,
   PublishStatus,
 } from '@/pages/form-builder/store/formStore'
 import Icon from '@/components/base/icon/Icon'
@@ -213,15 +212,6 @@ const NewGeneralSettings = () => {
     setPublishStatus,
   } = useFormStore()
 
-  const typeNames: Partial<Record<FormType, string>> = {
-    'EXTRA': t`Extra form`,
-    'FEEDBACK': t`Feedback form`,
-    'Feedback Form': t`Feedback form`,
-    'MASTER': t`Master form`,
-    'SLA': t`SLA form`,
-    'TASK': t`Task form`,
-    'WORKFLOW': t`Workflow form`,
-  }
   const layoutNames: Record<FormLayout, { desc: string; name: string }> = {
     CLASSIC: {
       desc: t`Every section shows at once; people scroll down`,
@@ -277,17 +267,6 @@ const NewGeneralSettings = () => {
                 onChange={(e) => setDescription(e.target.value)}
               />
             </div>
-          </Card>
-
-          <Card icon='lucide:shapes' title={t`Form type`}>
-            <span className='self-start rounded-md bg-primary-1 px-2.5 py-1 text-12 font-semibold text-primary-9'>
-              {typeNames[formType] ?? String(formType)}
-            </span>
-            <span className='text-12 text-gray-10'>
-              {formType === 'MASTER'
-                ? t`Chosen when the form is created. A master form holds reference data, such as vendors, that other forms read.`
-                : t`Chosen when the form is created.`}
-            </span>
           </Card>
 
           {formType === 'MASTER' && (
