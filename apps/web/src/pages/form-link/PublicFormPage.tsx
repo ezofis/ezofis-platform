@@ -172,22 +172,15 @@ const PublicFormPage = ({
     setSent(false)
   }
 
+  // The form fills the whole screen (or the whole embed).
   const frame = (children: React.ReactNode) => (
     <div
       className={cn(
-        'min-h-dvh w-full bg-surface-muted',
-        embed ? 'bg-transparent p-0' : 'px-4 py-8 sm:py-12',
+        'flex min-h-dvh w-full flex-col gap-5',
+        embed ? 'bg-transparent' : 'bg-surface px-4 py-5 sm:px-8 sm:py-6',
       )}
     >
-      <div
-        className={cn(
-          'mx-auto flex w-full max-w-3xl flex-col gap-5',
-          !embed &&
-            'rounded-2xl border border-gray-3 bg-surface p-5 shadow-xs sm:p-8',
-        )}
-      >
-        {children}
-      </div>
+      {children}
     </div>
   )
 
