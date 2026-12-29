@@ -53,6 +53,9 @@ const InferencePointPanel = ({ detail, point }: Props) => {
   const apply = (next: TenantDetail) => {
     queryClient.setQueryData(['staff', 'tenant', tenantId], next)
     queryClient.invalidateQueries({ queryKey: ['staff', 'tenants'] })
+    queryClient.invalidateQueries({
+      queryKey: ['staff', 'agent-models', tenantId],
+    })
   }
   const failed = (e: AxiosError) =>
     showToast({

@@ -14,8 +14,7 @@ import showToast from '@/components/base/toast/showToast'
 type Props = { tenantId: string }
 
 /**
- * Agent Builder setup for the selected customer: install the starter agents. The model they use is the inference point "agent-builder" in
- * the table above. Safe to repeat. Agents made for one customer are built and published in Agent Builder, not from here.
+ * Agent Builder setup for the selected customer: install the starter agents (their models: AgentBuilderModelsCard). Safe to repeat. Agents made for one customer are built and published in Agent Builder, not from here.
  */
 const AgentBuilderSetupCard = ({ tenantId }: Props) => {
   const { t } = useLingui()
@@ -23,7 +22,6 @@ const AgentBuilderSetupCard = ({ tenantId }: Props) => {
 
   const install = useMutation({
     mutationFn: () => installAgentBuilderStarters(tenantId),
-    onSuccess: setInstalled,
     onError: (e: AxiosError) =>
       showToast({
         message: getV6ApiErrorMessage(
@@ -32,12 +30,13 @@ const AgentBuilderSetupCard = ({ tenantId }: Props) => {
         ),
         variant: 'error',
       }),
+    onSuccess: setInstalled,
   })
 
   return (
     <Card title={t`Agent Builder setup`}>
       <p className='mb-4 text-12 text-gray-10'>
-        {t`For this customer. The model these agents use is the inference point "agent-builder" in the table above. Safe to repeat.`}
+        {t`For this customer. Safe to repeat.`}
       </p>
 
       <div className='space-y-2'>

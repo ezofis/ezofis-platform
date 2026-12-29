@@ -134,8 +134,10 @@ class ModelOverview:
         if self.own_model:
             return _named("own_model", None, self.own_model)
         mine = self.chosen(agent_id)
-        if mine:
-            return _named("agent", mine["slug"], mine["label"])
+        return _named("agent", mine["slug"], mine["label"]) if mine else self.without_choice(agent_id)
+
+    def without_choice(self, agent_id: str) -> dict[str, Any]:
+        """The model the agent falls back to when none is chosen for it: a workflow copy follows its agent, others the default."""
         base = self.base_of(agent_id)
         theirs = self.chosen(base) if base else None
         return _named("shared_agent", theirs["slug"], theirs["label"]) if theirs else self.default
