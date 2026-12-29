@@ -797,13 +797,15 @@ export default function ManualUserSettingsPanel({
                 onChoosingChange={setChoosingWho}
               />
             </PanelCard>
-            <PanelCard
-              description={t`Decide how many of them must act before the request moves on.`}
-              icon='lucide:git-merge'
-              title={t`When more than one person gets it`}
-            >
-              <ApprovalRuleCards {...sectionProps} />
-            </PanelCard>
+            {!isStart && (
+              <PanelCard
+                description={t`Decide how many of them must act before the request moves on.`}
+                icon='lucide:git-merge'
+                title={t`When more than one person gets it`}
+              >
+                <ApprovalRuleCards {...sectionProps} />
+              </PanelCard>
+            )}
             <PanelCard
               action={<ForwardingSwitch {...sectionProps} />}
               description={t`Let the person forward this task, for example when they're away.`}
