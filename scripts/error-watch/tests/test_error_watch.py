@@ -413,3 +413,85 @@ def test_single_problem_keeps_the_original_email(monkeypatch):
 def test_digest_workflow_has_no_github_cron():
     text = (Path(__file__).resolve().parents[3] / ".github/workflows/error-watch-digest.yml").read_text()
     assert "cron:" not in text and "workflow_dispatch" in text
+
+
+# ---- closing and counting ----
+
+QUIET = {"quiet_close_hours": 72}
+
+
+def _issue(number, fp="f1", source="posthog", alerted="2026-11-01T00:00:00Z", mark=True, title="x (nonprod)"):
+    body = "\n".join([ew.marker("fp", fp), ew.marker("source", source), ew.marker("alerted", alerted)] + ([ew.QUIET_MARK] if mark else []))
+    return {"number": number, "body": body, "title": title, "url": f"u/{number}"}
+
+
+def _closed(items, current=frozenset(), active=frozenset(), cfg_=QUIET):
+    return [it["number"] for it, _ in ew.stale_issues(items, set(current), None if active is None else set(active), cfg_, NOW)]
+
+
+def test_quiet_posthog_issue_closes_and_an_active_one_does_not():
+    items = [_issue(1, "quiet"), _issue(2, "active"), _issue(3, "current"), _issue(4, "young", alerted="2026-11-11T00:00:00Z")]
+    assert _closed(items, current={"current"}, active={"active"}) == [1]
+
+
+def test_nothing_quiet_closes_when_posthog_is_unknown_or_closing_is_off():
+    assert _closed([_issue(1)], active=None) == []
+    assert _closed([_issue(1)], cfg_={"quiet_close_hours": 0}) == []
+    assert _closed([_issue(2, source="probe")], active=None) == [2]  # probes behave as before
+
+
+def test_old_backlog_stays_open_unless_switched_on_and_then_drains_oldest_first():
+    items = [_issue(n, f"f{n}", mark=False) for n in (9, 8, 7)]  # newest first, as gh returns them
+    assert _closed(items) == []
+    assert _closed(items, cfg_={**QUIET, "close_unmarked": True, "max_quiet_closes": 2}) == [7, 8]
+
+
+def test_duplicates_keep_the_newest_issue():
+    assert ew.by_fingerprint([_issue(9), _issue(3)])["f1"]["number"] == 9
+
+
+def test_active_fingerprints_match_the_ones_findings_get():
+    catalog, _, _ = cfg()
+    rows = [row(source="api", route=None, frame="x", error_type="PostgresException")]
+    assert ew.active_fingerprints(rows, catalog["entries"]) == {pf(rows)[0].fingerprint}
+
+
+def test_empty_or_failed_posthog_answer_closes_nothing(monkeypatch):
+    catalog, _, targets = cfg()
+    monkeypatch.setenv("POSTHOG_PERSONAL_API_KEY", "k")
+    monkeypatch.setenv("POSTHOG_PROJECT_ID", "1")
+    monkeypatch.setattr(ew, "posthog_run", lambda *a: [])
+    assert ew.posthog_active(targets, catalog["entries"]) is None
+    monkeypatch.setattr(ew, "posthog_run", lambda *a: (_ for _ in ()).throw(OSError("boom")))
+    assert ew.posthog_active(targets, catalog["entries"]) is None
+
+
+def test_issue_text_says_how_it_closes():
+    catalog, _, _ = cfg()
+    entry = next(e for e in catalog["entries"] if e["code"] == "API-002")
+    probe = ew.issue_body(entry, ew.Finding("API-002", "prod", "u", "d"), NOW, 72)
+    hog = ew.issue_body(entry, ew.Finding("API-002", "prod", "u", "d", {"source": "posthog"}), NOW, 72)
+    assert "probe passes again" in probe and ew.QUIET_MARK not in probe
+    assert "after 72 hours" in hog and ew.QUIET_MARK in hog and "probe passes" not in hog
+
+
+def test_digest_shows_the_total_and_prod_first():
+    items = [_issue(n) for n in range(100, 40, -1)] + [_issue(7, title="x (prod)")]
+    lines = ew.digest_issue_lines(items)
+    assert lines[0] == "  61 open, 1 of them prod." and "#7 " in lines[1]
+    assert lines[-1] == "  and 11 more not listed here" and len(lines) == 52
+    assert ew.digest_issue_lines([]) == ["  none"]
+
+
+def test_database_code_and_throw_location_show_in_the_issue_and_digest():
+    catalog, _, _ = cfg()
+    rows = [row(source="api", error_type="PostgresException", origin="Npgsql.Reader.Next", db_code="42703")]
+    f = pf(rows)[0]
+    assert "database error 42703; thrown in Npgsql.Reader.Next" in f.detail
+    assert f.fingerprint == pf([row(source="api", error_type="PostgresException")])[0].fingerprint
+    assert "database error 42703" in "\n".join(ew.digest_error_lines(rows, catalog["entries"]))
+    assert "error_db_code" in ew.posthog_query(70)
+
+
+def test_no_extra_text_when_the_service_reports_neither():
+    assert ew._cause(row()) == "" and ew._cause(row(origin="a.js:10")) == ""

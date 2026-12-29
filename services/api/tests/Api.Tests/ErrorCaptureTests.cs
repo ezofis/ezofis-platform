@@ -82,6 +82,30 @@ public sealed class ErrorCaptureTests
     }
 
     [Fact]
+    public void Event_names_the_database_code_of_a_wrapped_error_but_not_its_message()
+    {
+        var db = new Npgsql.PostgresException("column does not exist " + Secret, "ERROR", "ERROR", "42703");
+        var props = ErrorEventBuilder.Build(new InvalidOperationException("outer " + Secret, db), "api/x", null, "GET", 500,
+            "corr-1", null, null, Options());
+
+        Assert.Equal("42703", props["error_db_code"]);
+        Assert.DoesNotContain("Jane", JsonSerializer.Serialize(props));
+    }
+
+    [Fact]
+    public void Event_names_where_it_was_thrown_even_in_framework_code()
+    {
+        Exception ex;
+        try { _ = new List<int>().First(); throw new Xunit.Sdk.XunitException("expected a throw"); } catch (InvalidOperationException e) { ex = e; }
+
+        var props = ErrorEventBuilder.Build(ex, "api/x", null, "GET", 500, "corr-1", null, null, Options());
+
+        Assert.StartsWith("System.Linq.", (string)props["error_origin"]!);
+        Assert.Contains(nameof(Event_names_where_it_was_thrown_even_in_framework_code), (string)props["error_frame"]!);
+        Assert.Null(props["error_db_code"]);
+    }
+
+    [Fact]
     public void Route_without_a_template_replaces_ids_and_drops_the_query()
     {
         Assert.Equal("/api/forms/:id/x", ErrorEventBuilder.RouteOf(null, "/api/forms/12345/x?name=Jane#top"));

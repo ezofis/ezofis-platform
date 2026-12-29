@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using Npgsql;
 
 namespace SaaSApp.Api.ErrorCapture;
 
@@ -48,6 +49,10 @@ public static class ErrorEventBuilder
             ["error_method"] = method,
             ["error_status"] = status,
             ["error_frame"] = top is null ? null : (string?)top["function"],
+            // The innermost method, often framework code: error_frame alone names only the last method of ours that was passed.
+            ["error_origin"] = OriginOf(frames),
+            // The five-character PostgreSQL error code (42703 = missing column). Never the database's message.
+            ["error_db_code"] = DbCodeOf(exception),
             ["correlation_id"] = correlationId,
             ["tenant_id"] = Opaque(tenantId),
             ["user_id"] = Opaque(userId),
@@ -101,6 +106,26 @@ public static class ErrorEventBuilder
 
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(value));
         return Convert.ToHexString(hash)[..12].ToLowerInvariant();
+    }
+
+    // These only rethrow an exception that was thrown elsewhere.
+    private static string? OriginOf(List<Dictionary<string, object?>> frames) => frames
+        .Select(f => (string)f["function"]!)
+        .LastOrDefault(f => !f.StartsWith("System.Runtime.ExceptionServices.", StringComparison.Ordinal)
+                            && !f.StartsWith("System.Runtime.CompilerServices.", StringComparison.Ordinal));
+
+    // EF Core and others wrap the database error, so look down the chain.
+    private static string? DbCodeOf(Exception? ex)
+    {
+        for (; ex is not null; ex = ex.InnerException)
+        {
+            if (ex is PostgresException pg)
+            {
+                return pg.SqlState;
+            }
+        }
+
+        return null;
     }
 
     private static Exception Unwrap(Exception ex)
