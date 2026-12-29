@@ -31,6 +31,7 @@ import { mcpApi, mcpKeys } from '@/api/v6/mcp'
 import { PLAYGROUND_URL } from '@/components/playground/ApiPlayground'
 import SandboxSettings from '@/features/sandbox/SandboxSettings'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
+import useAgentsModule from '@/pages/agents/useAgentsModule'
 import ColorPreference from '@/pages/my-account/components/color-preference/ColorPreference'
 import ReportBuilderSettingsPage from '@/pages/report-builder/components/ReportBuilderSettingsPage'
 import authUserStore from '@/stores/authUserStore'
@@ -447,6 +448,8 @@ function SettingsLanding({
   const openUpgrade = useSandboxStore((state) => state.openUpgrade)
   // The account's own AI models: every administrator.
   const showAiModels = isAdmin
+  const agentsModule = useAgentsModule()
+  const showAgentBuilder = agentsModule.visible && agentsModule.can('view')
   // Monitoring has its own card once Audit & Logs (the customer's log database) is on, as on the Dashboard.
   const auditStatus = useQuery({
     enabled: isAdmin,
@@ -657,6 +660,7 @@ function SettingsLanding({
     sandboxStatus,
     sessionPermissions,
     showAiModels,
+    showAgentBuilder,
     showMonitoring,
     t,
   ])
