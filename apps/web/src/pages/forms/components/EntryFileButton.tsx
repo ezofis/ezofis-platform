@@ -39,6 +39,13 @@ const EntryFileButton = ({ file }: { file: EntryFile }) => {
   const open = async () => {
     // Opened before the download, or the browser blocks it as a pop-up.
     const tab = globalThis.open('', '_blank')
+    if (!tab) {
+      showToast({
+        message: t`Your browser blocked the new tab. Allow pop-ups for this site and try again.`,
+        variant: 'error',
+      })
+      return
+    }
     setBusy(true)
     try {
       const { data } = await axiosV6.get<Blob>(
@@ -46,10 +53,10 @@ const EntryFileButton = ({ file }: { file: EntryFile }) => {
         { params: { disposition: 'inline' }, responseType: 'blob' },
       )
       const url = URL.createObjectURL(data)
-      if (tab) tab.location.href = url
+      tab.location.href = url
       globalThis.setTimeout(() => URL.revokeObjectURL(url), 60_000)
     } catch {
-      tab?.close()
+      tab.close()
       showToast({
         message: t`The file could not be opened. You may not have access to its folder.`,
         variant: 'error',

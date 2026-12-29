@@ -3256,6 +3256,10 @@ const FormEntriesPage = () => {
                           const isReadOnly =
                             !canAddEntries ||
                             (state ? state.disabled : isFieldReadOnly(field))
+                          // A sent file can still be opened when the entry is view only.
+                          const entryFile = entryFileOf(val)
+                          const isLocked =
+                            isReadOnly && type !== 'CALCULATED' && !entryFile
                           const colSpan = getColumnSpan(
                             field.settings?.general?.size,
                           )
@@ -3272,19 +3276,13 @@ const FormEntriesPage = () => {
                           return (
                             <div
                               aria-disabled={isReadOnly || undefined}
+                              inert={isLocked || undefined}
                               key={field.id}
                               className={cn(
                                 'flex flex-col justify-start',
                                 colSpan,
-                                isReadOnly &&
-                                  type !== 'CALCULATED' &&
-                                  'opacity-60 select-none',
+                                isLocked && 'opacity-60 select-none',
                               )}
-                              inert={
-                                isReadOnly && type !== 'CALCULATED'
-                                  ? true
-                                  : undefined
-                              }
                             >
                               {/* Label / Required Indicators (rendered internally for table fields) */}
                               {!isTableType && !isFieldLabelHidden(field) && (
@@ -3578,6 +3576,10 @@ const FormEntriesPage = () => {
                                     }}
                                   />
                                 </FormEntriesSearchableInput>
+                              ) : entryFile ? (
+                                <div className='flex items-center rounded-lg border border-gray-3 bg-surface px-3 py-2'>
+                                  <EntryFileButton file={entryFile} />
+                                </div>
                               ) : type === 'FILE_UPLOAD' ||
                                 type === 'IMAGE_UPLOAD' ? (
                                 <div className='flex items-center justify-between rounded-xl border border-gray-2 bg-surface-muted/60 p-3.5'>
