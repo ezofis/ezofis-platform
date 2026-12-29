@@ -7,6 +7,11 @@ import {
 } from '@/pages/workflows/utils/agentMasters'
 
 export interface ConnectedEntry {
+  /** The step's block id: what the Edit panel saves to. Empty from an older API. */
+  activityId: string
+  ownCopy: boolean
+  /** Every master this step saved, for the Edit panel. */
+  recordSources: Record<string, string>
   source: ConnectedSource
   /** The step's name, only when the workflow has more than one step on this agent. */
   stepName: string
@@ -74,6 +79,9 @@ export const connectedTableRows = (
 
   return names.map((name) => ({
     entries: steps.map((step) => ({
+      activityId: step.activityId,
+      ownCopy: step.ownCopy,
+      recordSources: step.recordSources,
       source: describeSource(step.recordSources[name], tableNames),
       stepName: step.shared ? step.nodeName : '',
       workflowId: step.workflowId,

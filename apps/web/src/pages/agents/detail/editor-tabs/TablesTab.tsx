@@ -78,7 +78,12 @@ export default function TablesTab({ slug }: AgentTabProps) {
         onChanged={refreshAgent}
         onRetry={editor.retry}
       />
-      <ConnectedInWorkflows slug={slug} usedBy={usedBy} />
+      <ConnectedInWorkflows
+        disabledReason={disabledReason}
+        slug={slug}
+        usedBy={usedBy}
+        onSaved={refreshAgent}
+      />
     </div>
   )
 }

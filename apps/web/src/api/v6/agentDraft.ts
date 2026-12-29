@@ -134,7 +134,11 @@ export interface AgentUsage {
 
 /** One step of a workflow on the agent, with the table it reads for each master (master name → saved source). */
 export interface AgentUsageStep {
+  /** The step's block id in the workflow; empty from an older API. */
+  activityId: string
   nodeName: string
+  /** The step runs this workflow's own copy of the agent. */
+  ownCopy: boolean
   recordSources: Record<string, string>
 }
 
@@ -225,7 +229,12 @@ const usage = (raw: unknown): AgentUsage | null => {
             const value = str(source).trim()
             if (master && value) sources[master] = value
           }
-          return { nodeName: str(s.node_name), recordSources: sources }
+          return {
+            activityId: str(s.activity_id),
+            nodeName: str(s.node_name),
+            ownCopy: s.own_copy === true,
+            recordSources: sources,
+          }
         }),
         workflowId: str(e.workflow_id),
         workflowName: str(e.workflow_name),
@@ -480,5 +489,18 @@ export const agentDraftApi = {
   async getHistory(slug: string): Promise<AgentHistoryItem[]> {
     const { data } = await axiosV6.get(`${slugPath(slug)}/history`)
     return normalizeHistory(data)
+  },
+
+  /** Sets which table one workflow step on this agent reads for each master. Only that step of that workflow changes. */
+  async setStepTables(
+    slug: string,
+    workflowId: string,
+    activityId: string,
+    recordSources: Record<string, string>,
+  ): Promise<void> {
+    await axiosV6.put(
+      `${BASE}/agents/${encodeURIComponent(slug)}/workflows/${encodeURIComponent(workflowId)}/steps/${encodeURIComponent(activityId)}/record-sources`,
+      { record_sources: recordSources },
+    )
   },
 }

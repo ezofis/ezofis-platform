@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using SaaSApp.Workflow.Application.Contracts;
 
@@ -110,6 +111,61 @@ public static class WorkflowAgentNodeJson
             return false;
         }
     }
+
+    /// <summary>
+    /// The workflow JSON with the masters (<c>recordSources</c>) of one AGENT block replaced, when that block runs one of the given agents
+    /// (an agent, or a workflow's own copy of it).
+    /// Everything else in the JSON is kept as it was. Null when the JSON cannot be read or has no such block.
+    /// </summary>
+    public static string? WithRecordSources(string? workflowJson, string activityId, IReadOnlyCollection<string> agentSlugs, IReadOnlyDictionary<string, string> sources)
+    {
+        if (string.IsNullOrWhiteSpace(workflowJson) || string.IsNullOrWhiteSpace(activityId))
+            return null;
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(workflowJson);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+
+        if (root is not JsonObject top || Prop(top, "Blocks", "blocks") is not JsonArray blocks)
+            return null;
+        foreach (var block in blocks.OfType<JsonObject>())
+        {
+            if (!string.Equals(Text(Prop(block, "Id", "id")), activityId.Trim(), StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (Prop(block, "Settings", "settings") is not JsonObject settings || Prop(settings, "agentNode", "AgentNode") is not JsonObject node)
+                return null;
+            var runs = Text(Prop(node, "agentSlug", "AgentSlug"));
+            if (runs == null || !agentSlugs.Contains(runs, StringComparer.OrdinalIgnoreCase))
+                return null;
+            node.Remove("RecordSources");
+            var next = new JsonObject();
+            foreach (var (master, source) in sources)
+                next[master] = source;
+            node["recordSources"] = next;
+            return top.ToJsonString();
+        }
+
+        return null;
+    }
+
+    private static JsonNode? Prop(JsonObject obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (obj.TryGetPropertyValue(name, out var value))
+                return value;
+        }
+
+        return null;
+    }
+
+    private static string? Text(JsonNode? node) =>
+        node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 
     private static IEnumerable<(string? Id, string? Name, JsonElement AgentNode)> EnumerateNodes(JsonElement root)
     {
