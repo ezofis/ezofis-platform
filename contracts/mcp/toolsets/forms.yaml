@@ -147,6 +147,16 @@ routes:
     safety: read
     title: "Read a form (JSON)"
     description: "A form with its whole definition (JSON) and etag. For a plain field-by-field view use form_design_get."
+  # FormPublicLinkController (Share window of the form builder)
+  - route: GET /api/form-link/{formId}
+    include: false
+    reason: Holds the key of the form's shared link; read in the form builder's Share window only
+  - route: PUT /api/form-link/{formId}
+    include: false
+    reason: Opens a form to people outside the organisation; set in the form builder's Share window only
+  - route: GET /api/form-link/{formId}/sources
+    include: false
+    reason: Helper of the Entries page (which entries came from the shared link, and who sent them)
   # MasterResolveController
   - route: GET /api/master/resolve
     include: true
