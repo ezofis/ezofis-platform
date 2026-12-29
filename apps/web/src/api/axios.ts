@@ -174,6 +174,8 @@ const handleResponseError = (error: AxiosError) => {
   if (error.response?.status === 401) {
     const pathname =
       globalThis.window === undefined ? '' : window.location.pathname
+    // A shared form's page has no EZOFIS sign-in: leave the one this browser may have alone.
+    if (pathname.startsWith('/f/')) return Promise.reject(error)
     const portalId = getPortalIdFromPathname(pathname)
     if (portalId) {
       usePortalSessionStore.getState().clearSession(portalId)

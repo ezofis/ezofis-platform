@@ -12,19 +12,30 @@ export type FormLinkSettings = {
   entries: number
   entriesByVia: Record<string, number>
   formId: string
+  /** The saved form has a file upload field, so it needs a folder for the files. */
+  hasFileFields: boolean
   /** The link's secret; part of the link. A new key stops the old link. */
   key: string
   maxEntries: null | number
+  /** People sign in (Google, Microsoft or an emailed code) before the form opens. */
+  requireSignIn: boolean
   tenantId: null | string
   thanksMessage: null | string
+  /** The folder (repository) uploaded files go to. */
+  uploadFolderId: null | string
 }
+
+/** How an entry came in, and the sender's email when they signed in. */
+export type FormLinkSource = { email: null | string; via: FormLinkVia }
 
 export type FormLinkUpdate = {
   closeOn: null | string
   enabled: boolean
   maxEntries: null | number
   newKey?: boolean
+  requireSignIn: boolean
   thanksMessage: null | string
+  uploadFolderId: null | string
 }
 
 /** How an entry came in through a form's shared link. */
@@ -39,7 +50,23 @@ export type PublicForm = {
   id: string
   layout: null | string
   name: string
+  /** Sign in first; formJson is null until then. */
+  needsSignIn: boolean
+  signedInAs: null | string
+  /** False when no folder is set: file fields are left out. */
+  takesFiles: boolean
   thanksMessage: null | string
+}
+
+/** Which form link a visitor's call is for, and who they are on it. */
+export type PublicFormLink = {
+  formId: string
+  key: string
+  /** Random id of the open page: files sent without sign-in belong to it. */
+  page?: string
+  /** From signing in on the form; opens this form only. */
+  pass?: null | string
+  tenantId: string
 }
 
 const enc = encodeURIComponent
@@ -50,10 +77,10 @@ export const getFormLink = async (formId: string) =>
 export const saveFormLink = async (formId: string, body: FormLinkUpdate) =>
   (await axiosV6.put<FormLinkSettings>(`/form-link/${enc(formId)}`, body)).data
 
-/** Entry id → Link or Embedded, for entries sent through the shared link. */
+/** Entry id → how it came in, for entries sent through the shared link. */
 export const getFormLinkSources = async (formId: string) =>
   (
-    await axiosV6.get<Record<string, FormLinkVia>>(
+    await axiosV6.get<Record<string, FormLinkSource>>(
       `/form-link/${enc(formId)}/sources`,
     )
   ).data
@@ -63,6 +90,8 @@ export const formLinkQueryOptions = (formId: string) =>
     enabled: Boolean(formId),
     queryKey: ['form-link', formId],
     retry: false,
+    // The form may have gained a file field since the window was last open.
+    staleTime: 0,
     queryFn: () => getFormLink(formId),
   })
 
@@ -75,39 +104,96 @@ export const formLinkSourcesQueryOptions = (formId: string) =>
     queryFn: () => getFormLinkSources(formId),
   })
 
-/** Calls from the link's page: never signed in, the organization comes from the link. */
-const publicConfig = (tenantId: string, key: string) => ({
-  headers: { 'X-Tenant-Id': tenantId },
+/** Calls from the link's page: never the EZOFIS user's sign-in, the organization comes from the link. */
+const publicConfig = ({ key, page, pass, tenantId }: PublicFormLink) => ({
+  headers: {
+    'X-Tenant-Id': tenantId,
+    ...(page ? { 'X-Form-Page': page } : {}),
+    ...(pass ? { 'X-Form-Pass': pass } : {}),
+  },
   params: { k: key },
   skipAuthToken: true,
 })
 
-export const getPublicForm = async (
-  tenantId: string,
-  formId: string,
-  key: string,
-) =>
-  (
-    await axiosV6.get<PublicForm>(
-      `/form-link/public/${enc(formId)}`,
-      publicConfig(tenantId, key),
-    )
-  ).data
+const publicUrl = (link: PublicFormLink, path = '') =>
+  `/form-link/public/${enc(link.formId)}${path}`
+
+export const getPublicForm = async (link: PublicFormLink) =>
+  (await axiosV6.get<PublicForm>(publicUrl(link), publicConfig(link))).data
 
 export const sendPublicEntry = async (
-  tenantId: string,
-  formId: string,
-  key: string,
+  link: PublicFormLink,
   fields: Record<string, unknown>,
   via: FormLinkVia,
 ) =>
   (
     await axiosV6.post<{ entryId: string }>(
-      `/form-link/public/${enc(formId)}/entries`,
+      publicUrl(link, '/entries'),
       { fields, via },
-      publicConfig(tenantId, key),
+      publicConfig(link),
     )
   ).data
+
+export const sendPublicFile = async (
+  link: PublicFormLink,
+  fieldId: string,
+  file: File,
+) => {
+  const body = new FormData()
+  body.append('file', file)
+  body.append('fieldId', fieldId)
+  return (
+    await axiosV6.post<{ fileName: string; fileSize: number; itemId: string }>(
+      publicUrl(link, '/files'),
+      body,
+      // Two files can go up at the same time.
+      { ...publicConfig(link), skipCancellation: true },
+    )
+  ).data
+}
+
+export const sendFormCode = async (link: PublicFormLink, email: string) => {
+  await axiosV6.post(
+    publicUrl(link, '/sign-in/code'),
+    { email },
+    publicConfig(link),
+  )
+}
+
+export const verifyFormCode = async (
+  link: PublicFormLink,
+  email: string,
+  code: string,
+) =>
+  (
+    await axiosV6.post<{ pass: string }>(
+      publicUrl(link, '/sign-in/code/verify'),
+      { code, email },
+      publicConfig(link),
+    )
+  ).data.pass
+
+export const signInToFormWith = async (
+  link: PublicFormLink,
+  proof: {
+    accessToken?: string
+    email: string
+    idToken?: string
+    provider: 'google' | 'microsoft'
+  },
+) =>
+  (
+    await axiosV6.post<{ pass: string }>(
+      publicUrl(link, '/sign-in/social'),
+      proof,
+      publicConfig(link),
+    )
+  ).data.pass
+
+/** The form asks people to sign in and this visitor has not, or their pass is too old. */
+export const isFormSignInError = (error: unknown) =>
+  isAxiosError<{ code?: string }>(error) &&
+  error.response?.data?.code === 'sign_in_required'
 
 /** The page address for a form's shared link. */
 export const formLinkUrl = (

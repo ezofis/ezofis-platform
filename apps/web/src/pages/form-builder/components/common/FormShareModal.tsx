@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { getRepositoriesQueryOptions } from '@/api/folders/queries'
 import {
   formLinkError,
   formLinkQueryOptions,
@@ -17,6 +18,7 @@ import ConfirmDialog from '@/components/base/ConfirmDialog'
 import InputDate from '@/components/base/inputs/InputDate'
 import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
+import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
@@ -30,24 +32,27 @@ import {
 type Props = {
   formId: string
   formName: string
+  /** The form has a file upload field (also one that is not saved yet). */
+  hasFileFields?: boolean
   isPublished: boolean
-  /** Workflow forms are filled in by starting a request, so they have no link. */
-  isWorkflowForm?: boolean
   opened: boolean
   onClose: () => void
 }
 type Tab = 'embed' | 'link' | 'options'
 
+export const isShareFileField = (field: { type?: string }) =>
+  field.type === 'FILE_UPLOAD' || field.type === 'IMAGE_UPLOAD'
+
 /**
- * Share a published form: its link (anyone with it can fill the form without
- * signing in), embed code for a web page, and limits. Entries from the link
- * land in the form's Entries like any other.
+ * Share a published form: its link, embed code for a web page, whether people
+ * sign in first, the folder for uploaded files (only when the form has a file
+ * field), and limits. Entries from the link land in the form's Entries.
  */
 const FormShareModal = ({
   formId,
   formName,
+  hasFileFields = false,
   isPublished,
-  isWorkflowForm = false,
   opened,
   onClose,
 }: Props) => {
@@ -56,9 +61,17 @@ const FormShareModal = ({
   const queryClient = useQueryClient()
   const query = useQuery({
     ...formLinkQueryOptions(formId),
-    enabled: opened && isPublished && !isWorkflowForm && Boolean(formId),
+    enabled: opened && isPublished && Boolean(formId),
   })
   const link = query.data
+  const takesFiles = hasFileFields || Boolean(link?.hasFileFields)
+  const foldersQuery = useQuery({
+    ...getRepositoriesQueryOptions(),
+    enabled: opened && takesFiles,
+  })
+  const folders = foldersQuery.data ?? []
+  const folder = folders.find((f) => f.id === link?.uploadFolderId) ?? null
+  const needsFolder = takesFiles && !link?.uploadFolderId
   const [tab, setTab] = useState<Tab>('link')
   const [embedKind, setEmbedKind] = useState<EmbedKind>('inline')
   const [embedHeight, setEmbedHeight] = useState<number | string>(720)
@@ -77,7 +90,9 @@ const FormShareModal = ({
         closeOn: link?.closeOn ?? null,
         enabled: link?.enabled ?? false,
         maxEntries: link?.maxEntries ?? null,
+        requireSignIn: link?.requireSignIn ?? false,
         thanksMessage: link?.thanksMessage ?? null,
+        uploadFolderId: link?.uploadFolderId ?? null,
       }
       return saveFormLink(formId, { ...current, ...patch })
     },
@@ -157,12 +172,7 @@ const FormShareModal = ({
         </header>
 
         <div className='flex flex-col gap-4 overflow-y-auto px-5 py-4'>
-          {isWorkflowForm ? (
-            <Alert
-              text={t`This form is used by a workflow, so people fill it in by starting a request. Share the workflow instead.`}
-              variant='primary'
-            />
-          ) : !isPublished ? (
+          {!isPublished ? (
             <Alert
               text={t`Publish the form to turn on its link. A draft has no link.`}
               variant='orange'
@@ -181,16 +191,51 @@ const FormShareModal = ({
             <>
               <SettingSwitchRow
                 checked={link.enabled}
-                disabled={save.isPending}
+                disabled={save.isPending || (needsFolder && !link.enabled)}
                 title={t`Taking entries`}
                 help={
-                  link.enabled
-                    ? link.closedReason ||
-                      t`The link and the embedded form accept answers.`
-                    : t`The link shows a closed message. Nothing is lost.`
+                  needsFolder && !link.enabled
+                    ? t`Choose the folder for uploaded files first.`
+                    : link.enabled
+                      ? link.closedReason ||
+                        t`The link and the embedded form accept answers.`
+                      : t`The link shows a closed message. Nothing is lost.`
                 }
                 onChange={(enabled) => save.mutate({ enabled })}
               />
+
+              <SettingSwitchRow
+                checked={link.requireSignIn}
+                disabled={save.isPending}
+                title={t`Ask people to sign in`}
+                help={
+                  link.requireSignIn
+                    ? t`People sign in before the form opens. You see their email with each entry.`
+                    : t`Anyone with the link can fill in the form.`
+                }
+                onChange={(requireSignIn) => save.mutate({ requireSignIn })}
+              />
+
+              {takesFiles && (
+                <InputSelect
+                  description={t`This form has a file upload field. Files people send are saved here.`}
+                  disabled={save.isPending}
+                  label={t`Folder for uploaded files`}
+                  options={folders}
+                  placeholder={t`Choose a folder`}
+                  value={folder}
+                  required
+                  onChange={(next) => {
+                    if (next) save.mutate({ uploadFolderId: String(next.id) })
+                  }}
+                />
+              )}
+              {needsFolder && link.enabled && (
+                <Alert
+                  text={t`File upload fields are left out of the shared form until you choose a folder.`}
+                  variant='orange'
+                />
+              )}
 
               <InputSegmentedControl
                 options={tabs}
@@ -202,10 +247,14 @@ const FormShareModal = ({
               {tab === 'link' && (
                 <div className='flex flex-col gap-3'>
                   <InputText
-                    description={t`Anyone with this link can fill in the form without signing in.`}
                     label={t`Form link`}
                     value={url}
                     readOnly
+                    description={
+                      link.requireSignIn
+                        ? t`People with this link sign in, then fill in the form.`
+                        : t`Anyone with this link can fill in the form without signing in.`
+                    }
                     onChange={() => undefined}
                   />
                   <div className='flex flex-wrap gap-2'>
@@ -232,9 +281,6 @@ const FormShareModal = ({
                       onClick={() => setAskNewKey(true)}
                     />
                   </div>
-                  <p className='text-12 text-gray-10'>
-                    {t`File upload fields are not shown on the link: uploading needs a signed-in user.`}
-                  </p>
                 </div>
               )}
 
@@ -351,7 +397,7 @@ const FormShareModal = ({
           )}
         </div>
 
-        {!isWorkflowForm && (
+        {isPublished && (
           <footer className='flex items-center justify-between gap-2 border-t border-gray-3 px-5 py-3'>
             <span className='text-12 text-gray-10'>
               {link

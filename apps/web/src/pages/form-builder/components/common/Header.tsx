@@ -24,7 +24,7 @@ import {
 } from '@/pages/workflows/utils/formRoundTrip'
 import useLeaveGuardStore, { useLeaveGuard } from '@/stores/useLeaveGuardStore'
 import cn from '@/utils/cn'
-import FormShareModal from './FormShareModal'
+import FormShareModal, { isShareFileField } from './FormShareModal'
 
 const Header = () => {
   const {
@@ -66,6 +66,9 @@ const Header = () => {
     }, 1000)
   }
 
+  const hasFileFields = useFormStore((state) =>
+    state.panels.some((panel) => panel.fields.some(isShareFileField)),
+  )
   const isNewForm = !formId || formId === 'new'
 
   // "Nothing changed" is the form as it was once the page has settled (the builder may tidy the loaded form on mount), or as last saved.
@@ -258,6 +261,7 @@ const Header = () => {
         <FormShareModal
           formId={formId}
           formName={name}
+          hasFileFields={hasFileFields}
           isPublished={publishStatus === 'PUBLISHED'}
           opened={isShareOpen}
           onClose={() => setIsShareOpen(false)}
