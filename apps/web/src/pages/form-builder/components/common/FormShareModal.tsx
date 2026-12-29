@@ -40,6 +40,9 @@ type Props = {
 }
 type Tab = 'embed' | 'link' | 'options'
 
+/** Popups sit at z 30000; the folder list and the calendar must open above it. */
+const ABOVE_MODAL = 30010
+
 export const isShareFileField = (field: { type?: string }) =>
   field.type === 'FILE_UPLOAD' || field.type === 'IMAGE_UPLOAD'
 
@@ -220,6 +223,7 @@ const FormShareModal = ({
                 <InputSelect
                   description={t`This form has a file upload field. Files people send are saved here.`}
                   disabled={save.isPending}
+                  dropdownZIndex={ABOVE_MODAL}
                   label={t`Folder for uploaded files`}
                   options={folders}
                   placeholder={t`Choose a folder`}
@@ -354,6 +358,7 @@ const FormShareModal = ({
                   <InputDate
                     description={t`After this day the link shows a closed message.`}
                     label={t`Stop taking entries after`}
+                    popoverProps={{ zIndex: ABOVE_MODAL }}
                     value={link.closeOn}
                     clearable
                     onChange={(closeOn) => save.mutate({ closeOn })}
