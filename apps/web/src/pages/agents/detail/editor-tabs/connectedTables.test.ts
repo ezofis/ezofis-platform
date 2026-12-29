@@ -52,7 +52,9 @@ describe('connectedTableRows', () => {
           pinned: false,
           steps: [
             {
+              activityId: 'a1',
               nodeName: 'AP AGENT 1',
+              ownCopy: true,
               recordSources: {
                 gl_master: `table:${GL}`,
                 po_master: `table:${PO}`,
@@ -72,6 +74,9 @@ describe('connectedTableRows', () => {
     ])
     expect(rows[0].entries).toEqual([
       {
+        activityId: 'a1',
+        ownCopy: true,
+        recordSources: { gl_master: `table:${GL}`, po_master: `table:${PO}` },
         source: { kind: 'table', name: 'PO Master' },
         stepName: '',
         workflowId: 'wf-1',

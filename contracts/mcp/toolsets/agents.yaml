@@ -294,6 +294,9 @@ routes:
   - route: PUT /api/agent-builder/agents/{slug}/model
     include: false
     reason: The model of an agent changes what its runs cost; an Admin chooses it in the app
+  - route: PUT /api/agent-builder/agents/{slug}/workflows/{workflowId}/steps/{activityId}/record-sources
+    include: false
+    reason: Changes which tables a workflow step reads; done in the Agent Builder Tables tab or the workflow builder, not by an assistant
   - route: GET /api/agent-builder/staff/role-split
     include: false
     reason: EZOFIS staff only (decision 12)

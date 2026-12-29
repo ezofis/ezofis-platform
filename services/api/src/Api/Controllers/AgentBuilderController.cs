@@ -354,7 +354,7 @@ public sealed partial class AgentBuilderController : ControllerBase
             var node = JsonNode.Parse(reply.Body)?.AsObject();
             if (node == null)
                 return StatusCode(503, new { error = "agents_unavailable" });
-            node["used_by"] = await UsedByAsync(slug, cancellationToken);
+            node["used_by"] = await UsedByAsync(slug, cancellationToken, await CopySlugsAsync(caller!, slug, cancellationToken));
             return new ContentResult { StatusCode = reply.Status, ContentType = "application/json", Content = node.ToJsonString() };
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
@@ -715,10 +715,59 @@ public sealed partial class AgentBuilderController : ControllerBase
     }
 
     /// <summary>
+    /// Sets which table one workflow step on this agent reads for each master (<c>recordSources</c>: master name → source), from the
+    /// Agent Builder's Tables tab. Only that step of that workflow changes; the rest of the workflow JSON is kept. A blank source is
+    /// left out, so the master goes back to the agent's default.
+    /// </summary>
+    [HttpPut("agents/{slug}/workflows/{workflowId:guid}/steps/{activityId}/record-sources")]
+    public async Task<IActionResult> StepRecordSourcesPut(string slug, Guid workflowId, string activityId, [FromBody] StepRecordSourcesRequest? request, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug) || string.IsNullOrWhiteSpace(activityId) || activityId.Length > MaxSourceLength)
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.DraftsWrite, cancellationToken);
+        if (denied != null)
+            return denied;
+        if (request?.RecordSources is not { } given || given.Count > MaxMasters)
+            return BadRequest(new { error = "record_sources_required" });
+        var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (master, source) in given)
+        {
+            if (string.IsNullOrWhiteSpace(master) || master.Length > MaxSourceLength || (source?.Length ?? 0) > MaxSourceLength)
+                return BadRequest(new { error = "record_sources_invalid" });
+            if (!string.IsNullOrWhiteSpace(source))
+                sources[master.Trim()] = source.Trim();
+        }
+
+        var repository = _services.GetService<IWorkflowRepository>();
+        var storage = _services.GetService<IWorkflowJsonStorageService>();
+        if (repository == null || storage == null)
+            return StatusCode(503, new { error = "workflows_unavailable" });
+        var workflow = await repository.GetByIdAsync(workflowId, cancellationToken);
+        if (workflow == null || workflow.IsDeleted)
+            return NotFound(new { error = "workflow_not_found" });
+        var json = await storage.GetWorkflowJsonAsync(workflowId, cancellationToken);
+        // A step may run the agent itself or this workflow's own copy of it.
+        var agents = new List<string> { slug };
+        agents.AddRange(await CopySlugsAsync(caller!, slug, cancellationToken));
+        var updated = WorkflowAgentNodeJson.WithRecordSources(json, activityId, agents, sources);
+        if (updated == null)
+            return NotFound(new { error = "step_not_found" });
+        await storage.SaveWorkflowJsonAsync(workflowId, updated, cancellationToken);
+        _logger.LogInformation("Agent Builder: set the tables of step {ActivityId} of workflow {WorkflowId} for agent {Slug}", activityId, workflowId, slug);
+        return Ok(new { record_sources = sources });
+    }
+
+    private const int MaxMasters = 50;
+    private const int MaxSourceLength = 200;
+
+    /// <summary>Body of <see cref="StepRecordSourcesPut"/>.</summary>
+    public sealed record StepRecordSourcesRequest([property: JsonPropertyName("record_sources")] Dictionary<string, string?>? RecordSources);
+
+    /// <summary>
     /// Every step of one workflow on this agent, with the table it reads for each master (<c>recordSources</c>: master name →
     /// table source, as the step saved it). The Agent Builder's Tables tab shows these, read-only.
     /// </summary>
-    internal static JsonArray UsedBySteps(string? workflowJson, IEnumerable<KeyValuePair<string, AgentNodeSettings>> nodes)
+    internal static JsonArray UsedBySteps(string? workflowJson, IEnumerable<KeyValuePair<string, AgentNodeSettings>> nodes, string slug)
     {
         var steps = new JsonArray();
         foreach (var (activityId, node) in nodes)
@@ -732,8 +781,11 @@ public sealed partial class AgentBuilderController : ControllerBase
 
             steps.Add(new JsonObject
             {
+                ["activity_id"] = activityId,
                 ["node_name"] = WorkflowAgentNodeJson.ReadBlockName(workflowJson, activityId),
                 ["record_sources"] = sources,
+                // The step runs this workflow's own copy of the agent, not the agent itself.
+                ["own_copy"] = !string.Equals(node.AgentSlug, slug, StringComparison.OrdinalIgnoreCase),
             });
         }
 
@@ -745,7 +797,31 @@ public sealed partial class AgentBuilderController : ControllerBase
     /// showing 0). Reads the stored designer JSON of each workflow of the tenant, at most <see cref="UsedByMaxWorkflows"/>; the list shows
     /// <see cref="UsedByMaxItems"/> items, the count is exact within that limit.
     /// </summary>
-    private async Task<JsonNode?> UsedByAsync(string slug, CancellationToken cancellationToken)
+    /// <summary>
+    /// The slugs of the workflows' own copies of this agent ("this workflow only"), so their steps count as using it. Empty when the
+    /// agents service cannot say: the agent's own steps still show.
+    /// </summary>
+    private async Task<IReadOnlySet<string>> CopySlugsAsync(AgentBuilderCaller caller, string slug, CancellationToken cancellationToken)
+    {
+        var slugs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var reply = await Send(caller, HttpMethod.Get, $"agents/{slug}/workflow-copies", null, cancellationToken);
+            if (!reply.Ok)
+                return slugs;
+            foreach (var item in JsonNode.Parse(reply.Body)?["copies"]?.AsArray() ?? [])
+                if (item?["copy_slug"] is JsonValue v && v.TryGetValue<string>(out var copy) && !string.IsNullOrWhiteSpace(copy))
+                    slugs.Add(copy);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or HttpRequestException)
+        {
+            _logger.LogWarning(ex, "Agent Builder: could not list the workflow copies of agent {Slug}", slug);
+        }
+
+        return slugs;
+    }
+
+    private async Task<JsonNode?> UsedByAsync(string slug, CancellationToken cancellationToken, IReadOnlySet<string>? copies = null)
     {
         var repository = _services.GetService<IWorkflowRepository>();
         var storage = _services.GetService<IWorkflowJsonStorageService>();
@@ -759,7 +835,8 @@ public sealed partial class AgentBuilderController : ControllerBase
             {
                 var json = await storage.GetWorkflowJsonAsync(workflow.Id, cancellationToken);
                 var nodes = WorkflowAgentNodeJson.ReadAll(json)
-                    .Where(n => string.Equals(n.Value.AgentSlug, slug, StringComparison.OrdinalIgnoreCase)).ToList();
+                    .Where(n => string.Equals(n.Value.AgentSlug, slug, StringComparison.OrdinalIgnoreCase)
+                        || (copies != null && copies.Contains(n.Value.AgentSlug))).ToList();
                 var chatForm = nodes.Count == 0 && await ChatFormUsesAsync(workflow.FormId, slug, cancellationToken);
                 if (nodes.Count == 0 && !chatForm)
                     continue;
@@ -788,7 +865,7 @@ public sealed partial class AgentBuilderController : ControllerBase
                     ["node_name"] = WorkflowAgentNodeJson.ReadBlockName(json, first.Key),
                     ["version_policy"] = first.Value.VersionPolicy,
                     ["pinned_version"] = first.Value.PinnedVersion,
-                    ["steps"] = UsedBySteps(json, nodes),
+                    ["steps"] = UsedBySteps(json, nodes, slug),
                 });
             }
 

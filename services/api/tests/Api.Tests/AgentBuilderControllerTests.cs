@@ -662,10 +662,134 @@ public class AgentBuilderControllerTests
         Assert.Equal(ap.Id.ToString("D"), item.GetProperty("workflow_id").GetString());
         var steps = item.GetProperty("steps").EnumerateArray().ToList();
         Assert.Equal(new[] { "AP AGENT 1", "AP check" }, steps.Select(s => s.GetProperty("node_name").GetString()));
+        Assert.Equal(new[] { "a1", "a2" }, steps.Select(s => s.GetProperty("activity_id").GetString()));
         var sources = steps[0].GetProperty("record_sources");
         Assert.Equal("table:11111111-1111-1111-1111-111111111111", sources.GetProperty("po_master").GetString());
         Assert.False(sources.TryGetProperty("gl_master", out _)); // a blank choice is the agent default, not a table
         Assert.Empty(steps[1].GetProperty("record_sources").EnumerateObject());
+    }
+
+    private const string TwoStepWorkflow =
+        "{\"Name\":\"AP\",\"Blocks\":[" +
+        "{\"Id\":\"a1\",\"Name\":\"AP AGENT 1\",\"Settings\":{\"other\":1,\"agentNode\":{\"agentSlug\":\"ap-invoice\",\"pinnedVersion\":3,\"recordSources\":{\"po_master\":\"table:11111111-1111-1111-1111-111111111111\"}}}}," +
+        "{\"Id\":\"b1\",\"Name\":\"Other agent\",\"Settings\":{\"agentNode\":{\"agentSlug\":\"summary\",\"recordSources\":{\"po_master\":\"table:22222222-2222-2222-2222-222222222222\"}}}}]}";
+
+    private static (IServiceProvider Services, List<string> Saved, SaaSApp.Workflow.Domain.Entities.Workflow Workflow) StepTablesServices(string json)
+    {
+        var wf = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Accounts Payable", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        var saved = new List<string>();
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton(StubProxy.Create<IWorkflowRepository>((name, args) => name == "GetByIdAsync"
+                ? Task.FromResult<SaaSApp.Workflow.Domain.Entities.Workflow?>((Guid)args[0]! == wf.Id ? wf : null) : throw new NotSupportedException(name)))
+            .AddSingleton(StubProxy.Create<IWorkflowJsonStorageService>((name, args) => name switch
+            {
+                "GetWorkflowJsonAsync" => Task.FromResult<string?>(json),
+                "SaveWorkflowJsonAsync" => SaveAndReturn(saved, (string)args[1]!),
+                _ => throw new NotSupportedException(name),
+            }))
+            .BuildServiceProvider();
+        return (services, saved, wf);
+    }
+
+    private static Task SaveAndReturn(List<string> saved, string json)
+    {
+        saved.Add(json);
+        return Task.CompletedTask;
+    }
+
+    private static AgentBuilderController.StepRecordSourcesRequest Sources(params (string Master, string? Source)[] pairs) =>
+        new(pairs.ToDictionary(p => p.Master, p => p.Source));
+
+    private static RecordingClient CopiesClient() => new()
+    {
+        Respond = path => path.Contains("workflow-copies")
+            ? new AgentBuilderReply(200, "{\"copies\":[{\"copy_slug\":\"ap-invoice-wf-1\"}]}")
+            : new AgentBuilderReply(200, "{\"etag\":\"v1-aa\"}"),
+    };
+
+    private const string CopyWorkflow =
+        "{\"Blocks\":[{\"Id\":\"c1\",\"Name\":\"AP Agent\",\"Settings\":{\"agentNode\":{\"agentSlug\":\"ap-invoice-wf-1\",\"recordSources\":{\"po_master\":\"table:11111111-1111-1111-1111-111111111111\"}}}}]}";
+
+    [Fact]
+    public async Task DraftGet_ListsAStepThatRunsTheWorkflowsOwnCopy()
+    {
+        var ap = SaaSApp.Workflow.Domain.Entities.Workflow.Create(Tenant, "Accounts Payable", null, SaaSApp.Workflow.Domain.Enums.TriggerType.Manual, UserId);
+        var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection()
+            .AddSingleton(StubProxy.Create<IWorkflowRepository>((name, _) => name == "ListAsync"
+                ? Task.FromResult<IReadOnlyList<SaaSApp.Workflow.Domain.Entities.Workflow>>(new[] { ap }) : throw new NotSupportedException(name)))
+            .AddSingleton(StubProxy.Create<IWorkflowJsonStorageService>((name, _) => name == "GetWorkflowJsonAsync"
+                ? Task.FromResult<string?>(CopyWorkflow) : throw new NotSupportedException(name)))
+            .BuildServiceProvider();
+        var content = Assert.IsType<ContentResult>(await Controller(CopiesClient(), new FakeAuthorizer(false, "edit"), services: services).DraftGet("ap-invoice", default));
+        using var doc = JsonDocument.Parse(content.Content!);
+        var step = Assert.Single(Assert.Single(doc.RootElement.GetProperty("used_by").GetProperty("items").EnumerateArray()).GetProperty("steps").EnumerateArray());
+        Assert.True(step.GetProperty("own_copy").GetBoolean());
+        Assert.Equal("c1", step.GetProperty("activity_id").GetString());
+    }
+
+    [Fact]
+    public async Task StepRecordSourcesPut_ChangesAStepThatRunsTheWorkflowsOwnCopy()
+    {
+        var (services, saved, wf) = StepTablesServices(CopyWorkflow);
+        var result = await Controller(CopiesClient(), new FakeAuthorizer(false, "edit"), services: services)
+            .StepRecordSourcesPut("ap-invoice", wf.Id, "c1", Sources(("po_master", "table:33333333-3333-3333-3333-333333333333")), default);
+
+        Assert.IsType<OkObjectResult>(result);
+        Assert.Contains("33333333-3333-3333-3333-333333333333", Assert.Single(saved));
+    }
+
+    [Fact]
+    public async Task StepRecordSourcesPut_ChangesOnlyThatStepsTables()
+    {
+        var (services, saved, wf) = StepTablesServices(TwoStepWorkflow);
+        var result = await Controller(new RecordingClient(), new FakeAuthorizer(false, "edit"), services: services)
+            .StepRecordSourcesPut("ap-invoice", wf.Id, "a1", Sources(("po_master", "table:33333333-3333-3333-3333-333333333333"), ("gl_master", " ")), default);
+
+        Assert.IsType<OkObjectResult>(result);
+        using var doc = JsonDocument.Parse(Assert.Single(saved));
+        var blocks = doc.RootElement.GetProperty("Blocks");
+        var mine = blocks[0].GetProperty("Settings");
+        Assert.Equal(1, mine.GetProperty("other").GetInt32());
+        Assert.Equal(3, mine.GetProperty("agentNode").GetProperty("pinnedVersion").GetInt32());
+        var sources = mine.GetProperty("agentNode").GetProperty("recordSources");
+        Assert.Equal("table:33333333-3333-3333-3333-333333333333", sources.GetProperty("po_master").GetString());
+        Assert.False(sources.TryGetProperty("gl_master", out _)); // blank = the agent's default
+        // The other step keeps its table.
+        Assert.Equal("table:22222222-2222-2222-2222-222222222222",
+            blocks[1].GetProperty("Settings").GetProperty("agentNode").GetProperty("recordSources").GetProperty("po_master").GetString());
+    }
+
+    [Fact]
+    public async Task StepRecordSourcesPut_RefusesAStepOfAnotherAgent()
+    {
+        var (services, saved, wf) = StepTablesServices(TwoStepWorkflow);
+        var result = await Controller(new RecordingClient(), new FakeAuthorizer(false, "edit"), services: services)
+            .StepRecordSourcesPut("ap-invoice", wf.Id, "b1", Sources(("po_master", "table:33333333-3333-3333-3333-333333333333")), default);
+
+        Assert.IsType<NotFoundObjectResult>(result);
+        Assert.Empty(saved);
+    }
+
+    [Fact]
+    public async Task StepRecordSourcesPut_UnknownWorkflowIsNotFound()
+    {
+        var (services, saved, _) = StepTablesServices(TwoStepWorkflow);
+        var result = await Controller(new RecordingClient(), new FakeAuthorizer(false, "edit"), services: services)
+            .StepRecordSourcesPut("ap-invoice", Guid.NewGuid(), "a1", Sources(("po_master", "table:x")), default);
+
+        Assert.IsType<NotFoundObjectResult>(result);
+        Assert.Empty(saved);
+    }
+
+    [Fact]
+    public async Task StepRecordSourcesPut_NeedsEditRights()
+    {
+        var (services, saved, wf) = StepTablesServices(TwoStepWorkflow);
+        var result = await Controller(new RecordingClient(), new FakeAuthorizer(false, "view"), services: services)
+            .StepRecordSourcesPut("ap-invoice", wf.Id, "a1", Sources(("po_master", "table:x")), default);
+
+        Assert.IsNotType<OkObjectResult>(result);
+        Assert.Empty(saved);
     }
 
     [Fact]

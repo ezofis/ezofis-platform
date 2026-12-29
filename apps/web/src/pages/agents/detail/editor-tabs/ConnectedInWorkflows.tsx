@@ -17,19 +17,30 @@ import {
   type ConnectedSource,
   connectedTableRows,
 } from './connectedTables'
+import StepTablesPanel from './StepTablesPanel'
 
 interface Props {
   slug: string
   /** The agent's "used by" (the draft view); null when it could not be read, undefined while the agent loads. */
   usedBy: AgentUsage | null | undefined
+  /** Why the tables cannot be changed here (no edit rights); empty when they can. */
+  disabledReason?: string
+  /** After a step's tables are saved: reload the agent, so the card shows the new choice. */
+  onSaved: () => void
 }
 
 /**
- * Read-only: for each master the agent reads (PO master, GL master, ...), the table every workflow step on this agent connected
- * to it. The choice itself is made in the workflow step's Tables section.
+ * For each master the agent reads (PO master, GL master, ...), the table every workflow step on this agent connected to it.
+ * Edit opens that step's tables in a side panel; saving changes only that step of that workflow.
  */
-export default function ConnectedInWorkflows({ slug, usedBy }: Props) {
+export default function ConnectedInWorkflows({
+  disabledReason,
+  slug,
+  usedBy,
+  onSaved,
+}: Props) {
   const { t } = useLingui()
+  const [editing, setEditing] = useState<ConnectedEntry | null>(null)
   const masters = useQuery(agentMastersQuery(slug))
   const steps = usedBy?.items.flatMap((i) => i.steps).length ?? 0
   const tables = useQuery({
@@ -67,7 +78,7 @@ export default function ConnectedInWorkflows({ slug, usedBy }: Props) {
 
   return (
     <SettingCard
-      description={t`The table each workflow reads for this agent. Change it in the workflow's agent step.`}
+      description={t`The table each workflow reads for this agent. Edit changes it for that workflow only.`}
       icon='lucide:workflow'
       status={status}
       testId='agent-connected-in-workflows'
@@ -90,27 +101,47 @@ export default function ConnectedInWorkflows({ slug, usedBy }: Props) {
             <span>{t`Table`}</span>
             <span>{t`Workflow`}</span>
             <span>{t`Reads from`}</span>
+            <span aria-hidden />
           </div>
           <div className='divide-y divide-gray-5'>
             {rows.map((row) => (
-              <MasterRows key={row.name} row={row} />
+              <MasterRows
+                disabledReason={disabledReason}
+                key={row.name}
+                row={row}
+                onEdit={setEditing}
+              />
             ))}
           </div>
         </div>
       )}
+      <StepTablesPanel
+        entry={editing}
+        slug={slug}
+        onClose={() => setEditing(null)}
+        onSaved={onSaved}
+      />
     </SettingCard>
   )
 }
 
 /** Table · Workflow · Reads from, the same columns on every row so they line up under the header. */
 const GRID =
-  'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)] items-center gap-3 px-3 py-2'
+  'grid grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2'
 
 /** Workflows shown per table before "+ N more": keeps the card short when many workflows use the agent. */
 const FIRST = 3
 
 /** One table and every workflow step's choice for it; the table name only on its first row. */
-function MasterRows({ row }: { row: ConnectedMasterRow }) {
+function MasterRows({
+  disabledReason,
+  row,
+  onEdit,
+}: {
+  disabledReason?: string
+  row: ConnectedMasterRow
+  onEdit: (entry: ConnectedEntry) => void
+}) {
   const { t } = useLingui()
   const [all, setAll] = useState(false)
   const shown = all ? row.entries : row.entries.slice(0, FIRST)
@@ -135,6 +166,15 @@ function MasterRows({ row }: { row: ConnectedMasterRow }) {
           )}
           <WorkflowLink entry={entry} />
           <SourceText source={entry.source} />
+          <Button
+            data-testid={`connected-edit-${row.name}-${n}`}
+            disabled={Boolean(disabledReason) || !entry.activityId}
+            label={t`Edit`}
+            size='xs'
+            title={disabledReason || t`Change the tables of this workflow step`}
+            variant='ghost'
+            onClick={() => onEdit(entry)}
+          />
         </div>
       ))}
       {more > 0 ? (
@@ -201,6 +241,14 @@ function WorkflowLink({ entry }: { entry: ConnectedEntry }) {
     >
       <span className='truncate'>{where}</span>
       <Icon className='size-3 shrink-0' name='lucide:arrow-up-right' />
+      {entry.ownCopy ? (
+        <span
+          className='shrink-0 rounded bg-gray-3 px-1.5 text-11 text-gray-11'
+          title={t`This workflow uses its own copy of the agent. Changes to the agent here don't reach it, but you can still change its tables.`}
+        >
+          {t`own copy`}
+        </span>
+      ) : null}
     </Link>
   ) : (
     <span className='truncate text-gray-11'>{where}</span>
