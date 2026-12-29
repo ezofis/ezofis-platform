@@ -1,0 +1,65 @@
+{
+  "models": [
+    {
+      "id": "00000000-0000-4000-8000-0000000000a1",
+      "slug": "gpt-4.1-mini",
+      "label": "GPT-4.1 mini"
+    },
+    {
+      "id": "00000000-0000-4000-8000-0000000000a2",
+      "slug": "gpt-5-nano",
+      "label": "GPT-5 nano"
+    }
+  ],
+  "allowed_model_ids": [
+    "00000000-0000-4000-8000-0000000000a2"
+  ],
+  "own_model": null,
+  "default": {
+    "source": "agent_builder",
+    "slug": "gpt-4.1-mini",
+    "label": "GPT-4.1 mini"
+  },
+  "agents": [
+    {
+      "slug": "ap-invoice",
+      "name": "AP Invoice",
+      "status": "active",
+      "copy_of": null,
+      "chosen": {
+        "id": "00000000-0000-4000-8000-0000000000a2",
+        "slug": "gpt-5-nano",
+        "label": "GPT-5 nano"
+      },
+      "effective": {
+        "source": "agent",
+        "slug": "gpt-5-nano",
+        "label": "GPT-5 nano"
+      }
+    },
+    {
+      "slug": "ap-invoice--1234",
+      "name": "AP Invoice (this workflow)",
+      "status": "active",
+      "copy_of": "ap-invoice",
+      "chosen": null,
+      "effective": {
+        "source": "shared_agent",
+        "slug": "gpt-5-nano",
+        "label": "GPT-5 nano"
+      }
+    },
+    {
+      "slug": "chat",
+      "name": "Chat",
+      "status": "active",
+      "copy_of": null,
+      "chosen": null,
+      "effective": {
+        "source": "agent_builder",
+        "slug": "gpt-4.1-mini",
+        "label": "GPT-4.1 mini"
+      }
+    }
+  ]
+}

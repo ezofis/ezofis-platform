@@ -83,6 +83,41 @@ public sealed class AgentBuilderSettingsTests
     }
 
     [Fact]
+    public async Task The_model_of_an_agent_is_read_with_view_and_passed_through()
+    {
+        var client = Answering("{\"slug\":\"demo\",\"can_change\":false}");
+        Assert.Equal(200, StatusOf(await Controller(client, new FakeAuthorizer(false, "view")).ModelGet("demo", default)));
+        Assert.Equal("agents/demo/model", Assert.Single(client.Calls).Path);
+        Assert.Equal(404, StatusOf(await Controller(client, new FakeAuthorizer(true)).ModelGet("Bad Slug!", default)));
+    }
+
+    [Fact]
+    public async Task Only_an_admin_with_manage_or_staff_changes_the_model_of_an_agent()
+    {
+        var client = Answering();
+        var body = Json("{\"model_id\":null}");
+        Assert.Equal(403, StatusOf(await Controller(client, new FakeAuthorizer(false, "view", "edit", "manage")).ModelPut("demo", body, default)));
+        Assert.Equal(403, StatusOf(await Controller(client, FakeAuthorizer.AsAdmin("view", "edit")).ModelPut("demo", body, default)));
+        Assert.Empty(client.Calls);
+
+        var admin = Controller(client, FakeAuthorizer.AsAdmin("view", "manage"));
+        Assert.Equal(422, StatusOf(await admin.ModelPut("demo", Json("[]"), default)));
+        Assert.Equal(200, StatusOf(await admin.ModelPut("demo", body, default)));
+        Assert.Equal(200, StatusOf(await Controller(client, new FakeAuthorizer(true)).ModelPut("demo", body, default)));
+        Assert.All(client.Calls, c => Assert.Equal((HttpMethod.Put, "agents/demo/model", "{\"model_id\":null}"), (c.Method, c.Path, c.Body)));
+        Assert.Equal(2, client.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_refused_model_keeps_its_reason()
+    {
+        var client = new RecordingClient { Respond = _ => new AgentBuilderReply(409, "{\"detail\":{\"error\":\"models_not_open\",\"detail\":\"Ask EZOFIS.\"}}") };
+        var result = await Controller(client, FakeAuthorizer.AsAdmin("manage")).ModelPut("demo", Json("{\"model_id\":null}"), default);
+        Assert.Equal(409, StatusOf(result));
+        Assert.Equal("models_not_open", JsonNode.Parse(Assert.IsType<ContentResult>(result).Content!)!["error"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task The_role_split_is_for_staff_only_and_is_a_dry_run_unless_apply_is_true()
     {
         var split = new FakeSplit();

@@ -41,6 +41,30 @@ public sealed partial class AgentBuilderController
         return await Proxy(AgentBuilderRoutes.PolicyWrite, HttpMethod.Put, $"agents/{slug}/publish-policy", request.GetRawText(), "policy.put", slug, null, cancellationToken);
     }
 
+    /// <summary>The model the agent runs on and where that choice comes from. Callers who may change it also get the models to choose from.</summary>
+    [HttpGet("agents/{slug}/model")]
+    public async Task<IActionResult> ModelGet(string slug, CancellationToken cancellationToken) =>
+        !IsSlug(slug) ? NotFound()
+            : await Proxy(AgentBuilderRoutes.ModelRead, HttpMethod.Get, $"agents/{slug}/model", null, "model.get", slug, null, cancellationToken);
+
+    /// <summary>Choose the agent's model from the ones opened for the account (<c>{model_id}</c>, null = back to the default). Admin only; 409 <c>models_not_open</c> when no model is open.</summary>
+    [HttpPut("agents/{slug}/model")]
+    public async Task<IActionResult> ModelPut(string slug, [FromBody] JsonElement request, CancellationToken cancellationToken)
+    {
+        if (!IsSlug(slug))
+            return NotFound();
+        var (caller, denied) = await Gate(AgentBuilderRoutes.ModelWrite, cancellationToken);
+        if (denied != null)
+            return denied;
+        if (!caller!.IsStaff && !caller.IsAdmin)
+            return StatusCode(403, new { error = "forbidden", detail = "Only an Admin can change the model of an agent." });
+        if (request.ValueKind != JsonValueKind.Object)
+            return StatusCode(422, new { error = "invalid", detail = "Send {\"model_id\": \"<id>\"|null}." });
+        var reply = await Send(caller, HttpMethod.Put, $"agents/{slug}/model", request.GetRawText(), cancellationToken);
+        Audit("model.put", caller, $"target={slug} status={reply.Status}");
+        return Reply(reply);
+    }
+
     public sealed record RoleSplitRequest(bool? Apply);
 
     /// <summary>Staff only. What the one-time role split would change in this account (reads only).</summary>

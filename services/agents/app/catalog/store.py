@@ -68,6 +68,12 @@ def normalize_slug(raw: str) -> str:
     return slug
 
 
+def agent_builder_model_key(agent_id: str) -> str:
+    """``catalog_tenant_agent_models.agent_slug`` of one Agent Builder agent. By id, not slug: a new agent that reuses the slug of a
+    deleted one must not inherit its model. The ``:`` can never be part of a catalog agent slug, so the two kinds cannot collide."""
+    return f"agent-builder:{uuid.UUID(str(agent_id))}"
+
+
 def _public_agent(row: Any) -> dict[str, Any]:
     return {
         "id": str(_row_get(row, "id")),
@@ -859,6 +865,24 @@ class CatalogStore:
         agent_row = await self.get_agent_by_slug(agent_slug)
         if agent_row is None:
             raise ValueError(f"Unknown agent slug: {agent_slug}")
+        return await self._write_tenant_agent_model(tenant_id, agent_slug, model_id, fallback_model_id, fallback2_model_id)
+
+    async def set_agent_builder_agent_model(self, *, tenant_id: str, agent_id: str, model_id: Optional[str]) -> Optional[dict[str, Any]]:
+        """The model of ONE Agent Builder agent of this tenant (no model = remove it). Same table as the catalog agents, keyed by the
+        agent's id: these agents live in the tenant database, so there is no ``catalog_agents`` row to check against."""
+        tenant_id = (tenant_id or "").strip()
+        if not tenant_id:
+            raise ValueError("tenant_id is required.")
+        return await self._write_tenant_agent_model(tenant_id, agent_builder_model_key(agent_id), model_id)
+
+    async def _write_tenant_agent_model(
+        self,
+        tenant_id: str,
+        agent_slug: str,
+        model_id: Optional[str],
+        fallback_model_id: Optional[str] = None,
+        fallback2_model_id: Optional[str] = None,
+    ) -> Optional[dict[str, Any]]:
         if not model_id:
             await self._run(
                 "execute",

@@ -10,8 +10,8 @@ gateway key (``require_key``); the browser never reaches them.
     GET  /internal/gateway/tenants/{tenant}/agent-builder/releases/current          what this (source) tenant has released, at which version
     PUT  /internal/gateway/tenants/{tenant}/agent-builder/releases/current          record a release or roll-back before installing it
 
-The customer's model for these agents is the inference point ``agent-builder`` (a seeded catalog agent) of the existing
-``PUT /internal/gateway/tenants/{tenant}/agents/{slug}`` route.
+The customer's model for ALL these agents is the inference point ``agent-builder`` (a seeded catalog agent) of the existing
+``PUT /internal/gateway/tenants/{tenant}/agents/{slug}`` route. One agent's own model: ``agent_model_api.py``.
 
 Responses carry names, counts and clipped messages only, never file content, keys or connection strings.
 """
