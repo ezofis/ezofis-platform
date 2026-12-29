@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Button from '@/components/base/button/Button'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import showToast from '@/components/base/toast/showToast'
@@ -21,10 +21,21 @@ type Ask = 'back' | 'make' | 'promote' | 'update' | null
 export default function AgentScopeSection({
   agentName,
   agentSlug,
+  askBackKey = 0,
+  dirty = false,
+  pendingWorkflow = false,
+  onPending,
   onRepoint,
 }: {
   agentName: string
   agentSlug: string
+  /** Goes up when the Agent tab's save bar asks to go back to the shared agent: this card then asks to confirm. */
+  askBackKey?: number
+  /** The agent has unsaved changes: choosing "This workflow only" waits for the Agent tab's Save, so the changes go into the copy. */
+  dirty?: boolean
+  /** "This workflow only" was chosen and is waiting for that Save (the same choice as on the Agent tab's save bar). */
+  pendingWorkflow?: boolean
+  onPending?: (target: 'all' | 'workflow') => void
   onRepoint: (from: string, to: string) => void
 }) {
   const { t } = useLingui()
@@ -109,8 +120,17 @@ export default function AgentScopeSection({
     })
   }
 
+  useEffect(() => {
+    if (askBackKey > 0 && onCopy) setAsk('back')
+  }, [askBackKey, onCopy])
+
   const choose = (id: string) => {
     setError('')
+    if (dirty && onPending) {
+      onPending(id === 'workflow' ? 'workflow' : 'all')
+      setAsk(null)
+      return
+    }
     if (id === 'workflow' && !onCopy) setAsk('make')
     else if (id === 'all' && onCopy) setAsk('back')
     else setAsk(null)
@@ -140,25 +160,24 @@ export default function AgentScopeSection({
               { id: 'workflow', name: t`This workflow only` },
             ]}
             value={
-              onCopy
+              (dirty && onPending ? pendingWorkflow : onCopy)
                 ? { id: 'workflow', name: t`This workflow only` }
                 : { id: 'all', name: t`All workflows that use this agent` }
             }
             onChange={(opt) => choose(String(opt.id))}
           />
-          <p className='text-12 text-gray-11'>
-            {onCopy
-              ? t`This workflow has its own copy of ${name}. Changes you make here do not affect other workflows.`
-              : t`Changes you make to ${name} apply to every workflow that uses it.`}
+          <p
+            className='text-12 text-gray-11'
+            data-testid={onCopy && copy ? 'agent-copy-badge' : undefined}
+          >
+            {dirty && onPending
+              ? pendingWorkflow
+                ? t`When you click Save on the Agent tab, only this workflow gets your changes.`
+                : t`When you click Save on the Agent tab, every workflow that uses ${name} gets your changes.`
+              : onCopy
+                ? t`This workflow has its own copy of ${name} (from shared v${basedOn}). Other workflows are not affected.`
+                : t`Changes you make to ${name} apply to every workflow that uses it.`}
           </p>
-          {onCopy && copy ? (
-            <p
-              className='text-12 font-medium text-teal-11'
-              data-testid='agent-copy-badge'
-            >
-              {t`Own copy for this workflow, based on shared version ${basedOn}`}
-            </p>
-          ) : null}
         </>
       )}
 
@@ -183,14 +202,22 @@ export default function AgentScopeSection({
         </div>
       ) : null}
 
-      {onCopy && canPromote ? (
-        <div>
+      {/* Hidden while the agent has unsaved edits: they are saved from the Agent tab first. */}
+      {onCopy && copy && !dirty ? (
+        <div className='flex flex-wrap gap-2'>
           <Button
-            disabled={busy}
-            label={t`Use my changes in all workflows`}
+            data-testid='agent-copy-open'
+            label={t`Open this workflow's agent`}
             size='sm'
+            suffixIcon='lucide:external-link'
             variant='outline'
-            onClick={() => setAsk('promote')}
+            onClick={() =>
+              window.open(
+                `/agents/${encodeURIComponent(copy.copySlug)}`,
+                '_blank',
+                'noopener',
+              )
+            }
           />
         </div>
       ) : null}
@@ -205,7 +232,9 @@ export default function AgentScopeSection({
             {ask === 'make'
               ? t`This makes a copy of ${name} for this workflow only. Changes you make to the copy will not affect other workflows. You can go back to the shared agent at any time.`
               : ask === 'back'
-                ? t`This workflow will use the shared agent again. The copy and its changes are kept, but this workflow stops using them.`
+                ? canPromote
+                  ? t`All workflows: either every workflow gets this copy's changes, or this workflow goes back to the shared agent (the copy is kept but no longer used).`
+                  : t`This workflow will use the shared agent again. The copy and its changes are kept, but this workflow stops using them.`
                 : ask === 'update'
                   ? t`The shared agent's latest version is put in the copy as a draft, for you to review and save. Changes made only in this copy are replaced in that draft.`
                   : t`This replaces the shared agent for every workflow that uses it. The previous version stays in the history and can be restored.`}
@@ -233,6 +262,15 @@ export default function AgentScopeSection({
                       : promoteCopy
               }
             />
+            {ask === 'back' && canPromote ? (
+              <Button
+                disabled={busy}
+                label={t`Use my changes in all workflows`}
+                size='sm'
+                variant='outline'
+                onClick={promoteCopy}
+              />
+            ) : null}
             <Button
               disabled={busy}
               label={t`Cancel`}

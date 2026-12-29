@@ -82,15 +82,16 @@ export default function AgentDetailPage({ slug, tab }: Props) {
   // The list hides a workflow's own copy ("Keep in this workflow only"): ask for this one agent so the copy still opens.
   const one = useQuery({
     enabled: visible && list.isSuccess && !listed,
-    queryFn: () => getAgentOne(slug),
     queryKey: ['agent-one', slug],
     retry: false,
+    queryFn: () => getAgentOne(slug),
   })
   const agent = listed ?? one.data ?? null
   const workflowCopy = !listed && Boolean(one.data)
 
   // "Agents > <name>" in the top bar.
-  const crumbName = agent?.name || slug
+  // Never the internal id: while the name loads the crumb shows a short placeholder.
+  const crumbName = agent?.name || t`Loading…`
   const breadcrumbs = useMemo(
     () => ({
       items: [{ key: 'agents', label: t`Agents` }, { label: crumbName }],
@@ -332,7 +333,7 @@ export default function AgentDetailPage({ slug, tab }: Props) {
             <div className='min-w-0 flex-1 space-y-0.5'>
               <div className='flex min-w-0 items-center gap-2'>
                 <h2 className='truncate text-sm font-semibold text-gray-12'>
-                  {agent?.name || slug}
+                  {agent?.name || crumbName}
                 </h2>
                 {agent ? (
                   <Badge

@@ -81,6 +81,17 @@ export const agentCopiesApi = {
     }
   },
 
+  /** The active copies of a shared agent, one per workflow that changed it for itself. */
+  async list(baseSlug: string): Promise<AgentCopy[]> {
+    const { data } = await axiosV6.get(
+      `${BASE}/agents/${encodeURIComponent(baseSlug)}/workflow-copies`,
+    )
+    const rows = Array.isArray(record(data).copies) ? record(data).copies : []
+    return (rows as unknown[])
+      .map(normalizeCopy)
+      .filter((c) => c.state === 'active' && c.copySlug)
+  },
+
   /** Admin or EZOFIS staff: the copy becomes a new live version of the shared agent for every workflow. */
   async promote(copySlug: string, note?: string): Promise<AgentCopy> {
     const { data } = await axiosV6.post(

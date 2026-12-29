@@ -128,8 +128,55 @@ describe('AgentScopeSection', () => {
     mountCopy()
     expect(
       (await screen.findByTestId('agent-copy-badge')).textContent,
-    ).toContain('shared version 3')
+    ).toContain('from shared v3')
     expect(screen.queryByTestId('agent-copy-update')).toBeNull()
+  })
+
+  it("on a copy offers to open the copy's own page in a new tab", async () => {
+    api.get.mockResolvedValue(copy())
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    mountCopy()
+    fireEvent.click(await screen.findByTestId('agent-copy-open'))
+    expect(open).toHaveBeenCalledWith(
+      '/agents/invoice-prep--33333333',
+      '_blank',
+      'noopener',
+    )
+    open.mockRestore()
+  })
+
+  it('with unsaved agent changes, "This workflow only" waits for the Agent tab Save (same choice as the save bar)', () => {
+    const onPending = vi.fn()
+    const { rerender } = renderWithProviders(
+      <AgentScopeSection
+        agentName='Invoice Prep'
+        agentSlug='invoice-prep'
+        dirty
+        onPending={onPending}
+        onRepoint={repoint}
+      />,
+    )
+    fireEvent.click(screen.getByText('This workflow only'))
+    expect(onPending).toHaveBeenCalledWith('workflow')
+    expect(api.create).not.toHaveBeenCalled()
+    rerender(
+      <AgentScopeSection
+        agentName='Invoice Prep'
+        agentSlug='invoice-prep'
+        dirty
+        pendingWorkflow
+        onPending={onPending}
+        onRepoint={repoint}
+      />,
+    )
+    expect(
+      screen.getByText(/only this workflow gets your changes/),
+    ).toBeTruthy()
+  })
+
+  it('on a shared agent has no link to a copy', () => {
+    mountShared()
+    expect(screen.queryByTestId('agent-copy-open')).toBeNull()
   })
 
   it('shows the update note and only writes a draft after the user confirms', async () => {
@@ -155,21 +202,20 @@ describe('AgentScopeSection', () => {
     )
   })
 
-  it('promote is offered to an Admin, not to another user', async () => {
+  it('choosing All workflows on a copy offers promote to an Admin, not to another user', async () => {
     api.get.mockResolvedValue(copy())
     mountCopy()
     await screen.findByTestId('agent-copy-badge')
+    fireEvent.click(screen.getByText('All workflows that use this agent'))
     expect(screen.queryByText('Use my changes in all workflows')).toBeNull()
     cleanup()
 
     session.role = 'Admin'
     api.promote.mockResolvedValue(copy())
     mountCopy()
-    fireEvent.click(await screen.findByText('Use my changes in all workflows'))
-    expect(screen.getByTestId('agent-scope-confirm').textContent).toContain(
-      'replaces the shared agent',
-    )
-    fireEvent.click(screen.getByText('Use for all workflows'))
+    await screen.findByTestId('agent-copy-badge')
+    fireEvent.click(screen.getByText('All workflows that use this agent'))
+    fireEvent.click(screen.getByText('Use my changes in all workflows'))
     await waitFor(() =>
       expect(api.promote).toHaveBeenCalledWith('invoice-prep--33333333'),
     )
@@ -179,9 +225,9 @@ describe('AgentScopeSection', () => {
     session.staff = true
     api.get.mockResolvedValue(copy())
     mountCopy()
-    expect(
-      await screen.findByText('Use my changes in all workflows'),
-    ).toBeTruthy()
+    await screen.findByTestId('agent-copy-badge')
+    fireEvent.click(screen.getByText('All workflows that use this agent'))
+    expect(screen.getByText('Use my changes in all workflows')).toBeTruthy()
   })
 
   it('going back to the shared agent retires the copy and points the steps back', async () => {

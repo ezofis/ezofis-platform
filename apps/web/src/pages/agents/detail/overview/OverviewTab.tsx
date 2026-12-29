@@ -14,6 +14,7 @@ import ReadingLimit from './ReadingLimit'
 import { overviewHeading, overviewSection, overviewText } from './sectionStyle'
 import SeeHowItWorks from './SeeHowItWorks'
 import StarterUpdate from './StarterUpdate'
+import WorkflowCopies from './WorkflowCopies'
 
 /** First tab: what the agent is and where it stands, next to the "See how it works" panel. */
 export default function OverviewTab() {
@@ -160,6 +161,8 @@ export default function OverviewTab() {
             </ul>
           </div>
         </section>
+
+        <WorkflowCopies slug={slug} />
 
         {can('edit') ? <StarterUpdate /> : null}
 
