@@ -19,6 +19,7 @@ import InputPassword from '@/components/base/inputs/password/InputPassword'
 import Modal from '@/components/base/Modal'
 import Skeleton from '@/components/base/Skeleton'
 import showToast from '@/components/base/toast/showToast'
+import SettingsPageHeader from './SettingsPageHeader'
 
 const PROVIDERS: Option[] = [
   { id: 'azure-openai', name: 'Azure OpenAI', value: 'azure-openai' },
@@ -183,8 +184,8 @@ const ModelDialog = ({
   )
 }
 
-/** Settings → Agent Builder → Your own models (administrators only). */
-export default function AgentOwnModels() {
+/** Settings → AI Models: the account's own models (administrators only). */
+export default function AgentOwnModels({ onBack }: { onBack: () => void }) {
   const { t } = useLingui()
   const client = useQueryClient()
   const models = useQuery({
@@ -233,126 +234,137 @@ export default function AgentOwnModels() {
   })
 
   return (
-    <section aria-label={t`Your own models`} className='space-y-3'>
-      <div className='flex flex-wrap items-start justify-between gap-3'>
-        <div className='min-w-0 flex-1 basis-64'>
-          <h2 className='text-14 font-semibold text-gray-12'>{t`Your own models`}</h2>
-          <p className='text-12 text-gray-10'>
-            {t`Connect your own AI service. Agents run on the model you mark as default; with no default they use the EZOFIS models.`}
-          </p>
-        </div>
-        {models.data && (
-          <Button
-            icon='lucide:plus'
-            label={t`Add model`}
-            size='xs'
-            onClick={() => setEditing('new')}
-          />
-        )}
-      </div>
-
-      {models.isLoading ? (
-        <Skeleton className='h-20' />
-      ) : models.isError || !models.data ? (
-        <div className='flex items-center gap-2 text-13 text-gray-11'>
-          <span>{t`Could not load your models.`}</span>
-          <Button
-            color='gray'
-            label={t`Try again`}
-            size='xs'
-            variant='outline'
-            onClick={() => void models.refetch()}
-          />
-        </div>
-      ) : models.data.length === 0 ? (
-        <p className='rounded-xl border border-gray-4 p-4 text-13 text-gray-10'>
-          {t`You have not added a model. Agents use the EZOFIS models.`}
-        </p>
-      ) : (
-        <ul className='divide-y divide-gray-3 rounded-xl border border-gray-4'>
-          {models.data.map((model) => (
-            <li
-              className='flex flex-wrap items-center gap-3 p-3'
-              key={model.id}
-            >
+    <div className='flex h-full min-h-0 flex-col overflow-hidden'>
+      <SettingsPageHeader title={t`AI Models`} onBack={onBack} />
+      <main className='ez-scrollbar min-h-0 flex-1 overflow-y-auto bg-[var(--surface)] px-4 py-4'>
+        <div className='mx-auto max-w-3xl'>
+          <section aria-label={t`Your own models`} className='space-y-3'>
+            <div className='flex flex-wrap items-start justify-between gap-3'>
               <div className='min-w-0 flex-1 basis-64'>
-                <div className='flex flex-wrap items-center gap-2'>
-                  <span className='text-14 font-medium text-gray-12'>
-                    {model.label}
-                  </span>
-                  {model.is_default && (
-                    <Badge color='violet' label={t`Default`} />
-                  )}
-                  {model.last_test_ok === true && (
-                    <Badge color='green' label={t`Test passed`} />
-                  )}
-                  {model.last_test_ok === false && (
-                    <Badge color='red' label={t`Test failed`} />
-                  )}
-                </div>
-                <div className='text-12 break-all text-gray-10'>
-                  {model.deployment} · {model.endpoint}
-                  {model.key_hint ? ` · ${model.key_hint}` : ''}
-                </div>
+                <h1 className='text-16 font-semibold text-gray-12'>{t`Your own models`}</h1>
+                <p className='text-12 text-gray-10'>
+                  {t`Connect your own AI service. Agents run on the model you mark as default; with no default they use the EZOFIS models.`}
+                </p>
               </div>
-              <div className='flex flex-wrap gap-1'>
+              {models.data && (
                 <Button
-                  color='gray'
-                  label={t`Test`}
-                  loading={test.isPending && test.variables?.id === model.id}
+                  icon='lucide:plus'
+                  label={t`Add model`}
                   size='xs'
-                  variant='outline'
-                  onClick={() => test.mutate(model)}
+                  onClick={() => setEditing('new')}
                 />
-                <Button
-                  color='gray'
-                  disabled={setDefault.isPending}
-                  label={model.is_default ? t`Stop using` : t`Use as default`}
-                  size='xs'
-                  variant='outline'
-                  onClick={() => setDefault.mutate(model)}
-                />
-                <Button
-                  color='gray'
-                  label={t`Edit`}
-                  size='xs'
-                  variant='ghost'
-                  onClick={() => setEditing(model)}
-                />
-                <Button
-                  color='red'
-                  label={t`Delete`}
-                  size='xs'
-                  variant='ghost'
-                  onClick={() => setDeleting(model)}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+              )}
+            </div>
 
-      {editing && (
-        <ModelDialog
-          model={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null)
-            void refresh()
-          }}
-        />
-      )}
-      <ConfirmDialog
-        cancelLabel={t`Cancel`}
-        confirmLabel={t`Delete`}
-        description={t`The model and its saved key are removed. If it is the default, agents go back to the EZOFIS models.`}
-        isConfirming={remove.isPending}
-        opened={deleting != null}
-        title={t`Delete this model?`}
-        variant='danger'
-        onCancel={() => setDeleting(null)}
-        onConfirm={() => deleting && remove.mutate(deleting)}
-      />
-    </section>
+            {models.isLoading ? (
+              <Skeleton className='h-20' />
+            ) : models.isError || !models.data ? (
+              <div className='flex items-center gap-2 text-13 text-gray-11'>
+                <span>{t`Could not load your models.`}</span>
+                <Button
+                  color='gray'
+                  label={t`Try again`}
+                  size='xs'
+                  variant='outline'
+                  onClick={() => void models.refetch()}
+                />
+              </div>
+            ) : models.data.length === 0 ? (
+              <p className='rounded-xl border border-gray-4 p-4 text-13 text-gray-10'>
+                {t`You have not added a model. Agents use the EZOFIS models.`}
+              </p>
+            ) : (
+              <ul className='divide-y divide-gray-3 rounded-xl border border-gray-4'>
+                {models.data.map((model) => (
+                  <li
+                    className='flex flex-wrap items-center gap-3 p-3'
+                    key={model.id}
+                  >
+                    <div className='min-w-0 flex-1 basis-64'>
+                      <div className='flex flex-wrap items-center gap-2'>
+                        <span className='text-14 font-medium text-gray-12'>
+                          {model.label}
+                        </span>
+                        {model.is_default && (
+                          <Badge color='violet' label={t`Default`} />
+                        )}
+                        {model.last_test_ok === true && (
+                          <Badge color='green' label={t`Test passed`} />
+                        )}
+                        {model.last_test_ok === false && (
+                          <Badge color='red' label={t`Test failed`} />
+                        )}
+                      </div>
+                      <div className='text-12 break-all text-gray-10'>
+                        {model.deployment} · {model.endpoint}
+                        {model.key_hint ? ` · ${model.key_hint}` : ''}
+                      </div>
+                    </div>
+                    <div className='flex flex-wrap gap-1'>
+                      <Button
+                        color='gray'
+                        label={t`Test`}
+                        size='xs'
+                        variant='outline'
+                        loading={
+                          test.isPending && test.variables?.id === model.id
+                        }
+                        onClick={() => test.mutate(model)}
+                      />
+                      <Button
+                        color='gray'
+                        disabled={setDefault.isPending}
+                        size='xs'
+                        variant='outline'
+                        label={
+                          model.is_default ? t`Stop using` : t`Use as default`
+                        }
+                        onClick={() => setDefault.mutate(model)}
+                      />
+                      <Button
+                        color='gray'
+                        label={t`Edit`}
+                        size='xs'
+                        variant='ghost'
+                        onClick={() => setEditing(model)}
+                      />
+                      <Button
+                        color='red'
+                        label={t`Delete`}
+                        size='xs'
+                        variant='ghost'
+                        onClick={() => setDeleting(model)}
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {editing && (
+              <ModelDialog
+                model={editing === 'new' ? null : editing}
+                onClose={() => setEditing(null)}
+                onSaved={() => {
+                  setEditing(null)
+                  void refresh()
+                }}
+              />
+            )}
+            <ConfirmDialog
+              cancelLabel={t`Cancel`}
+              confirmLabel={t`Delete`}
+              description={t`The model and its saved key are removed. If it is the default, agents go back to the EZOFIS models.`}
+              isConfirming={remove.isPending}
+              opened={deleting != null}
+              title={t`Delete this model?`}
+              variant='danger'
+              onCancel={() => setDeleting(null)}
+              onConfirm={() => deleting && remove.mutate(deleting)}
+            />
+          </section>
+        </div>
+      </main>
+    </div>
   )
 }

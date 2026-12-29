@@ -19,6 +19,7 @@ vi.mock('@iconify/react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@iconify/react')>()),
   Icon: () => null,
 }))
+vi.mock('./SettingsPageHeader', () => ({ default: () => null }))
 vi.mock('@/components/base/toast/showToast', () => ({ default: vi.fn() }))
 vi.mock('@/api/v6/agentModels', async (orig) => ({
   ...(await orig<typeof import('@/api/v6/agentModels')>()),
@@ -50,21 +51,21 @@ afterEach(() => {
 describe('AgentOwnModels', () => {
   it('says the EZOFIS models are used when none is added', async () => {
     api.list.mockResolvedValue([])
-    renderWithProviders(<AgentOwnModels />)
+    renderWithProviders(<AgentOwnModels onBack={() => undefined} />)
     expect(await screen.findByText(/You have not added a model/)).toBeTruthy()
   })
 
   it('marks a model as default', async () => {
     api.list.mockResolvedValue([model])
     api.makeDefault.mockResolvedValue({})
-    renderWithProviders(<AgentOwnModels />)
+    renderWithProviders(<AgentOwnModels onBack={() => undefined} />)
     fireEvent.click(await screen.findByText('Use as default'))
     await waitFor(() => expect(api.makeDefault).toHaveBeenCalledWith('1'))
   })
 
   it('asks before deleting', async () => {
     api.list.mockResolvedValue([model])
-    renderWithProviders(<AgentOwnModels />)
+    renderWithProviders(<AgentOwnModels onBack={() => undefined} />)
     fireEvent.click(await screen.findByText('Delete'))
     expect(await screen.findByText('Delete this model?')).toBeTruthy()
     expect(api.remove).not.toHaveBeenCalled()

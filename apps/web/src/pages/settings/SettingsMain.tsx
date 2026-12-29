@@ -37,6 +37,7 @@ import ReportBuilderSettingsPage from '@/pages/report-builder/components/ReportB
 import authUserStore from '@/stores/authUserStore'
 import { isAdminRole, isAnyPermissionVisible } from '@/utils/sessionPermissions'
 import AgentBuilderSettings from './components/AgentBuilderSettings'
+import AgentOwnModels from './components/AgentOwnModels'
 import AuditLogsEntry from './components/audit-logs/AuditLogsEntry'
 import Credits from './components/credits/Credits'
 import DelegationSettings from './components/delegation/DelegationSettings'
@@ -73,6 +74,7 @@ type SettingsItem = {
 
 const SETTINGS_PAGES = new Set([
   'agent-builder',
+  'ai-models',
   'audit-monitoring',
   'branding',
   'credit',
@@ -100,7 +102,7 @@ const CONFIGURATION_SETTINGS_KEYS = [
   'workflow-configuration',
   'portal-configuration',
   'report-builder',
-  'agent-builder',
+  'ai-models',
   'tables',
   'pdf-templates',
   'delegation',
@@ -302,12 +304,22 @@ export default function SettingsMain() {
     return (
       <SettingsDetailShell>
         <AgentBuilderSettings
-          canManageModels={isAdmin}
           onBack={() => setActivePage('settings')}
           onOpenRoles={
             isAdmin ? () => setActivePage('roles-permissions') : undefined
           }
         />
+      </SettingsDetailShell>
+    )
+  }
+
+  if (activePage === 'ai-models') {
+    if (!isAdmin) {
+      return <SettingsLanding onOpenPage={setActivePage} />
+    }
+    return (
+      <SettingsDetailShell>
+        <AgentOwnModels onBack={() => setActivePage('settings')} />
       </SettingsDetailShell>
     )
   }
@@ -435,7 +447,8 @@ function SettingsLanding({
   const sandboxStatus = useSandboxStore((state) => state.status)
   const openUpgrade = useSandboxStore((state) => state.openUpgrade)
   const agentsModule = useAgentsModule()
-  const showAgentBuilder = agentsModule.visible && agentsModule.can('view')
+  // The account's own AI models: administrators only, where the Agents module is on.
+  const showAiModels = isAdmin && agentsModule.visible
   // Monitoring has its own card once Audit & Logs (the customer's log database) is on, as on the Dashboard.
   const auditStatus = useQuery({
     enabled: isAdmin,
@@ -489,10 +502,10 @@ function SettingsLanding({
         title: t`Report Builder`,
       },
       {
-        description: t`Set the rules agents must pass before a change goes live.`,
+        description: t`Connect your own AI service and choose the model your agents run on.`,
         icon: Bot,
-        key: 'agent-builder',
-        title: t`Agent Builder`,
+        key: 'ai-models',
+        title: t`AI Models`,
       },
       {
         description: t`Create data tables and SLA rules, or sync them from Excel, Google Sheets and connected apps.`,
@@ -611,6 +624,7 @@ function SettingsLanding({
       if (HIDDEN_SETTINGS_CARDS.includes(item.key)) return false
       // Only where the Agents module is on and the person can see agents.
       if (item.key === 'agent-builder' && !showAgentBuilder) return false
+      if (item.key === 'ai-models' && !showAiModels) return false
       if (item.key === 'monitoring' && !showMonitoring) return false
       // The Sandbox card is not shown in Plan & Billing (the sandbox is reached from the top bar).
       if (item.key === 'sandbox') return false
@@ -644,7 +658,7 @@ function SettingsLanding({
     mcpStatus.data?.canUse,
     sandboxStatus,
     sessionPermissions,
-    showAgentBuilder,
+    showAiModels,
     showMonitoring,
     t,
   ])
