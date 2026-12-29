@@ -23,7 +23,7 @@ public interface IRoleRepository
 
     Task<RoleDetailItem?> GetDetailByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<RoleListItem>> ListAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RoleListItem>> ListAsync(string? hiddenEmail = null, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Distinct permission keys for a user: union of UserRoles assignments and

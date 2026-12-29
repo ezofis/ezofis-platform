@@ -220,7 +220,7 @@ public sealed class UsersController : ControllerBase
     [ProducesResponseType(typeof(ListRolesQueryResult), StatusCodes.Status200OK)]
     public async Task<IActionResult> ListRoles(CancellationToken cancellationToken)
     {
-        var result = await _mediator.Send(new ListRolesQuery(), cancellationToken);
+        var result = await _mediator.Send(new ListRolesQuery(_pilotUserOptions.Email), cancellationToken);
         return Ok(result);
     }
 
