@@ -13,7 +13,7 @@ const AuthFooter = () => {
       )}
     >
       {!isWhiteLabel && (
-        <div className='text-13 text-gray-10'>© 2026 EZOFIS</div>
+        <div className='text-13 text-gray-10'>© 2027 EZOFIS</div>
       )}
       <ThemeSwitcher />
     </div>
