@@ -851,6 +851,7 @@ app.include_router(decide_router)
 from app.agent_builder.byo.api import router as byo_models_router  # noqa: E402
 
 app.include_router(byo_models_router)
+from app.agent_builder.agent_model_api import router as agent_builder_model_router, staff_router as agent_builder_staff_model_router  # noqa: E402
 from app.agent_builder.api import router as agent_builder_runs_router  # noqa: E402
 from app.agent_builder.catalog_api import router as agent_builder_catalog_router  # noqa: E402
 from app.agent_builder.checks_api import router as agent_builder_checks_router  # noqa: E402
@@ -883,6 +884,8 @@ app.include_router(agent_builder_eval_router)
 app.include_router(agent_builder_try_router)
 app.include_router(agent_builder_chat_router)
 app.include_router(agent_builder_staff_setup_router)
+app.include_router(agent_builder_model_router)
+app.include_router(agent_builder_staff_model_router)
 app.include_router(agent_builder_lifecycle_router)
 app.include_router(agent_builder_overview_router)
 app.include_router(agent_builder_templates_router)

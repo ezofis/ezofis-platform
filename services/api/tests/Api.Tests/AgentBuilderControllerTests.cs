@@ -41,6 +41,7 @@ public class AgentBuilderControllerTests
         ("draft rollback", new[] { "edit" }, c => c.DraftRollback("ftl-qualify", new(1, null, "v2-abc", null), default)),
         ("draft settings get", new[] { "edit" }, c => c.DraftSettingsGet("ftl-qualify", default)),
         ("draft settings put", new[] { "manage" }, c => c.DraftSettingsPut("ftl-qualify", JsonDocument.Parse("{\"evaluation_gate\":true}").RootElement, default)),
+        ("model get", new[] { "view" }, c => c.ModelGet("ftl-qualify", default)),
         ("draft audit", new[] { "edit" }, c => c.DraftAudit("ftl-qualify", null, default)),
         ("checks editor", new[] { "edit" }, c => c.ChecksEditor("ftl-qualify", default)),
         ("checks samples", new[] { "edit" }, c => c.ChecksSamples("ftl-qualify", null, default)),

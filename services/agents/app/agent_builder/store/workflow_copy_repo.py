@@ -69,6 +69,17 @@ class WorkflowCopyRepository:
         recs = await self._pool.fetch("SELECT copy_agent_id FROM agents.agent_workflow_copy WHERE tenant_id = $1", self.tenant_id)
         return {str(r["copy_agent_id"]) for r in recs}
 
+    async def base_agent_ids(self) -> dict[str, str]:
+        """``{copy agent id: base agent id}`` for every workflow copy (any state)."""
+        recs = await self._pool.fetch(
+            "SELECT copy_agent_id, base_agent_id FROM agents.agent_workflow_copy WHERE tenant_id = $1 ORDER BY created_at", self.tenant_id)
+        return {str(r["copy_agent_id"]): str(r["base_agent_id"]) for r in recs}
+
+    async def base_agent_id(self, copy_agent_id: str) -> Optional[str]:
+        """The shared agent behind a workflow copy; None when the agent is not a copy."""
+        link = await self._link_for(copy_agent_id, by="copy_agent_id")
+        return str(link["base_agent_id"]) if link else None
+
     async def archive_for_workflow(self, workflow_id: str, *, actor: str, actor_role: str, reason: str) -> int:
         """Archive every live copy made for ``workflow_id`` (the workflow was deleted). Returns how many."""
         recs = await self._pool.fetch(
