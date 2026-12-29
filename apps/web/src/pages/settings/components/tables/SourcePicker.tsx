@@ -33,6 +33,7 @@ import {
   emptySource,
   INFO_HINT_CLASSNAMES,
   isByHandSource,
+  isSourceOffered,
   PROVIDER_ICONS,
   SOURCE_META,
   SYNC_INTERVALS,
@@ -275,10 +276,7 @@ export default function SourcePicker({
       : []),
     // Only sources tables can read today; "Coming soon" types are not listed.
     ...(providersQuery.data || [])
-      // Dropbox is hidden until it is switched on; a table already on it still shows it.
-      .filter(
-        (p) => p.available && (p.code !== 'DROPBOX' || source.type === p.code),
-      )
+      .filter((p) => p.available && isSourceOffered(p.code, source.type))
       .map((p) => ({
         available: p.available,
         code: p.code,

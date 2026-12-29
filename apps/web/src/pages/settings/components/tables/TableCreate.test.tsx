@@ -302,6 +302,8 @@ it('knows when a message asks for a connection', () => {
   const { table } = emptySession()
   expect(requestedSource('vendors from QuickBooks', table)).toBe('QUICKBOOKS')
   expect(requestedSource('vendor list', table)).toBeNull()
+  // SAP is not offered for a new table.
+  expect(requestedSource('purchase orders from SAP', table)).toBeNull()
   const started = { ...table, columns: [newChatColumn('Name')] }
   expect(requestedSource('add a QuickBooks ID column', started)).toBeNull()
   expect(requestedSource('connect my google sheet', started)).toBe(
@@ -331,6 +333,14 @@ it('knows when a message asks for a connection', () => {
     'QUICKBOOKS',
   )
   expect(toTableDraft(after, 'r.csv').source).toBe(settings)
+
+  const onSap = connectSource(
+    started,
+    { ...settings, entity: 'PurchaseOrder', type: 'SAP_XSUAA' },
+    { fields: [], rowCount: 0 },
+    'SAP',
+  )
+  expect(requestedSource('reconnect sap', onSap)).toBe('SAP_XSUAA')
 })
 
 it('hides Undo once the chat moves on, and keeps the table when not connecting', async () => {
