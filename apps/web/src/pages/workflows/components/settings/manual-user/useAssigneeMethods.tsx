@@ -278,5 +278,15 @@ export default function useAssigneeMethods({
     },
   ]
 
-  return methods.filter((m): m is AssigneeMethod => m !== null)
+  // Nobody has started the request yet, so these cannot name who starts it.
+  // One already switched on stays listed so it can be switched off.
+  const notForStart = [
+    'isManagerEnabled',
+    'isToRequesterEnabled',
+    'isActedActivityEnabled',
+  ]
+  return methods.filter(
+    (m): m is AssigneeMethod =>
+      m !== null && (!isStart || m.enabled || !notForStart.includes(m.key)),
+  )
 }
