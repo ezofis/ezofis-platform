@@ -1684,8 +1684,8 @@ msgid "/ {seats} used"
 msgstr "/ {seats} used"
 
 #: src/pages/sign-in/BrandedSignInPage.tsx:201
-msgid "© 2026 {displayName}. All rights reserved."
-msgstr "© 2026 {displayName}. All rights reserved."
+msgid "© 2027 {displayName}. All rights reserved."
+msgstr "© 2027 {displayName}. All rights reserved."
 
 #: src/pages/agents/new/NewAgentPage.tsx:416
 #~ msgid "← Back to agents"

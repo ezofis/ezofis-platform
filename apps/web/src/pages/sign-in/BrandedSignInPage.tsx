@@ -201,7 +201,7 @@ const BrandedSignInPage = ({ encryptedName }: BrandedSignInPageProps) => {
       </main>
 
       <footer className='flex items-center justify-between gap-4 text-13 text-gray-10'>
-        <span>{t`© 2026 ${displayName}. All rights reserved.`}</span>
+        <span>{t`© 2027 ${displayName}. All rights reserved.`}</span>
         <ThemeSwitcher />
       </footer>
     </div>
