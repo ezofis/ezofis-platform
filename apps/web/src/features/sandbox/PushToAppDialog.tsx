@@ -67,6 +67,8 @@ const PushToAppDialog = () => {
       return
     }
     setPhase('done')
+    // The dialog closes by itself; this stays long enough to be read.
+    showToast({ message: t`${name} is updated in App.`, variant: 'success' })
     for (const k of ['workflow', 'form', 'folder'] as const)
       void loadItemStates(k, true)
     void load() // the App has setup now: Switch to App appears
@@ -162,9 +164,9 @@ const PushToAppDialog = () => {
                 <span className='dot'>!</span>
                 <div>
                   <b>{t`Replaces the copy in App`}</b>
-                  <span>{t`Only setup moves. Documents and requests in App are kept.`}</span>
+                  <span>{t`Only setup moves. Documents and requests in App are kept.`}</span>{' '}
                   {hasNewTable && (
-                    <span>{t`A new table arrives empty. Add or import its rows in App under Settings > Tables.`}</span>
+                    <span>{t`A new table arrives empty. Add or import its rows in App under Tables in the side menu.`}</span>
                   )}
                 </div>
               </div>
