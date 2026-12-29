@@ -120,7 +120,7 @@ async def _view(catalog: Any, repo: Any, actor: Actor, agent: dict[str, Any]) ->
     overview = await _overview(catalog, repo)
     choices = await _choices(catalog, repo, actor)
     return {"slug": agent["slug"], "chosen": overview.chosen(agent["id"]), "effective": overview.effective(agent["id"]),
-            "default": overview.default, "can_change": bool(choices), "choices": choices}
+            "default": overview.without_choice(agent["id"]), "can_change": bool(choices), "choices": choices}
 
 
 @router.get("/tenants/{tenant_id}/agents/{slug}/model")

@@ -277,6 +277,13 @@ def test_an_administrator_chooses_an_allowed_model_and_goes_back_to_the_default(
         ("model", "someone@example.com", {"model": "gpt-5-nano"}, {"model": None})]
 
 
+def test_the_default_of_a_workflow_copy_is_the_model_of_its_agent(client, app):
+    allow(client, NANO, MINI)
+    app.state.catalog_store.put(agent_builder_model_key(AP), NANO)
+    seen = client.put(URL.replace("ap-invoice", "ap-invoice--1234"), headers=ADMIN, json={"model_id": MINI}).json()
+    assert seen["effective"]["source"] == "agent" and seen["default"] == {"source": "shared_agent", "slug": "gpt-5-nano", "label": "GPT-5 nano"}
+
+
 def test_only_an_administrator_with_manage_may_change_it_and_others_only_read(client):
     allow(client, NANO)
     for headers in (user("view"), user("view,manage"), user("view", admin=True)):
