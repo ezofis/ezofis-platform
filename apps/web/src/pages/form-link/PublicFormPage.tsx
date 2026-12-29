@@ -11,10 +11,10 @@ import {
   sendPublicEntry,
   sendPublicFile,
 } from '@/api/v6/formLink'
-import BarLoader from '@/components/base/BarLoader'
 import Button from '@/components/base/button/Button'
 import EmptyState from '@/components/base/EmptyState'
 import showToast from '@/components/base/toast/showToast'
+import PageLoader from '@/components/common/PageLoader'
 import { validateFormModel } from '@/pages/form-builder/helpers/runtimeValidation'
 import {
   collectFormPanels,
@@ -192,11 +192,7 @@ const PublicFormPage = ({
   )
 
   if (query.isLoading) {
-    return frame(
-      <div className='py-16'>
-        <BarLoader />
-      </div>,
-    )
+    return <PageLoader />
   }
 
   if (query.isError || !form) {
