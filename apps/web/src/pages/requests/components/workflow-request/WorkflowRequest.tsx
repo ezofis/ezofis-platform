@@ -1214,6 +1214,7 @@ const WorkflowRequest = ({
                 >
                   {isUploadStep ? (
                     <DocumentFormUpload
+                      documentOptional={!isStartAttachmentRequired(workflow)}
                       formName={String(form?.name || '').trim()}
                       portalLinks={portalLinks}
                       workflow={workflow}
@@ -1234,6 +1235,8 @@ const WorkflowRequest = ({
                       }
                     />
                   ) : isDocumentForm &&
+                    // The folder's mandatory fields are typed on the screen below.
+                    !needsManualUpload &&
                     (uploadedFiles.length > 0 ||
                       createdInstanceId ||
                       isStartingAgentWorkflow) ? (

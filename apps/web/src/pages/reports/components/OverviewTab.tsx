@@ -666,10 +666,13 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
 
   const filterDefinitions = useMemo(
     () =>
-      allFilterDefinitions.filter(
-        (def) => def.options.length > 0 && isInlineFilter(def.id),
-      ),
-    [allFilterDefinitions, isInlineFilter],
+      allFilterDefinitions
+        .filter((def) => def.options.length > 0 && isInlineFilter(def.id))
+        .map((def) => ({
+          ...def,
+          single: isPendingReport && normalizeName(def.label) === 'workflow',
+        })),
+    [allFilterDefinitions, isInlineFilter, isPendingReport],
   )
 
   const moreFilterGroups: FilterGroup[] = useMemo(

@@ -189,8 +189,9 @@ type SplitViewMode = 'split' | 'folders-only' | 'files-only'
 const SPLIT_DIVIDER_HEIGHT = 36
 const FULL_PANEL_FOLDER_HEIGHT = 'calc(100vh - 248px)'
 
+// Its own height, up to a share of the window: tall windows show more.
 const getSplitFolderBodyHeight = (folderCount: number) =>
-  Math.min(260, Math.max(48, folderCount * 40 + 40))
+  `min(${Math.max(48, folderCount * 40 + 40)}px, max(260px, 40vh))`
 
 const EXPLORER_CELL_META = {
   className: 'align-middle',
@@ -599,7 +600,8 @@ export function FolderDataTableSection({
   const resolvedFolderBodyMaxHeight =
     folderBodyMaxHeight ||
     (hasFiles && folders.length <= FOLDER_FILES_SECTION_MAX_FOLDERS
-      ? `${Math.min(220, Math.max(96, folders.length * 56 + 52))}px`
+      ? // Its own height, up to a share of the window: tall windows show more.
+        `min(${Math.max(96, folders.length * 56 + 52)}px, max(220px, 40vh))`
       : 'calc(100vh - 220px)')
 
   return (
@@ -1068,7 +1070,7 @@ export default function FolderTableDataTableSplit({
               splitViewMode === 'folders-only' || !canResizeSplit
                 ? FULL_PANEL_FOLDER_HEIGHT
                 : isSplitView
-                  ? `${getSplitFolderBodyHeight(folders.length)}px`
+                  ? getSplitFolderBodyHeight(folders.length)
                   : undefined
             }
             onLoadMoreFolders={onLoadMoreFolders}

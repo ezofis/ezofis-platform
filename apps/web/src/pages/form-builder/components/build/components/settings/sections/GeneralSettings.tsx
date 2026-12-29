@@ -301,7 +301,7 @@ const NewGeneralSettings = () => {
               })}
             </div>
             <span className='text-12 text-gray-10'>
-              {t`Published forms can be used in workflows. Publishing runs the same checks as the Publish button.`}
+              {t`Published forms can be used in workflows. Choose Published, then Save, to publish.`}
             </span>
           </Card>
         </>

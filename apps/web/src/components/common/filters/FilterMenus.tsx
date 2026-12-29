@@ -6,6 +6,7 @@ import InputNumber from '@/components/base/inputs/InputNumber'
 import cn from '@/utils/cn'
 
 interface FilterMenuProps {
+  single?: boolean
   options: FilterOption[]
   selectedValues: string[]
   /** Focus the search box on open. Turn off when another field is being typed in. */
@@ -118,6 +119,7 @@ export function CategoryFilterMenu({
   selectedValues,
   showCount = true,
   showSearch = true,
+  single = false,
   onChange,
   onClear,
 }: FilterMenuProps) {
@@ -162,7 +164,7 @@ export function CategoryFilterMenu({
   }
   // Only show All when there are real options to select
   const menuOptions =
-    itemOptions.length === 0
+    single || itemOptions.length === 0
       ? itemOptions
       : existingAllOption
         ? options
@@ -170,9 +172,10 @@ export function CategoryFilterMenu({
   const itemValues = itemOptions.map((opt) => opt.value)
 
   const isAllSelected =
-    draftValues.includes(allOption.value) ||
-    (itemValues.length > 0 &&
-      itemValues.every((value) => draftValues.includes(value)))
+    !single &&
+    (draftValues.includes(allOption.value) ||
+      (itemValues.length > 0 &&
+        itemValues.every((value) => draftValues.includes(value))))
 
   const filteredOptions = menuOptions.filter((opt) =>
     !showSearch || !search
@@ -187,6 +190,10 @@ export function CategoryFilterMenu({
 
   const toggleValue = (opt: FilterOption) => {
     if (isApplying) return
+    if (single) {
+      setDraftValues([opt.value])
+      return
+    }
     if (isAllOption(opt)) {
       if (isAllSelected) {
         setDraftValues([])
@@ -273,20 +280,22 @@ export function CategoryFilterMenu({
           </span>
         ) : null}
         <div className='flex w-full items-center gap-2'>
-          <button
-            className={FILTER_CLEAR_BUTTON}
-            type='button'
-            disabled={
-              isApplying ||
-              (draftValues.length === 0 && selectedValues.length === 0)
-            }
-            onClick={() => {
-              setDraftValues([])
-              onClear()
-            }}
-          >
-            Clear
-          </button>
+          {single ? null : (
+            <button
+              className={FILTER_CLEAR_BUTTON}
+              type='button'
+              disabled={
+                isApplying ||
+                (draftValues.length === 0 && selectedValues.length === 0)
+              }
+              onClick={() => {
+                setDraftValues([])
+                onClear()
+              }}
+            >
+              Clear
+            </button>
+          )}
           <button
             className={FILTER_APPLY_BUTTON}
             disabled={draftValues.length === 0 || isApplying}
