@@ -23,6 +23,11 @@ watched_workflows:
 posthog:
   app_host: https://us.posthog.com
   window_minutes: 190   # a little more than the 3-hour schedule, so no hour is missed
+  # A PostHog issue closes after this long with no matching error (0 = never). Only issues opened or re-alerted since this
+  # was added carry the mark that allows it; set close_unmarked: true to clear the older backlog too.
+  quiet_close_hours: 72
+  close_unmarked: false
+  max_quiet_closes: 25    # per run, so a large backlog drains gradually
   thresholds:
     web:    { min_sessions: 3 }   # one person's browser glitch does not alert; three sessions in one window does
     api:    { min_events: 1 }

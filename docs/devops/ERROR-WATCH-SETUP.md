@@ -35,7 +35,7 @@ Without this the watcher still runs its probes; it just skips errors reported to
 3. GitHub repository variable `POSTHOG_PROJECT_ID` = the number in the PostHog project's address (`us.posthog.com/project/<number>/…`). It is not a secret.
 4. Run **Error watch** with dry run on and read the log line `N problem(s) found`. If PostHog returns nothing but errors exist, send me the (redacted) log: the first run is where field names are confirmed.
 
-A web error alerts only when it hits **3 or more sessions within an hour** (`contracts/errors/targets.yaml`, `posthog.thresholds`); API and agents errors alert on the first event. A PostHog problem issue is never closed by the watcher: a person closes it when fixed, and a recurrence opens a new one.
+A web error alerts only when it hits **3 or more sessions within an hour** (`contracts/errors/targets.yaml`, `posthog.thresholds`); API and agents errors alert on the first event. A PostHog problem issue closes by itself after 72 hours with no matching error (`posthog.quiet_close_hours`; 0 turns this off), and a recurrence opens a new one. Quiet does not prove it is fixed: a rarely used route can be quiet for longer. Issues from before this rule stay open until they fail again, unless `posthog.close_unmarked` is `true` (then up to `max_quiet_closes` per run are closed, oldest first).
 
 ## 6. API errors (server side)
 The API now reports unhandled exceptions to the same PostHog project (middleware `ExceptionCaptureMiddleware`). It does nothing until these **App Service settings** exist on each API web app (Azure portal → the web app → Environment variables, or `az webapp config appsettings set`):
@@ -47,7 +47,7 @@ The API now reports unhandled exceptions to the same PostHog project (middleware
 | `POSTHOG__HOST` | optional; defaults to `https://us.i.posthog.com` |
 | `POSTHOG__RELEASE` | optional; the 7-character commit of the build, shown in the alert |
 
-Set it on nonprod first, then on the prod **staging slot** as well as the production slot, so a swap keeps reporting. What is sent: exception type, method names, the route template, status, correlation id, and opaque tenant and user codes. Never the message, a request body, a query string or an email. If PostHog is slow or down, requests are not affected (events are queued and sent in the background; a full queue drops the oldest).
+Set it on nonprod first, then on the prod **staging slot** as well as the production slot, so a swap keeps reporting. What is sent: exception type, method names (including the one that threw), the PostgreSQL error code, the route template, status, correlation id, and opaque tenant and user codes. Never the message, a request body, a query string or an email. If PostHog is slow or down, requests are not affected (events are queued and sent in the background; a full queue drops the oldest).
 
 What users see after an unhandled fault: `{ "error": "Something went wrong", "code": "API-002", "correlationId": "…" }` with status 500, instead of an empty 500. Responses that controllers already build (400, 404 and so on) are unchanged. Alerts arrive as code `API-002` to the Core API team.
 
@@ -56,6 +56,6 @@ When the database has no free connection (Postgres `53300`, `57P03`, or an exhau
 ## Notes
 - The watcher is read-only: it issues GET requests (the same ones as `infra/azure/nonprod/smoke.sh`), opens and closes GitHub issues labelled `error-watch`, and sends mail. It deploys, merges and changes nothing in Azure.
 - A problem must fail twice, 15 seconds apart, before it counts.
-- An unresolved problem is emailed again after 24 hours at most (`limits.realert_hours`). It closes itself when the probe passes.
+- An unresolved problem is emailed again after 24 hours at most (`limits.realert_hours`). A probe problem closes itself when the probe passes; a PostHog problem closes after the quiet period (section 5).
 - Cost: every 3 hours is about 240 billed minutes a month (hourly would be about 720) of the 2,000 free private-repo Actions minutes. Check the budget before making it more frequent.
 - Mail comes from the mailbox's own Gmail quota (about 2,000 a day for Workspace), far above what this sends.
