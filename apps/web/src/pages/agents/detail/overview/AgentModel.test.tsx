@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentModelView } from '@/api/v6/agentModel'
+import { loadContractFixture } from '@/test-utils/contractFixtures'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
-import fixture from '../../../../../../../contracts/agent-builder/fixtures/agent-model/agent-model.get.json'
 
 const http = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
 vi.mock('@/components/base/icon/Icon', () => ({ default: () => null }))
@@ -13,6 +14,9 @@ vi.mock('../AgentDetailContext', () => ({
 
 import AgentModel from './AgentModel'
 
+const fixture = loadContractFixture<AgentModelView>(
+  'agent-model/agent-model.get.json',
+)
 const URL = '/agent-builder/agents/ap-invoice/model'
 const onDefault = { ...fixture, chosen: null, effective: fixture.default }
 

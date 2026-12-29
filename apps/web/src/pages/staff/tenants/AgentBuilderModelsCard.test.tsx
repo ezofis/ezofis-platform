@@ -9,8 +9,9 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AgentModelsView } from '@/api/v6/staff'
+import { loadContractFixture } from '@/test-utils/contractFixtures'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
-import fixture from '../../../../../../contracts/agent-builder/fixtures/agent-model/staff.agent-models.json'
 import AgentBuilderModelsCard from './AgentBuilderModelsCard'
 
 const api = vi.hoisted(() => ({
@@ -22,6 +23,9 @@ vi.mock('@/api/v6/staff', () => api)
 vi.mock('@/components/base/toast/showToast', () => ({ default: vi.fn() }))
 vi.mock('@/components/base/icon/Icon', () => ({ default: () => null }))
 
+const fixture = loadContractFixture<AgentModelsView>(
+  'agent-model/staff.agent-models.json',
+)
 const [mini, nano] = fixture.models
 
 beforeEach(() => {
