@@ -22,4 +22,7 @@ internal static class TenantConnectionStringCache
 
     public static void Set(IMemoryCache cache, Guid tenantId, string connectionString) =>
         cache.Set(Prefix + tenantId.ToString("D"), connectionString, Ttl);
+
+    public static void Remove(IMemoryCache cache, Guid tenantId) =>
+        cache.Remove(Prefix + tenantId.ToString("D"));
 }

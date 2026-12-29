@@ -23,6 +23,8 @@ public sealed class TenantConnectionStringResolver : ITenantConnectionStringReso
             ?? TenantConnectionPool.MaxPoolSize;
     }
 
+    public void Forget(Guid tenantId) => TenantConnectionStringCache.Remove(_cache, tenantId);
+
     public async Task<string?> GetConnectionStringAsync(Guid tenantId, CancellationToken cancellationToken = default)
     {
         if (TenantConnectionStringCache.TryGet(_cache, tenantId, out var cached))
