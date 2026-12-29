@@ -14,7 +14,9 @@ public sealed record FormPublicLink(
     int? MaxEntries,
     string? ThanksMessage,
     DateTime? UpdatedAt,
-    Guid? UpdatedBy);
+    Guid? UpdatedBy,
+    bool RequireSignIn = false,
+    Guid? UploadFolderId = null);
 
 /// <summary>Changes to a form's shared link. <see cref="NewKey"/> makes a new link; the old one stops working.</summary>
 public sealed record FormPublicLinkUpdate(
@@ -22,7 +24,15 @@ public sealed record FormPublicLinkUpdate(
     DateOnly? CloseOn,
     int? MaxEntries,
     string? ThanksMessage,
-    bool NewKey = false);
+    bool NewKey = false,
+    bool RequireSignIn = false,
+    Guid? UploadFolderId = null);
+
+/// <summary>How an entry came in, and who sent it when the link asks people to sign in.</summary>
+public sealed record FormPublicEntrySource(string Via, string? Email);
+
+/// <summary>A file sent through the link. <see cref="Visitor"/> is the page or person that sent it.</summary>
+public sealed record FormPublicFile(Guid ItemId, string FormId, string FieldId, Guid RepositoryId, string FileName, long FileSize, string Visitor);
 
 /// <summary>How many entries came in by each way (Link, Embedded).</summary>
 public sealed record FormPublicLinkCounts(int Total, IReadOnlyDictionary<string, int> ByVia);
@@ -48,9 +58,17 @@ public interface IFormPublicLinkService
     Task<FormPublicLinkCounts> CountAsync(string formId, CancellationToken cancellationToken = default);
 
     /// <summary>Entry id → how it came in, for entries sent from the link or an embedded form.</summary>
-    Task<IReadOnlyDictionary<Guid, string>> SourcesAsync(string formId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyDictionary<Guid, FormPublicEntrySource>> SourcesAsync(string formId, CancellationToken cancellationToken = default);
 
-    Task RecordEntryAsync(string formId, Guid entryId, string via, CancellationToken cancellationToken = default);
+    Task RecordEntryAsync(string formId, Guid entryId, string via, FormVisitor? visitor, CancellationToken cancellationToken = default);
+
+    Task AddFileAsync(FormPublicFile file, CancellationToken cancellationToken = default);
+
+    /// <summary>Files this visitor sent for the form that no entry uses yet.</summary>
+    Task<IReadOnlyDictionary<Guid, FormPublicFile>> UnusedFilesAsync(string formId, string visitor, CancellationToken cancellationToken = default);
+
+    /// <summary>Notes which entry the files belong to, so no other entry can use them.</summary>
+    Task UseFilesAsync(Guid entryId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default);
 
     /// <summary>True when <paramref name="key"/> is this link's key (compared in constant time).</summary>
     bool KeyMatches(FormPublicLink link, string? key);
@@ -69,7 +87,7 @@ public sealed class FormPublicLinkService : IFormPublicLinkService
     public static readonly string[] Ways = ["Link", "Embedded"];
 
     public const string SchemaMarkerSql = """
-        SELECT 1 WHERE to_regclass('dbo."formPublicEntry"') IS NOT NULL
+        SELECT 1 WHERE to_regclass('dbo."formPublicFile"') IS NOT NULL
         """;
 
     public const string SchemaSql = """
@@ -91,6 +109,22 @@ public sealed class FormPublicLinkService : IFormPublicLinkService
             "createdAt" timestamptz NOT NULL DEFAULT now()
         );
         CREATE INDEX IF NOT EXISTS "IX_formPublicEntry_formId" ON dbo."formPublicEntry" ("formId");
+        ALTER TABLE dbo."formPublicLink" ADD COLUMN IF NOT EXISTS "requireSignIn" boolean NOT NULL DEFAULT false;
+        ALTER TABLE dbo."formPublicLink" ADD COLUMN IF NOT EXISTS "uploadFolderId" uuid NULL;
+        ALTER TABLE dbo."formPublicEntry" ADD COLUMN IF NOT EXISTS "senderEmail" text NULL;
+        ALTER TABLE dbo."formPublicEntry" ADD COLUMN IF NOT EXISTS "signedInWith" text NULL;
+        CREATE TABLE IF NOT EXISTS dbo."formPublicFile" (
+            "itemId" uuid PRIMARY KEY,
+            "formId" text NOT NULL,
+            "fieldId" text NOT NULL,
+            "repositoryId" uuid NOT NULL,
+            "fileName" text NOT NULL,
+            "fileSize" bigint NOT NULL,
+            "visitor" text NOT NULL,
+            "entryId" uuid NULL,
+            "createdAt" timestamptz NOT NULL DEFAULT now()
+        );
+        CREATE INDEX IF NOT EXISTS "IX_formPublicFile_formId" ON dbo."formPublicFile" ("formId");
         """;
 
     private readonly ITenantConnectionProvider _connection;
@@ -114,7 +148,8 @@ public sealed class FormPublicLinkService : IFormPublicLinkService
     {
         await using var connection = await OpenAsync(cancellationToken);
         await using var cmd = new NpgsqlCommand("""
-            SELECT "formId", "enabled", "linkKey", "closeOn", "maxEntries", "thanksMessage", "updatedAt", "updatedBy"
+            SELECT "formId", "enabled", "linkKey", "closeOn", "maxEntries", "thanksMessage", "updatedAt", "updatedBy",
+                   "requireSignIn", "uploadFolderId"
             FROM dbo."formPublicLink" WHERE "formId" = @FormId
             """, connection);
         cmd.Parameters.AddWithValue("@FormId", formId);
@@ -129,7 +164,9 @@ public sealed class FormPublicLinkService : IFormPublicLinkService
             reader.IsDBNull(4) ? null : reader.GetInt32(4),
             reader.IsDBNull(5) ? null : reader.GetString(5),
             reader.GetDateTime(6),
-            reader.IsDBNull(7) ? null : reader.GetGuid(7));
+            reader.IsDBNull(7) ? null : reader.GetGuid(7),
+            reader.GetBoolean(8),
+            reader.IsDBNull(9) ? null : reader.GetGuid(9));
     }
 
     public async Task<FormPublicLink> GetOrCreateAsync(string formId, Guid userId, CancellationToken cancellationToken = default)
@@ -165,7 +202,8 @@ public sealed class FormPublicLinkService : IFormPublicLinkService
             await using var cmd = new NpgsqlCommand($"""
                 UPDATE dbo."formPublicLink"
                 SET "enabled" = @Enabled, "closeOn" = @CloseOn, "maxEntries" = @MaxEntries,
-                    "thanksMessage" = @Thanks, "updatedBy" = @UserId, "updatedAt" = now()
+                    "thanksMessage" = @Thanks, "requireSignIn" = @RequireSignIn, "uploadFolderId" = @UploadFolderId,
+                    "updatedBy" = @UserId, "updatedAt" = now()
                     {(update.NewKey ? ", \"linkKey\" = @Key" : "")}
                 WHERE "formId" = @FormId
                 """, connection);
@@ -174,6 +212,8 @@ public sealed class FormPublicLinkService : IFormPublicLinkService
             cmd.Parameters.AddWithValue("@CloseOn", update.CloseOn is { } d ? d : DBNull.Value);
             cmd.Parameters.AddWithValue("@MaxEntries", update.MaxEntries is { } m ? m : DBNull.Value);
             cmd.Parameters.AddWithValue("@Thanks", string.IsNullOrEmpty(thanks) ? DBNull.Value : thanks);
+            cmd.Parameters.AddWithValue("@RequireSignIn", update.RequireSignIn);
+            cmd.Parameters.AddWithValue("@UploadFolderId", update.UploadFolderId is { } folder ? folder : DBNull.Value);
             cmd.Parameters.AddWithValue("@UserId", userId);
             if (update.NewKey)
                 cmd.Parameters.AddWithValue("@Key", NewKey());
@@ -196,30 +236,80 @@ public sealed class FormPublicLinkService : IFormPublicLinkService
         return new FormPublicLinkCounts(byVia.Values.Sum(), byVia);
     }
 
-    public async Task<IReadOnlyDictionary<Guid, string>> SourcesAsync(string formId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyDictionary<Guid, FormPublicEntrySource>> SourcesAsync(string formId, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
         await using var cmd = new NpgsqlCommand("""
-            SELECT "entryId", "via" FROM dbo."formPublicEntry" WHERE "formId" = @FormId
+            SELECT "entryId", "via", "senderEmail" FROM dbo."formPublicEntry" WHERE "formId" = @FormId
             """, connection);
         cmd.Parameters.AddWithValue("@FormId", formId);
-        var map = new Dictionary<Guid, string>();
+        var map = new Dictionary<Guid, FormPublicEntrySource>();
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
-            map[reader.GetGuid(0)] = reader.GetString(1);
+            map[reader.GetGuid(0)] = new FormPublicEntrySource(reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2));
         return map;
     }
 
-    public async Task RecordEntryAsync(string formId, Guid entryId, string via, CancellationToken cancellationToken = default)
+    public async Task RecordEntryAsync(string formId, Guid entryId, string via, FormVisitor? visitor, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken);
         await using var cmd = new NpgsqlCommand("""
-            INSERT INTO dbo."formPublicEntry" ("entryId", "formId", "via") VALUES (@EntryId, @FormId, @Via)
+            INSERT INTO dbo."formPublicEntry" ("entryId", "formId", "via", "senderEmail", "signedInWith")
+            VALUES (@EntryId, @FormId, @Via, @Email, @Method)
             ON CONFLICT ("entryId") DO NOTHING
             """, connection);
         cmd.Parameters.AddWithValue("@EntryId", entryId);
         cmd.Parameters.AddWithValue("@FormId", formId);
         cmd.Parameters.AddWithValue("@Via", NormalizeVia(via));
+        cmd.Parameters.AddWithValue("@Email", (object?)visitor?.Email ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@Method", (object?)visitor?.Method ?? DBNull.Value);
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task AddFileAsync(FormPublicFile file, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var cmd = new NpgsqlCommand("""
+            INSERT INTO dbo."formPublicFile" ("itemId", "formId", "fieldId", "repositoryId", "fileName", "fileSize", "visitor")
+            VALUES (@ItemId, @FormId, @FieldId, @RepositoryId, @FileName, @FileSize, @Visitor)
+            """, connection);
+        cmd.Parameters.AddWithValue("@ItemId", file.ItemId);
+        cmd.Parameters.AddWithValue("@FormId", file.FormId);
+        cmd.Parameters.AddWithValue("@FieldId", file.FieldId);
+        cmd.Parameters.AddWithValue("@RepositoryId", file.RepositoryId);
+        cmd.Parameters.AddWithValue("@FileName", file.FileName);
+        cmd.Parameters.AddWithValue("@FileSize", file.FileSize);
+        cmd.Parameters.AddWithValue("@Visitor", file.Visitor);
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, FormPublicFile>> UnusedFilesAsync(string formId, string visitor, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT "itemId", "fieldId", "repositoryId", "fileName", "fileSize" FROM dbo."formPublicFile"
+            WHERE "formId" = @FormId AND "visitor" = @Visitor AND "entryId" IS NULL
+            """, connection);
+        cmd.Parameters.AddWithValue("@FormId", formId);
+        cmd.Parameters.AddWithValue("@Visitor", visitor);
+        var files = new Dictionary<Guid, FormPublicFile>();
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            files[reader.GetGuid(0)] = new FormPublicFile(
+                reader.GetGuid(0), formId, reader.GetString(1), reader.GetGuid(2), reader.GetString(3), reader.GetInt64(4), visitor);
+        return files;
+    }
+
+    public async Task UseFilesAsync(Guid entryId, IReadOnlyCollection<Guid> itemIds, CancellationToken cancellationToken = default)
+    {
+        if (itemIds.Count == 0)
+            return;
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var cmd = new NpgsqlCommand("""
+            UPDATE dbo."formPublicFile" SET "entryId" = @EntryId WHERE "itemId" = ANY(@ItemIds) AND "entryId" IS NULL
+            """, connection);
+        cmd.Parameters.AddWithValue("@EntryId", entryId);
+        cmd.Parameters.AddWithValue("@ItemIds", itemIds.ToArray());
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 

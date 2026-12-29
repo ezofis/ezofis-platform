@@ -47,7 +47,7 @@ internal static class TenantSchemaEnsureHelper
         CancellationToken cancellationToken) =>
         EnsureOnceAsync(
             tenantId,
-            "form-public-links-v1",
+            "form-public-links-v2",
             connectionString,
             Services.Forms.FormPublicLinkService.SchemaMarkerSql,
             applySchema,
