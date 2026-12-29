@@ -19,6 +19,11 @@ export default function AgentRunHistory({ openId, slug, onOpen }: Props) {
     queryKey: runPanelKeys.history(slug),
     staleTime: 10_000,
     queryFn: () => agentRunPanelApi.getHistory(slug, 15),
+    // While a run is still going, check again so it turns Finished without a reload.
+    refetchInterval: (q) =>
+      q.state.data?.some((r) => r.status === 'running' || r.status === 'queued')
+        ? 3000
+        : false,
   })
   const rows = history.data ?? []
   const statusText = (s: string) =>

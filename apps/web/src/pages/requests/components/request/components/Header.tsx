@@ -1384,7 +1384,7 @@ const Header: React.FC<HeaderProps> = ({
               const code = String(currency || '')
                 .trim()
                 .toUpperCase()
-              const currencyLabel = code.length === 3 ? `${code} - $` : '$'
+              const currencyLabel = code.length === 3 ? `${code} - $` : ''
               return (
                 <div className='mr-1 flex flex-col border-r border-[var(--gray-3)] pr-2 text-right sm:mr-1.5 sm:pr-3'>
                   <span className='mb-1 text-[9px] leading-none font-semibold whitespace-nowrap text-[var(--gray-11)] sm:text-[10px]'>
@@ -1418,7 +1418,7 @@ const Header: React.FC<HeaderProps> = ({
               const code = String(currency || '')
                 .trim()
                 .toUpperCase()
-              const currencyLabel = code.length === 3 ? `${code} - $` : '$'
+              const currencyLabel = code.length === 3 ? `${code} - $` : ''
               return (
                 <div className='mr-1 flex flex-col border-r border-[var(--gray-3)] pr-2 text-right sm:mr-1.5 sm:pr-3'>
                   <span className='mb-1 text-[9px] leading-none font-semibold whitespace-nowrap text-[var(--gray-11)] sm:text-[10px]'>
