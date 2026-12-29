@@ -67,42 +67,44 @@ const DecisionsTab = () => {
   return (
     <section className={cn(card, 'overflow-hidden')}>
       <div className='flex flex-wrap items-center justify-between gap-3 px-5 py-4'>
-        <div>
+        <div className='min-w-0 flex-1 basis-64'>
           <h2 className={h2}>{t`Recent routing decisions`}</h2>
           <p className={muted}>
             {t`Which model was picked for each call and why. Prompts and answers are never stored.`}
           </p>
         </div>
-        <div className='ml-auto w-72'>
-          <InputText
-            aria-label={t`Customer (tenant id)`}
-            placeholder={t`Filter by tenant id`}
-            value={tenant}
-            clearable
-            onChange={setTenant}
-          />
-        </div>
-        <div
-          aria-label={t`Filter`}
-          className='inline-flex overflow-hidden rounded-lg border border-gray-5 bg-surface'
-          role='group'
-        >
-          {filters.map((f) => (
-            <button
-              aria-pressed={filter === f.id}
-              key={f.id}
-              type='button'
-              className={cn(
-                'h-[34px] border-r border-gray-4 px-3.5 text-13 font-medium last:border-r-0',
-                filter === f.id
-                  ? 'bg-primary-9 text-white'
-                  : 'text-gray-12 hover:bg-gray-2',
-              )}
-              onClick={() => setFilter(f.id)}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div className='ml-auto flex flex-wrap items-center gap-3'>
+          <div className='w-56'>
+            <InputText
+              aria-label={t`Customer (tenant id)`}
+              placeholder={t`Filter by tenant id`}
+              value={tenant}
+              clearable
+              onChange={setTenant}
+            />
+          </div>
+          <div
+            aria-label={t`Filter`}
+            className='inline-flex overflow-hidden rounded-lg border border-gray-5 bg-surface'
+            role='group'
+          >
+            {filters.map((f) => (
+              <button
+                aria-pressed={filter === f.id}
+                key={f.id}
+                type='button'
+                className={cn(
+                  'h-[34px] border-r border-gray-4 px-3.5 text-13 font-medium last:border-r-0',
+                  filter === f.id
+                    ? 'bg-primary-9 text-white'
+                    : 'text-gray-12 hover:bg-gray-2',
+                )}
+                onClick={() => setFilter(f.id)}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
       <div className='overflow-x-auto border-t border-gray-4'>

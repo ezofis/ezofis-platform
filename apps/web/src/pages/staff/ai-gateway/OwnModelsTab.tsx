@@ -156,7 +156,7 @@ const OwnModelsTab = () => {
             {data.models.map((b) => (
               <tr key={b.id}>
                 <td className={`${td} font-semibold text-gray-13`}>{b.id}</td>
-                <td className={td}>{b.model}</td>
+                <td className={`${td} whitespace-nowrap`}>{b.model}</td>
                 <td className={`${td} font-mono text-12`}>{b.address}</td>
                 <td className={td}>
                   <InputSwitch

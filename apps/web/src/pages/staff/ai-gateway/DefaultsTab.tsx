@@ -13,6 +13,7 @@ import {
 } from '@/api/v6/staff'
 import Alert from '@/components/base/Alert'
 import Button from '@/components/base/button/Button'
+import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import Modal from '@/components/base/Modal'
 import showToast from '@/components/base/toast/showToast'
@@ -211,7 +212,7 @@ const DefaultsTab = () => {
       </div>
 
       <div className='flex items-center gap-3 border-t border-orange-4 bg-orange-3 px-5 py-3 text-14 text-gray-13'>
-        <span className='size-4 shrink-0 rounded border border-orange-4 bg-orange-3' />
+        <Icon className='size-4 shrink-0 text-orange-11' name='lucide:info' />
         <span>
           {t`Orange cells are suggestions: a model or fallback is empty or looks wrong. None of them is required. Choose`}{' '}
           <strong>{t`+ Add new model`}</strong> {t`in any list to add a model.`}

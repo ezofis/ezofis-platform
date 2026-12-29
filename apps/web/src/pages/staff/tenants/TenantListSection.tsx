@@ -44,6 +44,9 @@ const opt = (id: string, name: string): Option => ({ id, name, value: id })
  * Resume switch per tenant. Suspending only switches the tenant off (nobody can sign in or call the API for it);
  * nothing is deleted. Deleting stays in Delete tenants.
  */
+/** Cells sit in the middle of the row, next to the two-line tenant name. */
+const cell = `${td} !align-middle`
+
 const TenantListSection = () => {
   const { t } = useLingui()
   const queryClient = useQueryClient()
@@ -329,26 +332,29 @@ const TenantListSection = () => {
               {list.isLoading &&
                 Array.from({ length: 6 }, (_, i) => (
                   <tr key={`sk-${i}`}>
-                    <td className={td} colSpan={9}>
+                    <td className={cell} colSpan={9}>
                       <Skeleton className='h-9' />
                     </td>
                   </tr>
                 ))}
               {!list.isLoading && items.length === 0 && (
                 <tr>
-                  <td className={`${td} text-center text-gray-10`} colSpan={9}>
+                  <td
+                    className={`${cell} text-center text-gray-10`}
+                    colSpan={9}
+                  >
                     {t`No tenants match these filters.`}
                   </td>
                 </tr>
               )}
               {items.map((row) => (
                 <tr key={row.id}>
-                  <td className={td}>
+                  <td className={cell}>
                     <span className='inline-flex size-9 items-center justify-center rounded-full bg-primary-2 text-12 font-semibold text-primary-9'>
                       {initials(row.name)}
                     </span>
                   </td>
-                  <td className={td}>
+                  <td className={cell}>
                     <button
                       className='text-left font-semibold text-gray-13 hover:text-primary-9 hover:underline'
                       type='button'
@@ -360,14 +366,14 @@ const TenantListSection = () => {
                       {row.owner ?? '-'}
                     </div>
                   </td>
-                  <td className={td}>
+                  <td className={cell}>
                     <span className='inline-block rounded-full border border-gray-5 px-3 py-1 text-13 font-medium text-gray-13'>
                       {row.environment === 'sandbox' ? t`Sandbox` : t`App`}
                     </span>
                   </td>
-                  <td className={td}>{subscriptionLabel(row)}</td>
-                  <td className={td}>{row.users}</td>
-                  <td className={td}>
+                  <td className={cell}>{subscriptionLabel(row)}</td>
+                  <td className={cell}>{row.users}</td>
+                  <td className={cell}>
                     <Badge
                       color={overridden.has(row.id) ? 'purple' : 'gray'}
                       label={
@@ -377,7 +383,7 @@ const TenantListSection = () => {
                       }
                     />
                   </td>
-                  <td className={td}>
+                  <td className={cell}>
                     <Badge
                       color={row.active ? 'green' : 'gold'}
                       label={
@@ -389,10 +395,10 @@ const TenantListSection = () => {
                       }
                     />
                   </td>
-                  <td className={`${td} whitespace-nowrap text-gray-11`}>
+                  <td className={`${cell} whitespace-nowrap text-gray-11`}>
                     {formatDate(row.createdAtUtc)}
                   </td>
-                  <td className={`${td} text-right`}>
+                  <td className={`${cell} text-right`}>
                     <Menu
                       position='bottom-end'
                       target={

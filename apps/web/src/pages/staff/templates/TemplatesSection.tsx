@@ -163,6 +163,16 @@ const TemplatesSection = () => {
     },
   })
 
+  // Rows can be dragged only inside one category with no search; the handle column exists only then.
+  const sortable = search === '' && module !== 'all'
+  const hasCardText = items.some((x) => x.strip || x.badge)
+  const columns = sortable
+    ? hasCardText
+      ? 'grid-cols-[32px_minmax(140px,1fr)_90px_70px_40px] xl:grid-cols-[32px_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_110px_90px_48px]'
+      : 'grid-cols-[32px_minmax(140px,1fr)_90px_70px_40px] xl:grid-cols-[32px_minmax(0,2.2fr)_minmax(0,1fr)_110px_90px_48px]'
+    : hasCardText
+      ? 'grid-cols-[minmax(140px,1fr)_90px_70px_40px] xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_110px_90px_48px]'
+      : 'grid-cols-[minmax(140px,1fr)_90px_70px_40px] xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_110px_90px_48px]'
   const openEditor = (key: string, target: TemplateModule) =>
     navigate({
       search: { edit: key, module: target, section: 'templates' },
@@ -210,9 +220,6 @@ const TemplatesSection = () => {
               />
             </div>
             <div className='flex items-center gap-2'>
-              <span className='text-13 text-gray-10'>
-                {t`Pick a category to create or import`}
-              </span>
               <IconButton
                 ariaLabel={t`Refresh`}
                 color='gray'
@@ -279,12 +286,18 @@ const TemplatesSection = () => {
             </div>
           ) : (
             <>
-              <div className='sticky top-0 z-10 grid grid-cols-[32px_minmax(140px,1fr)_100px_90px_70px_40px] items-center gap-4 border-b border-gray-4 bg-surface-muted px-4 py-2 text-12 font-medium text-gray-11 xl:grid-cols-[32px_minmax(0,2.2fr)_110px_minmax(0,1fr)_minmax(0,1.6fr)_110px_90px_48px]'>
-                <span />
+              <div
+                className={cn(
+                  columns,
+                  'sticky top-0 z-10 grid items-center gap-4 border-b border-gray-4 bg-surface-muted px-4 py-2 text-12 font-medium text-gray-11',
+                )}
+              >
+                {sortable && <span />}
                 <span>{t`Template`}</span>
-                <span>{t`Type`}</span>
                 <span className='hidden xl:block'>{t`Category`}</span>
-                <span className='hidden xl:block'>{t`On the card`}</span>
+                {hasCardText && (
+                  <span className='hidden xl:block'>{t`On the card`}</span>
+                )}
                 <span>{t`Design`}</span>
                 <span>{t`Visible`}</span>
                 <span />
@@ -309,24 +322,21 @@ const TemplatesSection = () => {
                           </div>
                           <div className='truncate text-12 text-gray-11'>
                             {module === 'all'
-                              ? `${moduleName(tpl.module)} · ${tpl.key}`
-                              : tpl.key}
+                              ? `${moduleName(tpl.module)} · ${tpl.description}`
+                              : tpl.description}
                           </div>
                         </div>
-                      </div>
-                      <div className='min-w-0'>
-                        <span className='inline-block max-w-full truncate rounded-full border border-gray-5 px-2.5 py-0.5 text-12 font-medium text-gray-12'>
-                          {moduleName(tpl.module)}
-                        </span>
                       </div>
                       <div className='hidden min-w-0 xl:block'>
                         <span className='inline-block max-w-full truncate rounded-full bg-secondary-3 px-2.5 py-0.5 text-12 font-medium text-secondary-11'>
                           {tpl.category}
                         </span>
                       </div>
-                      <div className='hidden truncate text-13 text-gray-11 xl:block'>
-                        {tpl.strip || tpl.badge || '—'}
-                      </div>
+                      {hasCardText && (
+                        <div className='hidden truncate text-13 text-gray-11 xl:block'>
+                          {tpl.strip || tpl.badge || '—'}
+                        </div>
+                      )}
                       <div>
                         <Badge
                           color={tpl.hasDesign ? 'green' : 'gray'}
@@ -370,9 +380,11 @@ const TemplatesSection = () => {
                       </div>
                     </>
                   )
-                  const rowClass =
-                    'grid grid-cols-[32px_minmax(140px,1fr)_100px_90px_70px_40px] xl:grid-cols-[32px_minmax(0,2.2fr)_110px_minmax(0,1fr)_minmax(0,1.6fr)_110px_90px_48px] items-center gap-4 border-b border-gray-4 bg-surface px-4 py-3 transition-colors last:border-b-0 hover:bg-gray-2'
-                  return search === '' && module !== 'all' ? (
+                  const rowClass = cn(
+                    columns,
+                    'grid items-center gap-4 border-b border-gray-4 bg-surface px-4 py-3 transition-colors last:border-b-0 hover:bg-gray-2',
+                  )
+                  return sortable ? (
                     <SortableItem
                       className={rowClass}
                       handlerClassName='-ml-2'
@@ -384,7 +396,6 @@ const TemplatesSection = () => {
                     </SortableItem>
                   ) : (
                     <div className={rowClass} key={tpl.key}>
-                      <span />
                       {cells}
                     </div>
                   )

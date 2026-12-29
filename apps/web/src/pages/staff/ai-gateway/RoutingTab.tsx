@@ -296,7 +296,7 @@ const RoutingTab = () => {
               key={g.id}
               type='button'
               className={cn(
-                'rounded-xl border p-4 text-left',
+                'flex flex-col rounded-xl border p-4 text-left',
                 currentGoal === g.id
                   ? 'border-primary-9 bg-primary-1 ring-1 ring-primary-9'
                   : 'border-gray-4 bg-surface hover:border-primary-6',

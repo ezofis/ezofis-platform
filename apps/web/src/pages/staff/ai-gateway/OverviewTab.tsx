@@ -76,7 +76,7 @@ const OverviewTab = ({ onOpenDecisions }: Props) => {
   return (
     <section className='space-y-4'>
       <h2 className={h2}>{t`Overview`}</h2>
-      <div className='grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6'>
+      <div className='grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4'>
         <Kpi label={t`Recent calls`} value={String(calls)} />
         <Kpi
           label={t`Failed`}
