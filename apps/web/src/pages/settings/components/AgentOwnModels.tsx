@@ -1,188 +1,39 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
-import type { Option } from '@/types/option'
+import { createColumnHelper, useReactTable } from '@tanstack/react-table'
+import { MoreHorizontal } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import {
   type AgentModel,
   agentModelError,
-  type AgentModelInput,
-  type AgentModelProvider,
+  agentModelProviders,
   agentModelsApi,
   agentModelsKey,
 } from '@/api/v6/agentModels'
 import Badge from '@/components/base/Badge'
 import Button from '@/components/base/button/Button'
 import ConfirmDialog from '@/components/base/ConfirmDialog'
-import InputSelect from '@/components/base/inputs/InputSelect'
-import InputText from '@/components/base/inputs/InputText'
-import InputPassword from '@/components/base/inputs/password/InputPassword'
-import Modal from '@/components/base/Modal'
-import Skeleton from '@/components/base/Skeleton'
+import TableExport from '@/components/base/data-table/actions/TableExport'
+import TableSearch from '@/components/base/data-table/actions/TableSearch'
+import DataTable from '@/components/base/data-table/DataTable'
+import InputSwitch from '@/components/base/inputs/InputSwitch'
+import Menu from '@/components/base/menu/Menu'
+import MenuItem from '@/components/base/menu/MenuItem'
+import Pagination from '@/components/base/pagination/Pagination'
 import showToast from '@/components/base/toast/showToast'
+import CustomFilter from '@/components/common/CustomFilter'
+import { parseFilterValues } from '@/utils/filterUtils'
+import {
+  settingsHeaderMeta,
+  settingsTableCoreOptions,
+  useSettingsTablePagination,
+  useSettingsTableSearch,
+} from '../helpers/settingsDataTable'
+import AgentModelWizard from './AgentModelWizard'
 import SettingsPageHeader from './SettingsPageHeader'
+import useSettingsTableToolbar from './useSettingsTableToolbar'
 
-const PROVIDERS: Option[] = [
-  { id: 'azure-openai', name: 'Azure OpenAI', value: 'azure-openai' },
-  {
-    id: 'openai-compatible',
-    name: 'OpenAI compatible',
-    value: 'openai-compatible',
-  },
-]
-
-const emptyForm: Required<AgentModelInput> = {
-  api_key: '',
-  api_version: '',
-  deployment: '',
-  endpoint: '',
-  label: '',
-  provider: 'azure-openai',
-}
-
-const toForm = (model: AgentModel): Required<AgentModelInput> => ({
-  api_key: '',
-  api_version: model.api_version ?? '',
-  deployment: model.deployment,
-  endpoint: model.endpoint,
-  label: model.label,
-  provider: model.provider,
-})
-
-/** Add or edit one model. The key box is always empty: a saved key is never sent back. */
-const ModelDialog = ({
-  model,
-  onClose,
-  onSaved,
-}: {
-  model: AgentModel | null
-  onClose: () => void
-  onSaved: () => void
-}) => {
-  const { t } = useLingui()
-  const [form, setForm] = useState(() => (model ? toForm(model) : emptyForm))
-  const set = (patch: Partial<Required<AgentModelInput>>) =>
-    setForm((f) => ({ ...f, ...patch }))
-
-  // A new address with the old key would send that key somewhere else, so the service asks for it again.
-  const moved =
-    model != null &&
-    (form.provider !== model.provider ||
-      form.endpoint.trim() !== model.endpoint ||
-      form.api_version.trim() !== (model.api_version ?? ''))
-  const keyNeeded = model == null || moved
-  const ready =
-    form.label.trim() !== '' &&
-    form.endpoint.trim() !== '' &&
-    form.deployment.trim() !== '' &&
-    (!keyNeeded || form.api_key.trim() !== '')
-
-  const save = useMutation({
-    mutationFn: () => {
-      const { api_key, ...fields } = form
-      const body = api_key.trim()
-        ? { ...fields, api_key: api_key.trim() }
-        : fields
-      return model
-        ? agentModelsApi.update(model.id, body)
-        : agentModelsApi.create(body)
-    },
-    onError: (e) =>
-      showToast({
-        message:
-          agentModelError(e) ??
-          t`That did not work. Nothing was saved. Try again.`,
-        variant: 'error',
-      }),
-    onSuccess: () => {
-      showToast({ message: t`Model saved.`, variant: 'success' })
-      onSaved()
-    },
-  })
-
-  return (
-    <Modal closeOnInteractOutside={false} width={520} opened onClose={onClose}>
-      <form
-        className='space-y-3 p-5'
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (ready) save.mutate()
-        }}
-      >
-        <h3 className='text-16 font-semibold text-gray-13'>
-          {model ? t`Edit model` : t`Add your model`}
-        </h3>
-        <InputText
-          label={t`Name`}
-          value={form.label}
-          required
-          onChange={(label) => set({ label })}
-        />
-        <InputSelect
-          dropdownZIndex={30001}
-          label={t`Provider`}
-          options={PROVIDERS}
-          value={PROVIDERS.find((p) => p.value === form.provider) ?? null}
-          required
-          onChange={(o) =>
-            o && set({ provider: o.value as AgentModelProvider })
-          }
-        />
-        <InputText
-          description={t`The https address of your AI service.`}
-          label={t`Endpoint`}
-          value={form.endpoint}
-          required
-          onChange={(endpoint) => set({ endpoint })}
-        />
-        <InputText
-          value={form.deployment}
-          required
-          label={
-            form.provider === 'azure-openai'
-              ? t`Deployment name`
-              : t`Model name`
-          }
-          onChange={(deployment) => set({ deployment })}
-        />
-        {form.provider === 'azure-openai' && (
-          <InputText
-            label={t`API version`}
-            value={form.api_version}
-            optional
-            onChange={(api_version) => set({ api_version })}
-          />
-        )}
-        <InputPassword
-          autoComplete='new-password'
-          label={t`API key`}
-          required={keyNeeded}
-          value={form.api_key}
-          description={
-            keyNeeded
-              ? t`Stored encrypted and never shown again.`
-              : t`Leave empty to keep the saved key.`
-          }
-          onChange={(api_key) => set({ api_key })}
-        />
-        <div className='flex justify-end gap-2 pt-2'>
-          <Button
-            color='gray'
-            label={t`Cancel`}
-            type='button'
-            variant='outline'
-            onClick={onClose}
-          />
-          <Button
-            disabled={!ready}
-            label={t`Save`}
-            loading={save.isPending}
-            type='submit'
-          />
-        </div>
-      </form>
-    </Modal>
-  )
-}
+const column = createColumnHelper<AgentModel>()
 
 /** Settings → AI Models: the account's own models (administrators only). */
 export default function AgentOwnModels({ onBack }: { onBack: () => void }) {
@@ -203,18 +54,22 @@ export default function AgentOwnModels({ onBack }: { onBack: () => void }) {
       variant: 'error',
     })
 
+  const [results, setResults] = useState<
+    Record<string, { error: null | string; ok: boolean }>
+  >({})
   const test = useMutation({
     mutationFn: (model: AgentModel) => agentModelsApi.test(model.id),
     onError: failed,
-    onSuccess: (result) => {
-      showToast({
-        message: result.ok
-          ? t`The model answered.`
-          : (result.error ?? t`The model did not answer.`),
-        variant: result.ok ? 'success' : 'error',
-      })
+    onSuccess: (result, model) => {
+      setResults((r) => ({ ...r, [model.id]: result }))
       void refresh()
     },
+  })
+  const toggle = useMutation({
+    mutationFn: (v: { enabled: boolean; model: AgentModel }) =>
+      agentModelsApi.update(v.model.id, { enabled: v.enabled }),
+    onError: failed,
+    onSuccess: () => void refresh(),
   })
   const setDefault = useMutation({
     mutationFn: (model: AgentModel) =>
@@ -233,138 +88,372 @@ export default function AgentOwnModels({ onBack }: { onBack: () => void }) {
     },
   })
 
-  return (
-    <div className='flex h-full min-h-0 flex-col overflow-hidden'>
-      <SettingsPageHeader title={t`AI Models`} onBack={onBack} />
-      <main className='ez-scrollbar min-h-0 flex-1 overflow-y-auto bg-[var(--surface)] px-4 py-4'>
-        <div className='mx-auto max-w-3xl'>
-          <section aria-label={t`Your own models`} className='space-y-3'>
-            <div className='flex flex-wrap items-start justify-between gap-3'>
-              <div className='min-w-0 flex-1 basis-64'>
-                <h1 className='text-16 font-semibold text-gray-12'>{t`Your own models`}</h1>
-                <p className='text-12 text-gray-10'>
-                  {t`Connect your own AI service. Agents run on the model you mark as default; with no default they use the EZOFIS models.`}
-                </p>
-              </div>
-              {models.data && (
-                <Button
-                  icon='lucide:plus'
-                  label={t`Add model`}
-                  size='xs'
-                  onClick={() => setEditing('new')}
+  const [filters, setFilters] = useState<Record<string, string>>({})
+  const providerFilter = parseFilterValues(filters.provider ?? '')
+  const statusFilter = parseFilterValues(filters.status ?? '')
+  // Rows and columns keep their identity between renders, so the table does not rebuild its cells under an open menu.
+  const rows = useMemo(
+    () =>
+      (models.data ?? []).filter(
+        (m) =>
+          (!providerFilter.length || providerFilter.includes(m.provider)) &&
+          (!statusFilter.length ||
+            statusFilter.includes(m.enabled ? 'enabled' : 'disabled')),
+      ),
+    [models.data, filters],
+  )
+
+  const columns = useMemo(() => {
+    // The service's error can carry a whole web page; say only what an administrator can act on.
+    const failureText = (error: null | string | undefined) => {
+      const status = error?.match(/APIStatusError\((\d{3})\)/)?.[1]
+      if (status)
+        return t`The service answered with error ${status}. Check the address, model name and key.`
+      const short = error?.split('<')[0].trim()
+      return short && short.length <= 120
+        ? short
+        : t`Could not connect. Check the address, model name and key.`
+    }
+    const testCell = (model: AgentModel) => {
+      const result = results[model.id]
+      const passed = result ? result.ok : model.last_test_ok
+      return (
+        <div className='space-y-1 py-1 whitespace-normal'>
+          <Button
+            label={t`Test connection`}
+            loading={test.isPending && test.variables?.id === model.id}
+            size='sm'
+            variant='outline'
+            onClick={() => test.mutate(model)}
+          />
+          {passed === true && (
+            <div className='text-12 text-green-11'>{t`Success ✓`}</div>
+          )}
+          {passed === false && (
+            <div className='text-12 break-words text-red-11'>
+              {result ? failureText(result.error) : t`Test failed`}
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    return [
+      column.accessor((m) => `${m.label} ${m.deployment}`, {
+        enableSorting: false,
+        header: t`Model`,
+        id: 'model',
+        meta: { ...settingsHeaderMeta.start, label: t`Model` },
+        size: 200,
+        cell: ({ row }) => (
+          <button
+            className='max-w-full text-left'
+            type='button'
+            onClick={() => setEditing(row.original)}
+          >
+            <div className='truncate font-semibold text-[var(--gray-13)] hover:underline'>
+              {row.original.label}
+            </div>
+            <div className='truncate text-12 text-gray-10'>
+              {agentModelProviders.find(
+                (p) => p.value === row.original.provider,
+              )?.name ?? row.original.provider}
+              {' · '}
+              {row.original.deployment}
+            </div>
+          </button>
+        ),
+      }),
+      column.accessor('endpoint', {
+        enableSorting: false,
+        header: t`Address`,
+        meta: { ...settingsHeaderMeta.start, label: t`Address` },
+        size: 170,
+      }),
+      column.accessor((m) => m.key_hint ?? '—', {
+        enableSorting: false,
+        header: t`API key`,
+        id: 'key',
+        meta: { ...settingsHeaderMeta.start, label: t`API key` },
+        size: 100,
+      }),
+      column.display({
+        enableSorting: false,
+        header: t`Enabled`,
+        id: 'enabled',
+        meta: {
+          ...settingsHeaderMeta.start,
+          disableEllipsis: true,
+          label: t`Enabled`,
+        },
+        size: 80,
+        cell: ({ row }) => (
+          <InputSwitch
+            aria-label={t`Enabled`}
+            checked={row.original.enabled}
+            disabled={toggle.isPending}
+            onChange={(enabled) =>
+              toggle.mutate({ enabled, model: row.original })
+            }
+          />
+        ),
+      }),
+      column.display({
+        enableSorting: false,
+        header: t`Connection`,
+        id: 'connection',
+        meta: {
+          ...settingsHeaderMeta.start,
+          disableEllipsis: true,
+          label: t`Connection`,
+        },
+        size: 170,
+        cell: ({ row }) => testCell(row.original),
+      }),
+      column.display({
+        enableSorting: false,
+        header: t`Default`,
+        id: 'default',
+        meta: {
+          ...settingsHeaderMeta.start,
+          disableEllipsis: true,
+          label: t`Default`,
+        },
+        size: 140,
+        cell: ({ row }) =>
+          row.original.is_default ? (
+            <Badge color='violet' label={t`Default`} />
+          ) : (
+            <Button
+              color='gray'
+              disabled={setDefault.isPending || !row.original.enabled}
+              label={t`Use as default`}
+              size='sm'
+              variant='ghost'
+              onClick={() => setDefault.mutate(row.original)}
+            />
+          ),
+      }),
+      column.display({
+        enableResizing: false,
+        enableSorting: false,
+        header: '',
+        id: 'actions',
+        meta: settingsHeaderMeta.end,
+        minSize: 56,
+        size: 56,
+        cell: ({ row }) => (
+          <div className='flex justify-end'>
+            <Menu
+              position='bottom-end'
+              width={200}
+              withinPortal
+              target={
+                <button
+                  aria-label={t`More actions`}
+                  className='rounded-lg p-2 text-[var(--gray-13)] transition hover:bg-[var(--gray-2)]'
+                  type='button'
+                >
+                  <MoreHorizontal size={20} />
+                </button>
+              }
+            >
+              <MenuItem
+                icon='lucide:pencil'
+                label={t`Edit`}
+                onClick={() => setEditing(row.original)}
+              />
+              {row.original.is_default && (
+                <MenuItem
+                  icon='lucide:circle-off'
+                  label={t`Stop using as default`}
+                  onClick={() => setDefault.mutate(row.original)}
                 />
               )}
+              <MenuItem
+                className='text-red-11'
+                icon='lucide:trash-2'
+                iconClass='text-red-11'
+                label={t`Delete`}
+                onClick={() => setDeleting(row.original)}
+              />
+            </Menu>
+          </div>
+        ),
+      }),
+    ]
+  }, [
+    results,
+    setDefault.isPending,
+    t,
+    test.isPending,
+    test.variables,
+    toggle.isPending,
+  ])
+
+  const tableSearchOptions = useSettingsTableSearch('ezofis_ai_models_state')
+  const {
+    page,
+    pageSize,
+    pagination,
+    paginationModel,
+    onPageChange,
+    onPageSizeChange,
+    onPaginationChange,
+  } = useSettingsTablePagination()
+  const table = useReactTable({
+    ...settingsTableCoreOptions,
+    ...tableSearchOptions,
+    ...paginationModel,
+    columns,
+    data: rows,
+    state: { ...tableSearchOptions.state, pagination },
+    getRowId: (m: AgentModel) => m.id,
+    onPaginationChange,
+  })
+  const { rowSize, onRowSizeChange } = useSettingsTableToolbar({
+    isReLoading: models.isFetching,
+    table,
+    onReload: () => void models.refetch(),
+  })
+
+  if (editing) {
+    return (
+      <AgentModelWizard
+        model={editing === 'new' ? null : editing}
+        onBackToSettings={onBack}
+        onCancel={() => setEditing(null)}
+        onSaved={() => {
+          setEditing(null)
+          void refresh()
+        }}
+      />
+    )
+  }
+
+  return (
+    <main className='flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface)]'>
+      <ConfirmDialog
+        cancelLabel={t`Cancel`}
+        confirmLabel={t`Delete`}
+        description={t`The model and its saved key are removed. If it is the default, agents go back to the EZOFIS models.`}
+        isConfirming={remove.isPending}
+        opened={deleting != null}
+        title={t`Delete this model?`}
+        variant='danger'
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => deleting && remove.mutate(deleting)}
+      />
+      <section className='flex min-h-0 flex-1 flex-col overflow-hidden'>
+        <SettingsPageHeader
+          description={t`Connect your own AI service. Agents run on the model you mark as default; with no default they use the EZOFIS models.`}
+          title={t`AI Models`}
+          onBack={onBack}
+        />
+
+        <div className='flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-4 py-4'>
+          {models.isError ? (
+            <div className='flex items-center gap-2 text-13 text-gray-11'>
+              <span>{t`Could not load your models.`}</span>
+              <Button
+                color='gray'
+                label={t`Try again`}
+                size='xs'
+                variant='outline'
+                onClick={() => void models.refetch()}
+              />
             </div>
-
-            {models.isLoading ? (
-              <Skeleton className='h-20' />
-            ) : models.isError || !models.data ? (
-              <div className='flex items-center gap-2 text-13 text-gray-11'>
-                <span>{t`Could not load your models.`}</span>
-                <Button
-                  color='gray'
-                  label={t`Try again`}
-                  size='xs'
-                  variant='outline'
-                  onClick={() => void models.refetch()}
-                />
-              </div>
-            ) : models.data.length === 0 ? (
-              <p className='rounded-xl border border-gray-4 p-4 text-13 text-gray-10'>
-                {t`You have not added a model. Agents use the EZOFIS models.`}
-              </p>
-            ) : (
-              <ul className='divide-y divide-gray-3 rounded-xl border border-gray-4'>
-                {models.data.map((model) => (
-                  <li
-                    className='flex flex-wrap items-center gap-3 p-3'
-                    key={model.id}
-                  >
-                    <div className='min-w-0 flex-1 basis-64'>
-                      <div className='flex flex-wrap items-center gap-2'>
-                        <span className='text-14 font-medium text-gray-12'>
-                          {model.label}
-                        </span>
-                        {model.is_default && (
-                          <Badge color='violet' label={t`Default`} />
-                        )}
-                        {model.last_test_ok === true && (
-                          <Badge color='green' label={t`Test passed`} />
-                        )}
-                        {model.last_test_ok === false && (
-                          <Badge color='red' label={t`Test failed`} />
-                        )}
-                      </div>
-                      <div className='text-12 break-all text-gray-10'>
-                        {model.deployment} · {model.endpoint}
-                        {model.key_hint ? ` · ${model.key_hint}` : ''}
-                      </div>
-                    </div>
-                    <div className='flex flex-wrap gap-1'>
-                      <Button
-                        color='gray'
-                        label={t`Test`}
-                        size='xs'
-                        variant='outline'
-                        loading={
-                          test.isPending && test.variables?.id === model.id
-                        }
-                        onClick={() => test.mutate(model)}
-                      />
-                      <Button
-                        color='gray'
-                        disabled={setDefault.isPending}
-                        size='xs'
-                        variant='outline'
-                        label={
-                          model.is_default ? t`Stop using` : t`Use as default`
-                        }
-                        onClick={() => setDefault.mutate(model)}
-                      />
-                      <Button
-                        color='gray'
-                        label={t`Edit`}
-                        size='xs'
-                        variant='ghost'
-                        onClick={() => setEditing(model)}
-                      />
-                      <Button
-                        color='red'
-                        label={t`Delete`}
-                        size='xs'
-                        variant='ghost'
-                        onClick={() => setDeleting(model)}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            {editing && (
-              <ModelDialog
-                model={editing === 'new' ? null : editing}
-                onClose={() => setEditing(null)}
-                onSaved={() => {
-                  setEditing(null)
-                  void refresh()
+          ) : (
+            <>
+              <CustomFilter
+                activeFilters={filters}
+                customSearchComponent={<TableSearch table={table} />}
+                actionButtons={[
+                  {
+                    color: 'gray',
+                    disabled: models.isLoading,
+                    icon: 'tabler:refresh',
+                    id: 'refresh',
+                    isIconButton: true,
+                    tooltip: t`Refresh`,
+                    variant: 'outline',
+                    onClick: () => void models.refetch(),
+                  },
+                ]}
+                addButton={{
+                  tooltip: t`Add Model`,
+                  onClick: () => setEditing('new'),
+                }}
+                filters={[
+                  {
+                    id: 'provider',
+                    label: t`Provider`,
+                    options: agentModelProviders.map((p) => ({
+                      label: p.name,
+                      value: p.value,
+                    })),
+                  },
+                  {
+                    id: 'status',
+                    label: t`Status`,
+                    options: [
+                      { label: t`Enabled`, value: 'enabled' },
+                      { label: t`Disabled`, value: 'disabled' },
+                    ],
+                  },
+                ]}
+                showReset={
+                  Object.values(filters).some(Boolean) ||
+                  !!tableSearchOptions.state.globalFilter?.value
+                }
+                trailingActions={
+                  <TableExport fileName='ai-models' table={table} />
+                }
+                onFilterChange={(id, value) => {
+                  setFilters((f) => ({ ...f, [id]: value }))
+                  onPageChange(1)
+                }}
+                onReset={() => {
+                  setFilters({})
+                  tableSearchOptions.onGlobalFilterChange({
+                    id: '',
+                    value: '',
+                  })
                 }}
               />
-            )}
-            <ConfirmDialog
-              cancelLabel={t`Cancel`}
-              confirmLabel={t`Delete`}
-              description={t`The model and its saved key are removed. If it is the default, agents go back to the EZOFIS models.`}
-              isConfirming={remove.isPending}
-              opened={deleting != null}
-              title={t`Delete this model?`}
-              variant='danger'
-              onCancel={() => setDeleting(null)}
-              onConfirm={() => deleting && remove.mutate(deleting)}
-            />
-          </section>
+              <div className='flex min-h-0 flex-1 flex-col overflow-hidden'>
+                <div className='min-h-0 flex-1 overflow-hidden'>
+                  <DataTable
+                    emptyDescription={t`Add a model to run agents on your own AI service. Until then they use the EZOFIS models.`}
+                    emptyIcon='lucide:bot'
+                    emptyTitle={t`No models yet`}
+                    isLoading={models.isLoading}
+                    isReLoading={models.isFetching}
+                    pageSize={pageSize}
+                    rowSize={rowSize}
+                    table={table}
+                    hideActionBar
+                    hideGrouping
+                    stickyHeader
+                    onReload={() => void models.refetch()}
+                    onRowSizeChange={onRowSizeChange}
+                  />
+                </div>
+                <Pagination
+                  className='mt-4 shrink-0'
+                  itemLabel={t`Models`}
+                  page={page}
+                  pageSize={pageSize}
+                  showPageNumbers={false}
+                  totalItems={table.getFilteredRowModel().rows.length}
+                  onPageChange={onPageChange}
+                  onPageSizeChange={onPageSizeChange}
+                />
+              </div>
+            </>
+          )}
         </div>
-      </main>
-    </div>
+      </section>
+    </main>
   )
 }

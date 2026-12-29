@@ -52,7 +52,7 @@ describe('AgentOwnModels', () => {
   it('says the EZOFIS models are used when none is added', async () => {
     api.list.mockResolvedValue([])
     renderWithProviders(<AgentOwnModels onBack={() => undefined} />)
-    expect(await screen.findByText(/You have not added a model/)).toBeTruthy()
+    expect(await screen.findByText('No models yet')).toBeTruthy()
   })
 
   it('marks a model as default', async () => {
@@ -66,6 +66,7 @@ describe('AgentOwnModels', () => {
   it('asks before deleting', async () => {
     api.list.mockResolvedValue([model])
     renderWithProviders(<AgentOwnModels onBack={() => undefined} />)
+    fireEvent.click(await screen.findByLabelText('More actions'))
     fireEvent.click(await screen.findByText('Delete'))
     expect(await screen.findByText('Delete this model?')).toBeTruthy()
     expect(api.remove).not.toHaveBeenCalled()

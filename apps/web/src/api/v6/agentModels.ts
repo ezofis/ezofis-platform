@@ -33,6 +33,19 @@ export interface AgentModelInput {
 
 export type AgentModelProvider = 'azure-openai' | 'openai-compatible'
 
+export const agentModelProviders: {
+  id: string
+  name: string
+  value: string
+}[] = [
+  { id: 'azure-openai', name: 'Azure OpenAI', value: 'azure-openai' },
+  {
+    id: 'openai-compatible',
+    name: 'OpenAI compatible',
+    value: 'openai-compatible',
+  },
+]
+
 export const agentModelsKey = ['agent-builder', 'models'] as const
 
 export const agentModelsApi = {
@@ -48,8 +61,10 @@ export const agentModelsApi = {
         `${BASE}/${id}/test`,
       )
     ).data,
-  update: (id: string, body: Partial<AgentModelInput>) =>
-    axiosV6.patch(`${BASE}/${id}`, body),
+  update: (
+    id: string,
+    body: Partial<AgentModelInput> & { enabled?: boolean },
+  ) => axiosV6.patch(`${BASE}/${id}`, body),
 }
 
 /** The service's own explanation (`detail`), when it sent one in words. */

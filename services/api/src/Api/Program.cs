@@ -103,6 +103,7 @@ builder.Services.Replace(ServiceDescriptor.Scoped<SaaSApp.MultiTenancy.ITenantLo
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.CreateSandboxJob>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.GoLiveJob>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.ITenantPlanProvider, SaaSApp.Api.Services.Sandbox.LicenseTenantPlanProvider>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.IOwnModelsPlan, SaaSApp.Api.Services.Licensing.LicenseOwnModelsPlan>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Sandbox.SandboxSetupCopier>();
 // License Module: Ed25519 key signing/verification and activation codes.
 builder.Services.Configure<SaaSApp.Api.Services.Licensing.LicenseSigningOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.Licensing.LicenseSigningOptions.SectionName));
