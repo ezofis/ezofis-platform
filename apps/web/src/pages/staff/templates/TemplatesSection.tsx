@@ -168,8 +168,8 @@ const TemplatesSection = () => {
   const hasCardText = items.some((x) => x.strip || x.badge)
   const columns = sortable
     ? hasCardText
-      ? 'grid-cols-[32px_minmax(140px,1fr)_90px_70px_40px] xl:grid-cols-[32px_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_110px_90px_48px]'
-      : 'grid-cols-[32px_minmax(140px,1fr)_90px_70px_40px] xl:grid-cols-[32px_minmax(0,2.2fr)_minmax(0,1fr)_110px_90px_48px]'
+      ? 'grid-cols-[16px_minmax(140px,1fr)_90px_70px_40px] xl:grid-cols-[16px_minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_110px_90px_48px]'
+      : 'grid-cols-[16px_minmax(140px,1fr)_90px_70px_40px] xl:grid-cols-[16px_minmax(0,2.2fr)_minmax(0,1fr)_110px_90px_48px]'
     : hasCardText
       ? 'grid-cols-[minmax(140px,1fr)_90px_70px_40px] xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_110px_90px_48px]'
       : 'grid-cols-[minmax(140px,1fr)_90px_70px_40px] xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_110px_90px_48px]'
@@ -387,7 +387,7 @@ const TemplatesSection = () => {
                   return sortable ? (
                     <SortableItem
                       className={rowClass}
-                      handlerClassName='-ml-2'
+                      handlerClassName='-mx-2'
                       handlerPosition='before'
                       id={tpl.key}
                       key={tpl.key}
