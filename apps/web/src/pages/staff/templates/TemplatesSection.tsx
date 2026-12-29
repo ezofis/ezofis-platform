@@ -199,7 +199,7 @@ const TemplatesSection = () => {
         ))}
       </ul>
       <div className='flex min-h-0 min-w-0 flex-1 flex-col'>
-        <div className='px-6 py-4'>
+        <div className='p-4'>
           <div className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-4 bg-surface p-3'>
             <div className='w-72'>
               <InputText
@@ -249,7 +249,7 @@ const TemplatesSection = () => {
           </div>
         </div>
 
-        <div className='mx-6 mb-4 min-h-0 flex-1 overflow-y-auto rounded-xl border border-gray-4 bg-surface'>
+        <div className='mx-4 mb-4 min-h-0 flex-1 overflow-y-auto rounded-xl border border-gray-4 bg-surface'>
           {list.isLoading ? (
             <div aria-busy='true' aria-label={t`Loading…`}>
               {Array.from({ length: 6 }, (_, i) => (
@@ -279,12 +279,12 @@ const TemplatesSection = () => {
             </div>
           ) : (
             <>
-              <div className='sticky top-0 z-10 grid grid-cols-[32px_minmax(0,2.2fr)_110px_minmax(0,1fr)_minmax(0,1.6fr)_110px_90px_48px] items-center gap-4 border-b border-gray-4 bg-surface-muted px-4 py-2 text-12 font-medium text-gray-11'>
+              <div className='sticky top-0 z-10 grid grid-cols-[32px_minmax(140px,1fr)_100px_90px_70px_40px] items-center gap-4 border-b border-gray-4 bg-surface-muted px-4 py-2 text-12 font-medium text-gray-11 xl:grid-cols-[32px_minmax(0,2.2fr)_110px_minmax(0,1fr)_minmax(0,1.6fr)_110px_90px_48px]'>
                 <span />
                 <span>{t`Template`}</span>
                 <span>{t`Type`}</span>
-                <span>{t`Category`}</span>
-                <span>{t`On the card`}</span>
+                <span className='hidden xl:block'>{t`Category`}</span>
+                <span className='hidden xl:block'>{t`On the card`}</span>
                 <span>{t`Design`}</span>
                 <span>{t`Visible`}</span>
                 <span />
@@ -319,12 +319,12 @@ const TemplatesSection = () => {
                           {moduleName(tpl.module)}
                         </span>
                       </div>
-                      <div className='min-w-0'>
+                      <div className='hidden min-w-0 xl:block'>
                         <span className='inline-block max-w-full truncate rounded-full bg-secondary-3 px-2.5 py-0.5 text-12 font-medium text-secondary-11'>
                           {tpl.category}
                         </span>
                       </div>
-                      <div className='truncate text-13 text-gray-11'>
+                      <div className='hidden truncate text-13 text-gray-11 xl:block'>
                         {tpl.strip || tpl.badge || '—'}
                       </div>
                       <div>
@@ -371,7 +371,7 @@ const TemplatesSection = () => {
                     </>
                   )
                   const rowClass =
-                    'grid grid-cols-[32px_minmax(0,2.2fr)_110px_minmax(0,1fr)_minmax(0,1.6fr)_110px_90px_48px] items-center gap-4 border-b border-gray-4 bg-surface px-4 py-3 transition-colors last:border-b-0 hover:bg-gray-2'
+                    'grid grid-cols-[32px_minmax(140px,1fr)_100px_90px_70px_40px] xl:grid-cols-[32px_minmax(0,2.2fr)_110px_minmax(0,1fr)_minmax(0,1.6fr)_110px_90px_48px] items-center gap-4 border-b border-gray-4 bg-surface px-4 py-3 transition-colors last:border-b-0 hover:bg-gray-2'
                   return search === '' && module !== 'all' ? (
                     <SortableItem
                       className={rowClass}

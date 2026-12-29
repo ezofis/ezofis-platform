@@ -6,7 +6,7 @@ import Alert from '@/components/base/Alert'
 import Badge, { type BadgeColor } from '@/components/base/Badge'
 import InputText from '@/components/base/inputs/InputText'
 import cn from '@/utils/cn'
-import { type DecisionResult, decisionResult } from './helpers'
+import { type DecisionResult, decisionResult, formatMs } from './helpers'
 import { card, h2, muted, td, th } from './styles'
 import TabLoading from './TabLoading'
 
@@ -115,6 +115,7 @@ const DecisionsTab = () => {
               <th className={th}>{t`Chosen model`}</th>
               <th className={th}>{t`Decided by`}</th>
               <th className={th}>{t`Result`}</th>
+              <th className={th}>{t`Took`}</th>
             </tr>
           </thead>
           <tbody>
@@ -148,6 +149,14 @@ const DecisionsTab = () => {
                           : resultLabel[result]
                       }
                     />
+                    {d.error_types && d.error_types.length > 0 && (
+                      <div className='mt-1 text-12 text-gray-10'>
+                        {[...new Set(d.error_types)].join(', ')}
+                      </div>
+                    )}
+                  </td>
+                  <td className={`${td} whitespace-nowrap text-gray-11`}>
+                    {formatMs(d.total_ms)}
                   </td>
                 </tr>
               )

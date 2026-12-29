@@ -126,7 +126,9 @@ const BuildingDialog = ({
             </h3>
             <p className='text-13 text-gray-10'>
               {allDone
-                ? t`${count} steps done in ${totalText}s`
+                ? count === 1
+                  ? t`1 step done in ${totalText}s`
+                  : t`${count} steps done in ${totalText}s`
                 : currentIndex < 0
                   ? t`Reading the template…`
                   : t`Step ${position} of ${count}`}

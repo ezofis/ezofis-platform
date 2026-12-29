@@ -182,7 +182,7 @@ const TenantListSection = () => {
 
   if (open)
     return (
-      <div className='h-full overflow-auto p-6'>
+      <div className='h-full overflow-auto p-4'>
         <TenantDetail
           hasOverride={overridden.has(open.row.id)}
           initialTab={open.tab}
@@ -212,7 +212,7 @@ const TenantListSection = () => {
         />
       </Modal>
 
-      <div className='px-6 py-4'>
+      <div className='p-4'>
         <div className={cn(card, 'flex flex-wrap items-center gap-3 p-4')}>
           <div className='w-40'>
             <InputSelect
@@ -290,12 +290,12 @@ const TenantListSection = () => {
       </div>
 
       {list.error && (
-        <div className='px-6 pt-3'>
+        <div className='px-4 pt-3'>
           <Alert text={t`The tenant list could not be read.`} variant='red' />
         </div>
       )}
 
-      <div className='min-h-0 flex-1 overflow-auto px-6 pb-4'>
+      <div className='min-h-0 flex-1 overflow-auto px-4 pb-4'>
         <div className='overflow-clip rounded-xl border border-gray-4 bg-surface'>
           <table className='w-full border-collapse'>
             <thead className='sticky top-0 z-10 bg-gray-2 shadow-[0_1px_0_0] shadow-gray-4'>

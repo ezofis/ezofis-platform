@@ -25,6 +25,19 @@ import TabLoading from './TabLoading'
 
 type Choice = { id: string; label: string }
 
+/** Hosts of the cloud providers. A model with any other address runs on a box of our own. */
+const CLOUD_HOSTS =
+  /\.(openai\.azure\.com|cognitiveservices\.azure\.com|services\.ai\.azure\.com|openai\.com|anthropic\.com|googleapis\.com|amazonaws\.com)$/
+
+const isOwnBox = (apiBase?: null | string): boolean => {
+  if (!apiBase) return false
+  try {
+    return !CLOUD_HOSTS.test(new URL(apiBase).hostname)
+  } catch {
+    return true
+  }
+}
+
 /** The settings with a control of their own on this page; every other one is listed under More settings. */
 const OWN_CONTROL = new Set([
   'burgr_content_mode',
@@ -424,7 +437,9 @@ const RoutingTab = () => {
                     <span className='flex-1 text-15 font-semibold text-gray-13'>
                       {m.label}
                     </span>
-                    <span className={muted}>{m.api_base ? own : cloud}</span>
+                    <span className={muted}>
+                      {isOwnBox(m.api_base) ? own : cloud}
+                    </span>
                   </SortableItem>
                 </li>
               ))}

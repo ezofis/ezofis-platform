@@ -52,6 +52,10 @@ const TemplatePreview = ({
   const { t } = useLingui()
   const title = template.title
   const { finish, how, module, steps } = useTemplatePlan(template)
+  const pills = [
+    ...steps,
+    ...(steps.length > 0 ? [] : [template.badge]),
+  ].filter((s): s is string => !!s)
   const outcome = useTemplateOutcome(module)
   const plan = useQuery({
     queryKey: ['template-plan', template.module, template.id],
@@ -94,7 +98,9 @@ const TemplatePreview = ({
         <div className='min-h-0 flex-1 overflow-y-auto px-5 py-4'>
           <p className='text-14 text-gray-13'>{template.description}</p>
 
-          <H>{hasDesign ? t`How it works` : t`Suggested setup`}</H>
+          {(module === 'folders' || how.length > 0 || pills.length > 0) && (
+            <H>{hasDesign ? t`How it works` : t`Suggested setup`}</H>
+          )}
           {module === 'folders' ? (
             <ul className='space-y-1.5 rounded-lg bg-gray-2 p-3 text-13 text-gray-13'>
               {[title, ...steps].map((s, i) => (
@@ -113,20 +119,18 @@ const TemplatePreview = ({
             </ul>
           ) : how.length > 0 ? (
             <Timeline rows={how} />
-          ) : (
+          ) : pills.length > 0 ? (
             <div className='flex flex-wrap gap-1.5'>
-              {(steps.length > 0 ? steps : [template.badge ?? '']).map(
-                (s, i) => (
-                  <span
-                    className='rounded-full bg-primary-3 px-3 py-1 text-12 font-medium text-primary-11'
-                    key={`${s}-${i}`}
-                  >
-                    {s}
-                  </span>
-                ),
-              )}
+              {pills.map((s, i) => (
+                <span
+                  className='rounded-full bg-primary-3 px-3 py-1 text-12 font-medium text-primary-11'
+                  key={`${s}-${i}`}
+                >
+                  {s}
+                </span>
+              ))}
             </div>
-          )}
+          ) : null}
 
           <H>{t`What gets created`}</H>
           {plan.isLoading ? (

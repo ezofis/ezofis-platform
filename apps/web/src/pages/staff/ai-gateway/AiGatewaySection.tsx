@@ -45,7 +45,7 @@ const AiGatewaySection = () => {
             </li>
           ))}
         </ul>
-        <div className='min-h-0 min-w-0 flex-1 overflow-y-auto p-6'>
+        <div className='min-h-0 min-w-0 flex-1 overflow-y-auto bg-surface-muted/50 p-4'>
           {tab === 'overview' && (
             <OverviewTab onOpenDecisions={() => setTab('decisions')} />
           )}

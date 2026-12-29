@@ -2,6 +2,8 @@ import type { ComponentType } from 'react'
 import { useLingui } from '@lingui/react/macro'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import EmptyState from '@/components/base/EmptyState'
+import Tab from '@/components/base/tabs/Tab'
+import Tabs from '@/components/base/tabs/Tabs'
 import useLicensePending from '@/hooks/useLicensePending'
 import useStaffAccess from '@/hooks/useStaffAccess'
 import cn from '@/utils/cn'
@@ -123,50 +125,45 @@ const StaffPage = () => {
     templates: t`Templates`,
     tenants: t`Tenants`,
   }
-  const headingText: Record<string, string> = {
-    'ai-gateway': t`Manage the models, defaults, routing and decisions for every AI request.`,
-    'templates': t`The templates every customer sees in the Templates tab of each module.`,
-    'tenant-list': t`Every customer tenant. Open one to see its usage, models, agents, license, keys and approvals, or to delete it.`,
-  }
   const go = (section: string) =>
     navigate({ search: { section }, to: '/staff' })
 
   return (
     <div className='flex h-full min-h-0 flex-col'>
+      {/* The same underlined tabs as the workflow inbox (Inbox / Processed / Completed). */}
       <nav
         aria-label={t`Staff sections`}
-        className='flex flex-wrap items-center border-b border-gray-4 bg-surface px-6'
+        className='border-b border-gray-3 bg-surface px-4 max-md:px-3'
       >
-        {groups.map((group) => (
-          <button
-            key={group.key}
-            type='button'
-            className={cn(
-              'mr-6 -mb-px border-b-2 px-0.5 py-2.5 text-14 transition-colors',
-              group.key === currentGroup.key
-                ? 'border-primary-9 font-semibold text-gray-13'
-                : 'border-transparent font-medium text-gray-10 hover:text-gray-13',
-            )}
-            onClick={() => go(group.items[0].id)}
+        <div className='-mb-px max-w-full min-w-0 [scrollbar-width:none] overflow-x-auto [&::-webkit-scrollbar]:hidden'>
+          <Tabs
+            color='primary'
+            listClassName='flex-nowrap'
+            tabClassName='shrink-0 !rounded-none !border-b-2 !bg-transparent py-3.5 whitespace-nowrap'
+            value={currentGroup.key}
+            onChange={(value) => {
+              const group = groups.find((g) => g.key === value)
+              if (group) void go(group.items[0].id)
+            }}
           >
-            {groupLabels[group.key]}
-            {group.key === 'tenants' && licensePending > 0 && (
-              <span className='ml-2 rounded-full bg-gold-3 px-1.5 text-11 leading-5 font-semibold text-gold-11'>
-                {licensePending}
-              </span>
-            )}
-          </button>
-        ))}
-        {headingText[current.id] && (
-          <p className='ml-2 min-w-0 truncate border-l border-gray-4 py-1 pl-6 text-13 text-gray-10'>
-            {headingText[current.id]}
-          </p>
-        )}
+            {groups.map((group) => (
+              <Tab
+                key={group.key}
+                value={group.key}
+                label={
+                  group.key === 'tenants' && licensePending > 0
+                    ? `${groupLabels[group.key]} (${licensePending})`
+                    : groupLabels[group.key]
+                }
+              />
+            ))}
+          </Tabs>
+        </div>
       </nav>
-      <div className='flex min-h-0 min-w-0 flex-1'>
+      <div className='flex min-h-0 min-w-0 flex-1 bg-surface-muted/50'>
         {currentGroup.items.filter((i) => !detailSections.has(i.id)).length >
           1 && (
-          <aside className='w-52 shrink-0 overflow-auto p-6 pr-0'>
+          <aside className='w-56 shrink-0 overflow-auto border-r border-gray-4 bg-surface p-3'>
             <div className='mb-2 px-3 text-11 font-semibold tracking-wide text-gray-10 uppercase'>
               {groupLabels[currentGroup.key]}
             </div>
@@ -201,7 +198,7 @@ const StaffPage = () => {
         <div
           className={cn(
             'min-h-0 min-w-0 flex-1',
-            !fullHeight.has(current.id) && 'overflow-auto p-6',
+            !fullHeight.has(current.id) && 'overflow-auto p-4',
           )}
         >
           <Section />

@@ -146,6 +146,8 @@ describe('AiGatewaySection', () => {
     expect(screen.getByText('acme')).toBeTruthy()
     expect(screen.getByText('model-a → model-b')).toBeTruthy()
     expect(screen.getByText('Catalog order')).toBeTruthy()
+    expect(screen.getByText('HttpError')).toBeTruthy()
+    expect(screen.getByText('1.8 s')).toBeTruthy()
   })
 
   it('saves a setting from More settings and can reset to the environment', async () => {
