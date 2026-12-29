@@ -628,3 +628,24 @@ routes:
   - route: GET /api/templates/agents/{id}/definition
     include: false
     reason: Used by the web app when a customer copies an agent template; not an assistant action
+  - route: GET /api/agent-builder/models
+    include: false
+    reason: A tenant admin's own AI models and their keys are managed in Settings only, never over MCP
+  - route: POST /api/agent-builder/models
+    include: false
+    reason: A tenant admin's own AI models and their keys are managed in Settings only, never over MCP
+  - route: PATCH /api/agent-builder/models/{id}
+    include: false
+    reason: A tenant admin's own AI models and their keys are managed in Settings only, never over MCP
+  - route: DELETE /api/agent-builder/models/{id}
+    include: false
+    reason: A tenant admin's own AI models and their keys are managed in Settings only, never over MCP
+  - route: POST /api/agent-builder/models/{id}/default
+    include: false
+    reason: A tenant admin's own AI models and their keys are managed in Settings only, never over MCP
+  - route: POST /api/agent-builder/models/clear-default
+    include: false
+    reason: A tenant admin's own AI models and their keys are managed in Settings only, never over MCP
+  - route: POST /api/agent-builder/models/{id}/test
+    include: false
+    reason: A tenant admin's own AI models and their keys are managed in Settings only, never over MCP

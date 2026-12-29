@@ -18,9 +18,12 @@ import {
   fromSettings,
   settingsPatch,
 } from './agentBuilderSettingsModel'
+import AgentOwnModels from './AgentOwnModels'
 import SettingsPageHeader from './SettingsPageHeader'
 
 interface Props {
+  /** Administrators can connect the account's own AI models. */
+  canManageModels?: boolean
   onBack: () => void
   /** Opens the existing roles screen (no separate role system for agents). */
   onOpenRoles?: () => void
@@ -33,7 +36,11 @@ interface Props {
  * only people with `manage` can change them (`can_change` from the server).
  * Agents may ask for more than these values, never less.
  */
-export default function AgentBuilderSettings({ onBack, onOpenRoles }: Props) {
+export default function AgentBuilderSettings({
+  canManageModels,
+  onBack,
+  onOpenRoles,
+}: Props) {
   const { t } = useLingui()
   const client = useQueryClient()
   const settings = useQuery({
@@ -228,6 +235,8 @@ export default function AgentBuilderSettings({ onBack, onOpenRoles }: Props) {
                   />
                 </div>
               ) : null}
+
+              {canManageModels ? <AgentOwnModels /> : null}
 
               {onOpenRoles ? (
                 <p className='text-13 text-gray-11'>

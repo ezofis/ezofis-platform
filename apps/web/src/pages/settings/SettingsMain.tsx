@@ -302,6 +302,7 @@ export default function SettingsMain() {
     return (
       <SettingsDetailShell>
         <AgentBuilderSettings
+          canManageModels={isAdmin}
           onBack={() => setActivePage('settings')}
           onOpenRoles={
             isAdmin ? () => setActivePage('roles-permissions') : undefined
