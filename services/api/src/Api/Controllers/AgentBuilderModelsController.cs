@@ -5,14 +5,13 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using SaaSApp.Api.AgentBuilder;
 using SaaSApp.Api.Services;
-using SaaSApp.Api.Services.Licensing;
 using SaaSApp.MultiTenancy;
 using SaaSApp.Security;
 
 namespace SaaSApp.Api.Controllers;
 
 /// <summary>
-/// A tenant administrator's own AI models for Agent Builder, on the Enterprise plan. The tenant always comes from the verified token, never from the request.
+/// A tenant administrator's own AI models for Agent Builder. The tenant always comes from the verified token, never from the request.
 /// The agents service stores the keys encrypted and never returns them; bodies are passed on as sent and are not logged here.
 /// </summary>
 [ApiController]
@@ -25,20 +24,17 @@ public sealed class AgentBuilderModelsController : ControllerBase
     private readonly IAgentBuilderClient _client;
     private readonly IOptions<AgentBuilderOptions> _options;
     private readonly ITenantProvider _tenant;
-    private readonly IOwnModelsPlan _plan;
     private readonly ILogger<AgentBuilderModelsController> _logger;
 
     public AgentBuilderModelsController(
         IAgentBuilderClient client,
         IOptions<AgentBuilderOptions> options,
         ITenantProvider tenant,
-        IOwnModelsPlan plan,
         ILogger<AgentBuilderModelsController> logger)
     {
         _client = client;
         _options = options;
         _tenant = tenant;
-        _plan = plan;
         _logger = logger;
     }
 
@@ -84,8 +80,6 @@ public sealed class AgentBuilderModelsController : ControllerBase
         var userId = AgentBuilderAuthorizer.UserId(User);
         if (userId == null)
             return Unauthorized();
-        if (!await _plan.IsIncludedAsync(tenantId, cancellationToken))
-            return StatusCode(StatusCodes.Status403Forbidden, new { error = "Your own AI models need the Enterprise plan." });
 
         var caller = new AgentBuilderCaller(
             tenantId, userId.Value.ToString("D"), IsStaff: false, [], HttpContext.TraceIdentifier, IsAdmin: true, AsTenantAdmin: true);

@@ -28,7 +28,6 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { getAuditStatus } from '@/api/v6/auditLogs'
 import { refreshUserSession } from '@/api/v6/auth'
 import { mcpApi, mcpKeys } from '@/api/v6/mcp'
-import Badge from '@/components/base/Badge'
 import { PLAYGROUND_URL } from '@/components/playground/ApiPlayground'
 import SandboxSettings from '@/features/sandbox/SandboxSettings'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
@@ -60,7 +59,6 @@ import {
   OPEN_SETTINGS_PAGE_EVENT,
   RESET_SETTINGS_VIEW_EVENT,
 } from './helpers/settingsNavigation'
-import useOwnModelsAllowed from './hooks/useOwnModelsAllowed'
 import useSettingsTopbar from './hooks/useSettingsTopbar'
 
 type SettingsItem = {
@@ -68,8 +66,6 @@ type SettingsItem = {
   href?: string
   icon: React.ElementType
   key: string
-  /** Shown but not openable, with the reason on it. */
-  lockedReason?: string
   /** One or more permission keys; visible if any match. */
   permissionKeys?: string[]
   title: string
@@ -151,7 +147,6 @@ const pickSettingsItems = (items: SettingsItem[], keys: string[]) =>
 export default function SettingsMain() {
   const session = authUserStore((state) => state.session)
   const isAdmin = isAdminRole(session?.role)
-  const ownModels = useOwnModelsAllowed(isAdmin)
   const sessionPermissions = session?.permissionKeys
   // The live answer from the API, so a role changed after sign-in shows up without signing in again.
   const mcpStatus = useQuery({
@@ -318,9 +313,7 @@ export default function SettingsMain() {
   }
 
   if (activePage === 'ai-models') {
-    // A direct link while the plan is still loading waits, then lands on the menu when it is not included.
-    if (isAdmin && ownModels.loading) return null
-    if (!isAdmin || !ownModels.allowed) {
+    if (!isAdmin) {
       return <SettingsLanding onOpenPage={setActivePage} />
     }
     return (
@@ -452,9 +445,8 @@ function SettingsLanding({
   })
   const sandboxStatus = useSandboxStore((state) => state.status)
   const openUpgrade = useSandboxStore((state) => state.openUpgrade)
-  // The account's own AI models: every administrator sees the card; it opens on the Enterprise plan.
+  // The account's own AI models: every administrator.
   const showAiModels = isAdmin
-  const ownModels = useOwnModelsAllowed(isAdmin)
   // Monitoring has its own card once Audit & Logs (the customer's log database) is on, as on the Dashboard.
   const auditStatus = useQuery({
     enabled: isAdmin,
@@ -511,7 +503,6 @@ function SettingsLanding({
         description: t`Connect your own AI service and choose the model your agents run on.`,
         icon: Bot,
         key: 'ai-models',
-        lockedReason: ownModels.allowed ? undefined : t`Enterprise plan`,
         title: t`AI Models`,
       },
       {
@@ -666,7 +657,6 @@ function SettingsLanding({
     sandboxStatus,
     sessionPermissions,
     showAiModels,
-    ownModels.allowed,
     showMonitoring,
     t,
   ])
@@ -755,8 +745,7 @@ function SettingsModuleCard({
 
   return (
     <button
-      className='group flex min-h-[88px] w-full items-start gap-4 rounded-[12px] border border-[var(--border-default)] bg-[var(--surface-primary)] px-6 py-5 text-left shadow-[var(--shadow-sm)] transition hover:border-[var(--primary-7)] hover:shadow-[var(--shadow-md)] active:scale-[0.99] disabled:pointer-events-none disabled:opacity-60'
-      disabled={Boolean(item.lockedReason)}
+      className='group flex min-h-[88px] w-full items-start gap-4 rounded-[12px] border border-[var(--border-default)] bg-[var(--surface-primary)] px-6 py-5 text-left shadow-[var(--shadow-sm)] transition hover:border-[var(--primary-7)] hover:shadow-[var(--shadow-md)] active:scale-[0.99]'
       type='button'
       onClick={() => onOpen(item)}
     >
@@ -767,9 +756,6 @@ function SettingsModuleCard({
       <span className='min-w-0 flex-1'>
         <span className='block text-sm leading-5 font-semibold text-[var(--text-primary)]'>
           {item.title}
-          {item.lockedReason && (
-            <Badge className='ml-2' color='gold' label={item.lockedReason} />
-          )}
         </span>
 
         <span className='mt-1 block text-xs leading-5 text-[var(--text-secondary)]'>

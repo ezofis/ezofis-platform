@@ -7,7 +7,6 @@ using Microsoft.Extensions.Logging.Abstractions;
 using SaaSApp.Api.AgentBuilder;
 using SaaSApp.Api.Controllers;
 using SaaSApp.Api.Services;
-using SaaSApp.Api.Services.Licensing;
 using SaaSApp.Security;
 using Xunit;
 using static SaaSApp.Api.Tests.AgentBuilderTestSupport;
@@ -16,15 +15,10 @@ namespace SaaSApp.Api.Tests;
 
 public sealed class AgentBuilderModelsTests
 {
-    private sealed class Plan(bool included) : IOwnModelsPlan
-    {
-        public Task<bool> IsIncludedAsync(Guid tenantId, CancellationToken cancellationToken) => Task.FromResult(included);
-    }
-
-    private static AgentBuilderModelsController Controller(RecordingClient client, FakeTenant? tenant = null, AgentBuilderOptions? options = null, bool enterprise = true)
+    private static AgentBuilderModelsController Controller(RecordingClient client, FakeTenant? tenant = null, AgentBuilderOptions? options = null)
     {
         var controller = new AgentBuilderModelsController(
-            client, Microsoft.Extensions.Options.Options.Create(options ?? Opts()), tenant ?? new FakeTenant(), new Plan(enterprise),
+            client, Microsoft.Extensions.Options.Options.Create(options ?? Opts()), tenant ?? new FakeTenant(),
             NullLogger<AgentBuilderModelsController>.Instance);
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = Principal() } };
         return controller;
@@ -55,17 +49,6 @@ public sealed class AgentBuilderModelsTests
         var client = new RecordingClient();
 
         var result = await Controller(client, new FakeTenant { Id = Guid.NewGuid() }).List(CancellationToken.None);
-
-        Assert.Equal(403, StatusOf(result));
-        Assert.Empty(client.Calls);
-    }
-
-    [Fact]
-    public async Task WithoutEnterprise_IsRefused_AndNothingIsCalled()
-    {
-        var client = new RecordingClient();
-
-        var result = await Controller(client, enterprise: false).List(CancellationToken.None);
 
         Assert.Equal(403, StatusOf(result));
         Assert.Empty(client.Calls);
