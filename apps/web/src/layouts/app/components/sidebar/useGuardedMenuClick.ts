@@ -6,8 +6,8 @@ import useLeaveGuardStore from '@/stores/useLeaveGuardStore'
 
 /**
  * Sidebar menu click with the unsaved-changes guard: when a builder has
- * unsaved changes the navigation waits for the LeaveGuardDialog. Re-clicking
- * Settings while on Settings returns to the main settings menu.
+ * unsaved changes the navigation waits for the LeaveGuardDialog. Settings in
+ * the menu always opens the main settings menu, not the last page viewed.
  */
 const useGuardedMenuClick = (route: Menu['route']) => {
   const navigate = useNavigate()
@@ -19,7 +19,7 @@ const useGuardedMenuClick = (route: Menu['route']) => {
     const isSettingsReclick = route === '/settings' && pathname === '/settings'
     const run = () => {
       sideEffects()
-      if (isSettingsReclick) resetSettingsView()
+      if (route === '/settings') resetSettingsView()
     }
 
     const { guard, requestLeave } = useLeaveGuardStore.getState()

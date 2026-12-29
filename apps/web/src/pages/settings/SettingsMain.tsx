@@ -167,6 +167,9 @@ export default function SettingsMain() {
     )
     // Short names people type for the configuration pages.
     if (linked === 'forms') return 'form-configuration'
+    if (linked === 'roles') return 'roles-permissions'
+    if (linked === 'users') return 'user-management'
+    if (linked === 'groups') return 'group-management'
     if (linked && SETTINGS_PAGES.has(linked)) return linked
     try {
       const stored = sessionStorage.getItem('ezofis_settings_state')

@@ -1324,12 +1324,15 @@ const Header: React.FC<HeaderProps> = ({
             </div>
 
             {/* Capped width with ellipsis; hover shows the full name in place. */}
-            <TruncatedExpandText
-              as='h1'
-              className='max-w-[12rem] min-w-[8rem] shrink-0 text-[15px] font-semibold tracking-tight text-gray-13 sm:max-w-[8.5rem] xl:max-w-[10rem] 2xl:max-w-[15rem]'
-              value={requestNo}
-              hoverExpand
-            />
+            {/* The wrapper keeps the number's width, so a short one leaves no gap. */}
+            <div className='max-w-[12rem] shrink-0 sm:max-w-[8.5rem] xl:max-w-[10rem] 2xl:max-w-[15rem]'>
+              <TruncatedExpandText
+                as='h1'
+                className='text-[15px] font-semibold tracking-tight text-gray-13'
+                value={requestNo}
+                hoverExpand
+              />
+            </div>
 
             {/* Next Request Icon + Info Icon (tight spacing) */}
             <div className='flex shrink-0 items-center gap-0.5'>

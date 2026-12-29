@@ -197,6 +197,8 @@ const GlobalSearch = () => {
     } catch {
       if (requestId !== requestIdRef.current) return
       applyCacheResults(trimmed)
+      // Tried: do not ask again on its own (Enter still does).
+      lastApiQueryRef.current = trimmed
     } finally {
       if (requestId === requestIdRef.current) {
         apiInFlightRef.current = false
@@ -235,7 +237,8 @@ const GlobalSearch = () => {
     }, CACHE_EMPTY_API_DEBOUNCE_MS)
 
     return () => window.clearTimeout(timer)
-  }, [query, opened, useDummyData])
+    // `loading`: text typed while a search was running is searched after it.
+  }, [query, opened, useDummyData, loading])
 
   const openAllResults = () => {
     const searchText = query.trim()
@@ -378,7 +381,13 @@ const GlobalSearch = () => {
   }
 
   const showIdle = !query.trim() && !loading
-  const showResults = !loading && Boolean(query.trim())
+  // Text not searched yet is still on its way: it has no results to report.
+  const isWaiting =
+    !useDummyData &&
+    Boolean(query.trim()) &&
+    query.trim().toLowerCase() !== lastApiQueryRef.current.toLowerCase()
+  const isBusy = loading || isWaiting
+  const showResults = !isBusy && Boolean(query.trim())
   const searchLabel = query.trim()
 
   return (
@@ -439,7 +448,7 @@ const GlobalSearch = () => {
           >
             <Icon name='lucide:search' />
           </button>
-          {loading && (
+          {isBusy && (
             <div className='absolute right-0 bottom-0 left-0 h-0.5 overflow-hidden rounded-b-lg bg-primary-3'>
               <div className='global-search-bar h-full w-1/3 bg-primary-9' />
             </div>
@@ -490,7 +499,7 @@ const GlobalSearch = () => {
                   </motion.div>
                 )}
 
-                {loading && (
+                {isBusy && (
                   <motion.div
                     animate={{ opacity: 1 }}
                     className='flex flex-col items-center justify-center gap-3 px-4 py-14'

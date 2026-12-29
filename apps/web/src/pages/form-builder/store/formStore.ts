@@ -1330,6 +1330,8 @@ export const useFormStore = create<FormStore>()(
           const noChoices = getFieldsWithoutChoices(state.panels)
           if (noChoices.length > 0) {
             notifications.show({
+              // The form is saved by now, so this stays until it has been read.
+              autoClose: false,
               color: 'orange',
               message: `Add choices to: ${noChoices.join(', ')}.`,
               title: 'Some lists have nothing to choose',

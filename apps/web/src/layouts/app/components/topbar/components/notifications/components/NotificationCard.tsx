@@ -76,7 +76,7 @@ const NotificationCard = ({
         <div className='flex items-start justify-between gap-2'>
           <p
             title={notification.title}
-            className={`group-hover:truncate-none truncate text-13 font-semibold transition-all group-hover:overflow-visible group-hover:whitespace-normal ${
+            className={`line-clamp-2 text-13 font-semibold break-words transition-all group-hover:line-clamp-none ${
               !notification.isRead ? 'text-gray-12' : 'text-gray-11'
             }`}
           >

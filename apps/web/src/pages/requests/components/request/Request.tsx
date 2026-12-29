@@ -94,6 +94,7 @@ import {
   extractWorkflowGeneral,
   extractWorkflowGraph,
   getActionsForActivity,
+  getGenericStageInfo,
   getStageNameFromWorkflow,
   getStageTrail,
   isAccountsPayableWorkflow,
@@ -3013,6 +3014,14 @@ const Request = ({
     currentAgentData?.decision || selectedItem?.decision,
   )
 
+  // The agent's own words on why, when it gave any.
+  const mismatchReason = String(
+    currentAgentData?.reason ||
+      currentAgentData?.decision_reason ||
+      currentAgentData?.po_matching?.reason ||
+      '',
+  ).trim()
+
   const handleMoveNext = async (
     action: string,
     prompted?: ActionPromptResult,
@@ -3644,7 +3653,13 @@ const Request = ({
   const agentDecision = currentAgentData?.decision || selectedItem?.decision
 
   let finalStatusBadge = ''
-  if (agentDecision) {
+  // Ended on a Rejected step: that outcome matters more than the agent's verdict.
+  if (
+    getGenericStageInfo(rawWorkflowData || selectedWorkflow, stageRow)
+      .isRejected
+  ) {
+    finalStatusBadge = 'Rejected'
+  } else if (agentDecision) {
     const decUpper = String(agentDecision).toUpperCase()
     if (decUpper === 'APPROVED') {
       finalStatusBadge = 'Approved'
@@ -4141,7 +4156,12 @@ const Request = ({
           opened={!!pendingPrompt}
           warning={
             isMismatch && isForwardAction(pendingPrompt.action)
-              ? t`This invoice does not match its purchase order.`
+              ? [
+                  t`This invoice does not match its purchase order.`,
+                  mismatchReason,
+                ]
+                  .filter(Boolean)
+                  .join(' ')
               : undefined
           }
           onCancel={() => setPendingPrompt(null)}
