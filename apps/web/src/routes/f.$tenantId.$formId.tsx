@@ -7,16 +7,25 @@ type PublicFormSearch = {
   title?: string
 }
 
-/** A form's shared link (no sign-in). Embed code opens it with embed=1. */
+/** The router turns values like 1 into numbers; read those as they are in the address. */
+const asText = (value: unknown, name: string) => {
+  if (typeof value === 'string') return value
+  if (value === undefined || value === null) return undefined
+  return (
+    new URLSearchParams(globalThis.location?.search).get(name) ?? String(value)
+  )
+}
+
+/** A form's shared link (no EZOFIS sign-in). Embed code opens it with embed=1. */
 export const Route = createFileRoute('/f/$tenantId/$formId')({
   component: RouteComponent,
   staticData: {
     pageTitle: 'Form',
   },
   validateSearch: (search: Record<string, unknown>): PublicFormSearch => ({
-    embed: typeof search.embed === 'string' ? search.embed : undefined,
-    k: typeof search.k === 'string' ? search.k : undefined,
-    title: typeof search.title === 'string' ? search.title : undefined,
+    embed: asText(search.embed, 'embed'),
+    k: asText(search.k, 'k'),
+    title: asText(search.title, 'title'),
   }),
 })
 

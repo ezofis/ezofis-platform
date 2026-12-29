@@ -2687,7 +2687,13 @@ const FormEntriesPage = () => {
         id: 'modifiedBy',
         label: t`Modified By`,
         size: 180,
-        renderCell: (row: any) => userCell(row.modifiedBy),
+        // Saved as the form's owner; "-" until someone here really changes it.
+        renderCell: (row: any) =>
+          cameFrom(row) && row.modifiedAt === row.createdAt ? (
+            <span className='text-gray-10'>-</span>
+          ) : (
+            userCell(row.modifiedBy)
+          ),
       },
       {
         id: 'modifiedAt',
@@ -3751,14 +3757,16 @@ const FormEntriesPage = () => {
             onChange={(val) => setTabValue(val || 'Browse')}
           >
             <Tab label={t`Browse (${entries.length})`} value='Browse' />
-            <Tab
-              value='Trash'
-              label={
-                fetchedTrashEntries
-                  ? t`Trash (${trashEntries.length})`
-                  : t`Trash`
-              }
-            />
+            {!isWorkflowForm && (
+              <Tab
+                value='Trash'
+                label={
+                  fetchedTrashEntries
+                    ? t`Trash (${trashEntries.length})`
+                    : t`Trash`
+                }
+              />
+            )}
           </Tabs>
         </div>
 

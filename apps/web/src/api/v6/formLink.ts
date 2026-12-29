@@ -139,6 +139,7 @@ export const sendPublicFile = async (
   fieldId: string,
   file: File,
 ) => {
+  const config = publicConfig(link)
   const body = new FormData()
   body.append('file', file)
   body.append('fieldId', fieldId)
@@ -147,7 +148,11 @@ export const sendPublicFile = async (
       publicUrl(link, '/files'),
       body,
       // Two files can go up at the same time.
-      { ...publicConfig(link), skipCancellation: true },
+      {
+        ...config,
+        headers: { ...config.headers, 'Content-Type': 'multipart/form-data' },
+        skipCancellation: true,
+      },
     )
   ).data
 }
