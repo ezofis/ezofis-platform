@@ -135,7 +135,7 @@ const FormVisitorSignIn = ({
   }
 
   return (
-    <div className='mx-auto flex w-full max-w-sm flex-col gap-4 py-6'>
+    <div className='mx-auto flex w-full max-w-sm flex-col gap-4 text-left'>
       <div className='flex flex-col items-center gap-2 text-center'>
         <span className='flex size-12 items-center justify-center rounded-full bg-primary-3 text-primary-11'>
           <Icon

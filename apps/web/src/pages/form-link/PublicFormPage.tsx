@@ -177,19 +177,27 @@ const PublicFormPage = ({
     <div
       className={cn(
         'flex min-h-dvh w-full flex-col gap-5',
-        embed ? 'bg-transparent' : 'bg-surface px-4 py-5 sm:px-8 sm:py-6',
+        embed ? 'bg-transparent p-3' : 'bg-surface px-4 py-5 sm:px-8 sm:py-6',
       )}
     >
       {children}
     </div>
   )
 
+  /** Sign-in and messages: everything in the middle of the screen. */
+  const centered = (children: React.ReactNode) =>
+    frame(
+      <div className='flex flex-1 flex-col items-center justify-center gap-5 py-6 text-center'>
+        {children}
+      </div>,
+    )
+
   if (query.isLoading) {
     return <PageLoader />
   }
 
   if (query.isError || !form) {
-    return frame(
+    return centered(
       <EmptyState
         icon='lucide:link-2-off'
         title={t`This link does not work`}
@@ -212,7 +220,7 @@ const PublicFormPage = ({
   ) : null
 
   if (form.closed || closedNow) {
-    return frame(
+    return centered(
       <>
         {title}
         <EmptyState
@@ -229,7 +237,7 @@ const PublicFormPage = ({
   }
 
   if (form.needsSignIn) {
-    return frame(
+    return centered(
       <>
         {title}
         <FormVisitorSignIn
@@ -243,8 +251,8 @@ const PublicFormPage = ({
   }
 
   if (sent) {
-    return frame(
-      <div className='flex flex-col items-center gap-4 py-10 text-center'>
+    return centered(
+      <>
         <EmptyState
           icon='lucide:circle-check'
           title={t`Sent`}
@@ -257,7 +265,7 @@ const PublicFormPage = ({
           variant='outline'
           onClick={fillAgain}
         />
-      </div>,
+      </>,
     )
   }
 
@@ -282,20 +290,23 @@ const PublicFormPage = ({
         </div>
       ) : null}
       {source && source.panels.length > 0 ? (
-        <WorkflowFormRenderer
-          formModel={model}
-          formRules={source.formRules}
-          hasAttemptedSubmit={attempted}
-          layout={source.layout}
-          panels={source.panels}
-          // File fields only show a picker when a folder is set; the server picks the real one.
-          repositoryId={form.takesFiles ? 'form-link' : undefined}
-          disableOwnScroll
-          onFieldChange={(fieldId, value) =>
-            setModel((prev) => ({ ...prev, [fieldId]: value }))
-          }
-          onRequestUpload={upload}
-        />
+        // Takes back the renderer's own padding, so the form lines up with the title and Send.
+        <div className='-m-3 [&_[data-form-fields]]:max-w-none'>
+          <WorkflowFormRenderer
+            formModel={model}
+            formRules={source.formRules}
+            hasAttemptedSubmit={attempted}
+            layout={source.layout}
+            panels={source.panels}
+            // File fields only show a picker when a folder is set; the server picks the real one.
+            repositoryId={form.takesFiles ? 'form-link' : undefined}
+            disableOwnScroll
+            onFieldChange={(fieldId, value) =>
+              setModel((prev) => ({ ...prev, [fieldId]: value }))
+            }
+            onRequestUpload={upload}
+          />
+        </div>
       ) : (
         <p className='text-13 text-gray-10'>
           <Trans>This form has no fields yet.</Trans>
