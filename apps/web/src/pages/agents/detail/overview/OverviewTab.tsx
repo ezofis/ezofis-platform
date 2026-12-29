@@ -15,6 +15,9 @@ import { overviewHeading, overviewSection, overviewText } from './sectionStyle'
 import SeeHowItWorks from './SeeHowItWorks'
 import StarterUpdate from './StarterUpdate'
 
+// Hidden until customers' own models can be picked: the list only has ours.
+const SHOW_MODEL_PICKER = false
+
 /** First tab: what the agent is and where it stands, next to the "See how it works" panel. */
 export default function OverviewTab() {
   const { t } = useLingui()
@@ -166,7 +169,7 @@ export default function OverviewTab() {
         {can('edit') ? <AgentType /> : null}
         {can('edit') ? <FollowUpLimit /> : null}
         {can('edit') ? <ReadingLimit /> : null}
-        <AgentModel />
+        {SHOW_MODEL_PICKER ? <AgentModel /> : null}
 
         <ManageAgent
           can={can}
