@@ -44,6 +44,12 @@ public interface IPortalRecords
 
     /// <summary>The owner of the only portal with this number in the organization; null when none or several have it.</summary>
     Task<Guid?> FindOwnerAsync(Guid tenantId, long number, CancellationToken cancellationToken = default);
+
+    /// <summary>The owner of the portal with this key and number in the organization; null when there is none.</summary>
+    Task<Guid?> FindOwnerByKeyAsync(Guid tenantId, Guid key, long number, CancellationToken cancellationToken = default);
+
+    /// <summary>The key a visitor must present for this portal; null when its number is still enough.</summary>
+    Task<Guid?> RequiredKeyAsync(Guid tenantId, Guid ownerUserId, long number, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Portal building (design 9.3). Who may call is decided by the controller; every call is scoped to a tenant.</summary>
@@ -51,6 +57,8 @@ public sealed class PortalService : IPortalRecords
 {
     private const int MaxPages = 50;
     private const int MaxText = 20_000;
+    /// <summary>Record setting: the portal opens only by its key, never by its number. Off on portals made before it.</summary>
+    private const string SecureLink = "secureLink";
     private static readonly TimeSpan PreviewFor = TimeSpan.FromHours(1);
     private static readonly string[] Audiences = ["public", "signed_in", "portal_users"];
 
@@ -143,6 +151,7 @@ public sealed class PortalService : IPortalRecords
         var now = _time.GetUtcNow().ToString("O");
         record["name"] = name;
         record["isDeleted"] = false;
+        record[SecureLink] = true;
         record["createdAt"] = now;
         record["createdBy"] = actor.UserId.ToString();
         record["createdByEmail"] = actor.Email ?? "";
@@ -335,7 +344,9 @@ public sealed class PortalService : IPortalRecords
         var row = await RequireAsync(actor.TenantId, portalId, ct);
         var expires = _time.GetUtcNow().Add(PreviewFor);
         var token = $"{expires.ToUnixTimeSeconds()}.{Sign(row.TenantId, row.OwnerUserId, row.Number, expires.ToUnixTimeSeconds())}";
-        return new JsonObject { ["url"] = $"{Url(row, (await SharedNumbersAsync(actor.TenantId, ct)).Contains(row.Number))}&preview={token}", ["expires_at"] = expires.ToString("O") };
+        var url = Url(row, (await SharedNumbersAsync(actor.TenantId, ct)).Contains(row.Number));
+        url += $"{(url.Contains('?') ? '&' : '?')}preview={token}";
+        return new JsonObject { ["url"] = url, ["expires_at"] = expires.ToString("O") };
     }
 
     /// <summary>
@@ -351,7 +362,19 @@ public sealed class PortalService : IPortalRecords
         if (ownerUserId == null)
             return null;
         var row = (await _store.ListAsync(tenantId, ownerUserId, ct)).FirstOrDefault(r => r.Number == number);
-        if (row == null || (!row.IsPublished && !ValidPreview(row, preview)))
+        return row == null || RequiresKey(row) ? null : Public(row, preview);
+    }
+
+    /// <summary>The same read by the portal's key, which names the organization too.</summary>
+    public async Task<JsonObject?> GetPublicByKeyAsync(Guid key, string? preview, CancellationToken ct)
+    {
+        var row = key == Guid.Empty ? null : await _store.FindByKeyAsync(key, ct);
+        return row == null ? null : Public(row, preview);
+    }
+
+    private JsonObject? Public(PortalRow row, string? preview)
+    {
+        if (!row.IsPublished && !ValidPreview(row, preview))
             return null;
 
         var record = ParseRecord(row);
@@ -404,6 +427,22 @@ public sealed class PortalService : IPortalRecords
         var owners = await _store.OwnersOfNumberAsync(tenantId, number, cancellationToken);
         return owners.Count == 1 ? owners[0] : null;
     }
+
+    public async Task<Guid?> FindOwnerByKeyAsync(Guid tenantId, Guid key, long number, CancellationToken cancellationToken = default)
+    {
+        var row = await _store.FindByKeyAsync(key, cancellationToken);
+        return row != null && row.TenantId == tenantId && row.Number == number ? row.OwnerUserId : null;
+    }
+
+    public async Task<Guid?> RequiredKeyAsync(Guid tenantId, Guid ownerUserId, long number, CancellationToken cancellationToken = default)
+    {
+        await _store.EnsureMigratedAsync(tenantId, false, cancellationToken);
+        var row = (await _store.ListAsync(tenantId, ownerUserId, cancellationToken)).FirstOrDefault(r => r.Number == number);
+        return row != null && RequiresKey(row) ? row.PortalId : null;
+    }
+
+    private static bool RequiresKey(PortalRow row) =>
+        ParseRecord(row)[SecureLink] is JsonValue value && value.TryGetValue<bool>(out var on) && on;
 
     public async Task<string?> GetOwnerJsonAsync(Guid tenantId, Guid ownerUserId, CancellationToken cancellationToken = default)
     {
@@ -663,6 +702,8 @@ public sealed class PortalService : IPortalRecords
         var baseUrl = _configuration["RepositoryShare:FrontendBaseUrl"]?.Trim().TrimEnd('/');
         if (string.IsNullOrEmpty(baseUrl))
             baseUrl = "https://cloud.ezofis.com";
+        if (RequiresKey(row))
+            return $"{baseUrl}/portals/{row.PortalId}";
         var url = $"{baseUrl}/portals/{row.Number}?tenantId={row.TenantId}";
         return sharedNumber ? $"{url}&userId={row.OwnerUserId}" : url;
     }

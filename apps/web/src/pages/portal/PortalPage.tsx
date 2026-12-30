@@ -387,15 +387,18 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     if (!isNewSubmissionOnly || !session || !portal || view !== 'home') return
     let cancelled = false
     setDraftsState((state) => ({ ...state, error: '', loading: true }))
-    void listWorkflowRequestDrafts({ portalId }).then((result) => {
-      if (cancelled) return
-      // Only drafts of workflows this portal still offers
-      const offered = new Set(portal.workflows.map((wf) => String(wf.id)))
-      setDrafts(
-        result.data.filter((draft) => offered.has(String(draft.workflowId))),
-      )
-      setDraftsState({ error: result.error, loaded: true, loading: false })
-    })
+    // Drafts are kept under the portal's number, so changing its link keeps them
+    void listWorkflowRequestDrafts({ portalId: String(portal.id) }).then(
+      (result) => {
+        if (cancelled) return
+        // Only drafts of workflows this portal still offers
+        const offered = new Set(portal.workflows.map((wf) => String(wf.id)))
+        setDrafts(
+          result.data.filter((draft) => offered.has(String(draft.workflowId))),
+        )
+        setDraftsState({ error: result.error, loaded: true, loading: false })
+      },
+    )
     return () => {
       cancelled = true
     }
@@ -616,7 +619,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
         canTrackSubmissions={!isNewSubmissionOnly}
         draftId={wizardDraftId}
         key={wizardRun}
-        portalId={portalId}
+        portalId={String(portal.id)}
         viewFormat={portal?.workflowViewFormat}
         workflowId={selectedWorkflowId}
         workflowName={selectedWorkflowName}

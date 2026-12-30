@@ -101,6 +101,7 @@ describe('getClassicRedirectTarget', () => {
     '/workflows/builder/12',
     '/workflows/7/3/12',
     '/portals/7/1',
+    '/portals/6f1c2a9e-4b7d-4c1a-9a53-2f0d8e7b5c41',
     '/acme',
   ])('keeps %s on V6 for V6 and signed-out users', (path) => {
     expect(getClassicRedirectTarget(at(path), null)).toBeNull()

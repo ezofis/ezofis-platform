@@ -169,6 +169,7 @@ export default function PortalLogin({
       : new URLSearchParams(window.location.search)
   const masterIds = {
     portalId: portal.id,
+    portalKey: portal.linkKey,
     portalOwnerId: portalOwnerId || urlParams.get('userId') || undefined,
     tenantId: portal.tenantId || urlParams.get('tenantId') || '',
   }

@@ -1,8 +1,8 @@
 import type { ApiPortalLink, PortalIds } from '@/api/v6/portals'
 import {
-  getPortalPublicUrl,
+  getPortalShareUrl,
+  keyInLink,
   linkNamesOwner,
-  publicLinkIds,
 } from '@/pages/settings/helpers/portalConfigStorage'
 
 export type PortalShareLink = { id: string; name: string; url: string }
@@ -21,9 +21,9 @@ export const portalLinksForWorkflow = (
     .map((portal) => ({
       id: String(portal.number),
       name: portal.name || String(portal.number),
-      url: getPortalPublicUrl(
-        portal.number,
-        publicLinkIds(ids, linkNamesOwner(portal.url)),
-      ),
+      url: getPortalShareUrl(portal.number, ids, {
+        key: keyInLink(portal.url),
+        ownerInLink: linkNamesOwner(portal.url),
+      }),
     }))
 }

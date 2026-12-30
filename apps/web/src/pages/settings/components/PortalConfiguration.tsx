@@ -44,13 +44,12 @@ import {
   applyLoginType,
   deletePortalConfig,
   emptyPortalConfig,
-  getPortalPublicUrl,
+  getPortalShareUrl,
   listPortalConfigs,
   nextPortalId,
   type PortalBrandingSnapshot,
   type PortalConfig,
   type PortalLoginType,
-  publicLinkIds,
   savePortalConfig,
   toLandingPageMode,
   toWorkflowViewFormat,
@@ -471,13 +470,11 @@ export default function PortalConfiguration({
 
   const copyPortalUrl = useCallback(
     async (id: number | string) => {
-      const ownerInLink = portals.find(
-        (portal) => String(portal.id) === String(id),
-      )?.ownerInLink
-      const url = getPortalPublicUrl(
-        id,
-        publicLinkIds(portalJsonIds, ownerInLink),
-      )
+      const saved = portals.find((portal) => String(portal.id) === String(id))
+      const url = getPortalShareUrl(id, portalJsonIds, {
+        key: saved?.linkKey,
+        ownerInLink: saved?.ownerInLink,
+      })
       try {
         await navigator.clipboard.writeText(url)
         showToast({ message: t`Portal URL copied`, variant: 'success' })
@@ -616,10 +613,10 @@ export default function PortalConfiguration({
                   label={t`Open portal`}
                   onClick={() =>
                     window.open(
-                      getPortalPublicUrl(
-                        portal.id,
-                        publicLinkIds(portalJsonIds, portal.ownerInLink),
-                      ),
+                      getPortalShareUrl(portal.id, portalJsonIds, {
+                        key: portal.linkKey,
+                        ownerInLink: portal.ownerInLink,
+                      }),
                       '_blank',
                       'noopener',
                     )
@@ -687,13 +684,11 @@ export default function PortalConfiguration({
         draftPortal={draftPortal}
         editingPortalId={editingPortalId}
         isSaving={isSaving}
+        publicUrlIds={portalJsonIds}
+        savedPortal={portals.find((portal) => portal.id === editingPortalId)}
         previewPortalId={
           editingPortalId || draftPortal.id || nextPortalId(portals)
         }
-        publicUrlIds={publicLinkIds(
-          portalJsonIds,
-          portals.find((portal) => portal.id === editingPortalId)?.ownerInLink,
-        )}
         onBack={() => setActiveStep((step: number) => Math.max(step - 1, 0))}
         onBackToSettings={onBack}
         onCancel={() => setIsSetupOpen(false)}
@@ -827,6 +822,7 @@ function PortalSetup({
   isSaving,
   previewPortalId,
   publicUrlIds,
+  savedPortal,
   onBack,
   onBackToSettings,
   onCancel,
@@ -841,6 +837,8 @@ function PortalSetup({
   isSaving: boolean
   previewPortalId: number
   publicUrlIds: { tenantId?: string; userId?: string }
+  // The portal as last saved, so the link shown is the one that works now
+  savedPortal?: PortalConfig
   onBack: () => void
   onBackToSettings?: () => void
   onCancel: () => void
@@ -900,7 +898,10 @@ function PortalSetup({
 
   // The server numbers a new portal, so its link exists once it is saved
   const portalPublicUrl = editingPortalId
-    ? getPortalPublicUrl(previewPortalId, publicUrlIds)
+    ? getPortalShareUrl(previewPortalId, publicUrlIds, {
+        key: savedPortal?.linkKey,
+        ownerInLink: savedPortal?.ownerInLink,
+      })
     : ''
 
   const workflowOptions = useMemo(() => {
@@ -1549,6 +1550,16 @@ function PortalSetup({
                     }
                   />
                 </div>
+              </AnimateFadeIn>
+              <AnimateFadeIn delay={0.2}>
+                <InputCheckbox
+                  checked={draftPortal.secureLink}
+                  description={t`The portal opens only with a hard-to-guess link. Older numbered links stop working.`}
+                  label={t`Secure link`}
+                  onChange={(checked) =>
+                    onChange({ ...draftPortal, secureLink: Boolean(checked) })
+                  }
+                />
               </AnimateFadeIn>
             </SettingsFormSection>
           </AnimateFadeIn>

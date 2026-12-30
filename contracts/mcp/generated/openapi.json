@@ -23912,7 +23912,7 @@
         "tags": [
           "Portals"
         ],
-        "summary": "One published portal, without sign-in: the public page reads it with the ids in the portal link.",
+        "summary": "One published portal, without sign-in: the public page reads it with the key (or the ids) in the portal link.",
         "parameters": [
           {
             "name": "tenantId",
@@ -23943,6 +23943,14 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -61377,6 +61385,11 @@
           "email": {
             "type": "string",
             "nullable": true
+          },
+          "portalKey": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -61399,6 +61412,11 @@
           },
           "otp": {
             "type": "string",
+            "nullable": true
+          },
+          "portalKey": {
+            "type": "string",
+            "format": "uuid",
             "nullable": true
           }
         },
@@ -61485,6 +61503,11 @@
           "username": {
             "type": "string",
             "nullable": true
+          },
+          "portalKey": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -61508,6 +61531,11 @@
           "otp": {
             "type": "string",
             "nullable": true
+          },
+          "portalKey": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -61530,6 +61558,11 @@
           },
           "password": {
             "type": "string",
+            "nullable": true
+          },
+          "portalKey": {
+            "type": "string",
+            "format": "uuid",
             "nullable": true
           }
         },

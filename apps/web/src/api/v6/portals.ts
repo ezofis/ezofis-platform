@@ -19,6 +19,8 @@ export type ApiPortalLink = {
 }
 
 export type PortalIds = {
+  // The hard-to-guess key of a secure link; it names the portal and its tenant
+  key?: string
   tenantId?: string
   userId?: string
 }
@@ -139,12 +141,14 @@ export const getPublicPortal = (
     {
       headers: ids.tenantId ? { 'X-Tenant-Id': ids.tenantId } : undefined,
       method: 'GET',
-      params: {
-        portalId,
-        preview,
-        tenantId: ids.tenantId,
-        userId: ids.userId || undefined,
-      },
+      params: ids.key
+        ? { key: ids.key, preview }
+        : {
+            portalId,
+            preview,
+            tenantId: ids.tenantId,
+            userId: ids.userId || undefined,
+          },
       url: `${PORTALS_URL}/public`,
     },
     'Failed to load the portal',

@@ -58,6 +58,9 @@ public interface IPortalStore
 
     Task<PortalRow?> GetAsync(Guid tenantId, Guid portalId, CancellationToken cancellationToken);
 
+    /// <summary>A portal that is not deleted, in any organization: the key in a public link is all a visitor has.</summary>
+    Task<PortalRow?> FindByKeyAsync(Guid portalId, CancellationToken cancellationToken);
+
     /// <summary>Inserts with the next free number of the organization. Throws <c>slug_taken</c>.</summary>
     Task<PortalRow> InsertAsync(PortalRow row, Func<long, string> recordFor, CancellationToken cancellationToken);
 
