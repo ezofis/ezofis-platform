@@ -63,6 +63,7 @@ export interface FormStore {
   isLeftSidebarCollapsed: boolean
   isPreviewOpen: boolean
   isPublishOpen: boolean
+  isShareOpen: boolean
   isSidebarOpen: boolean
   lastAddedPanelId: string | null
   layout: FormLayout
@@ -141,6 +142,8 @@ export interface FormStore {
   setRules: (rules: V5CalculationRule[]) => void
   setSchedule: (start?: string, end?: string) => void
   setSelectionType: (type: 'general' | 'question') => void
+  /** Share uses the right pane, so it takes the place of the settings. */
+  setShareOpen: (open: boolean) => void
   setSidebarOpen: (open: boolean) => void
   setSidebarView: (view: 'explorer' | 'fields') => void
   setSuperUser: (users: string[]) => void
@@ -709,6 +712,7 @@ const initialState = {
   isLeftSidebarCollapsed: false,
   isPreviewOpen: false,
   isPublishOpen: false,
+  isShareOpen: false,
   isSidebarOpen: false,
   lastAddedPanelId: null,
   layout: 'CLASSIC' as FormLayout,
@@ -1146,6 +1150,7 @@ export const useFormStore = create<FormStore>()(
           hubLinkIds: normalized.settings?.hubLinkIds || [],
           isPreviewOpen: false,
           isPublishOpen: false,
+          isShareOpen: false,
           isSidebarOpen: false,
           layout: mapV5LayoutToV6(genSettings.layout),
           name: genSettings.name || data.name || 'Untitled Form',
@@ -1264,6 +1269,7 @@ export const useFormStore = create<FormStore>()(
           if (isPublished) {
             set({
               activeQuestionId: missing[0].fieldId,
+              isShareOpen: false,
               isSidebarOpen: true,
               selectionType: 'question',
             })
@@ -1460,8 +1466,17 @@ export const useFormStore = create<FormStore>()(
           scheduleStart: scheduleStart ?? '',
         }),
       setSelectionType: (selectionType) => set({ selectionType }),
+      setShareOpen: (isShareOpen) =>
+        set(
+          isShareOpen ? { isShareOpen, isSidebarOpen: false } : { isShareOpen },
+        ),
       // Sidebar Actions
-      setSidebarOpen: (isSidebarOpen) => set({ isSidebarOpen }),
+      setSidebarOpen: (isSidebarOpen) =>
+        set(
+          isSidebarOpen
+            ? { isShareOpen: false, isSidebarOpen }
+            : { isSidebarOpen },
+        ),
 
       setSidebarView: (sidebarView) => set({ sidebarView }),
 
@@ -1487,6 +1502,7 @@ export const useFormStore = create<FormStore>()(
           historyPast: _historyPast,
           isPreviewOpen: _isPreviewOpen,
           isPublishOpen: _isPublishOpen,
+          isShareOpen: _isShareOpen,
           isSidebarOpen: _isSidebarOpen,
           ...rest
         } = state

@@ -46,6 +46,7 @@ import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
+import Drawer from '@/components/base/Drawer'
 import Modal from '@/components/base/Modal'
 import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
@@ -55,9 +56,9 @@ import showToast from '@/components/base/toast/showToast'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
 import CustomFilter from '@/components/common/CustomFilter'
 import CalculatedFieldInput from '@/pages/form-builder/components/common/CalculatedFieldInput'
-import FormShareModal, {
+import FormSharePanel, {
   isShareFileField,
-} from '@/pages/form-builder/components/common/FormShareModal'
+} from '@/pages/form-builder/components/common/FormSharePanel'
 import {
   LegacyInlineFieldRenderer,
   RuntimeMatrixField,
@@ -4056,14 +4057,21 @@ const FormEntriesPage = () => {
         )}
       </Modal>
       {formId && (
-        <FormShareModal
-          formId={String(formId)}
-          formName={formName}
-          hasFileFields={fields.some(isShareFileField)}
-          isPublished={!isDraftForm}
+        <Drawer
           opened={isShareOpen}
+          width={440}
           onClose={() => setIsShareOpen(false)}
-        />
+        >
+          <div className='h-[calc(100dvh-16px)]'>
+            <FormSharePanel
+              formId={String(formId)}
+              formName={formName}
+              hasFileFields={fields.some(isShareFileField)}
+              isPublished={!isDraftForm}
+              onClose={() => setIsShareOpen(false)}
+            />
+          </div>
+        </Drawer>
       )}
     </div>
   )
