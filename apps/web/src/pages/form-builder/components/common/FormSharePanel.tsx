@@ -22,6 +22,7 @@ import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
 import showToast from '@/components/base/toast/showToast'
+import PageLoader from '@/components/common/PageLoader'
 import {
   buildEmbedCode,
   type EmbedKind,
@@ -183,7 +184,7 @@ const FormSharePanel = ({
             variant='orange'
           />
         ) : query.isLoading ? (
-          <p className='text-13 text-gray-10'>{t`Loading…`}</p>
+          <PageLoader />
         ) : query.isError || !link ? (
           <>
             <Alert
