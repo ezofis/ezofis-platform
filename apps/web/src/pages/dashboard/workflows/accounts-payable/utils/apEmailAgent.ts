@@ -79,7 +79,7 @@ export const applyEmailAgentSettings = <T>(
         ...rest,
         initiateBy: ['USER'],
         initiateMode: 'MANUAL',
-        label: 'Manual User',
+        label: 'Human task',
         toolType: 'manual_user',
       }
       continue

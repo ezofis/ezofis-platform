@@ -163,7 +163,11 @@ const PushToAppDialog = () => {
               <div className='pp-info'>
                 <span className='dot'>!</span>
                 <div>
-                  <b>{t`Replaces the copy in App`}</b>
+                  <b>
+                    {items?.some((it) => it.isMain && it.isNew)
+                      ? t`Adds it to App`
+                      : t`Replaces the copy in App`}
+                  </b>
                   <span>{t`Only setup moves. Documents and requests in App are kept.`}</span>{' '}
                   {hasNewTable && (
                     <span>{t`A new table arrives empty. Add or import its rows in App under Tables in the side menu.`}</span>

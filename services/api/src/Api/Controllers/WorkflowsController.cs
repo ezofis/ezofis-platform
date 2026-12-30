@@ -1625,6 +1625,7 @@ public sealed partial class WorkflowsController : ControllerBase
     /// </summary>
     [PublicApi]
     [HttpPost("{id:guid}/start")]
+    [SaaSApp.Api.Services.AuditLog.AuditRequest("submitted")]
     [Consumes("multipart/form-data")]
     [ProducesResponseType(typeof(StartWorkflowCommandResult), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -1677,6 +1678,7 @@ public sealed partial class WorkflowsController : ControllerBase
     /// </summary>
     [PublicApi]
     [HttpPost("{id:guid}/start/json")]
+    [SaaSApp.Api.Services.AuditLog.AuditRequest("submitted")]
     [Consumes("application/json")]
     [ProducesResponseType(typeof(StartWorkflowCommandResult), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -2291,6 +2293,7 @@ public sealed partial class WorkflowsController : ControllerBase
     /// Send multipart: file, repositoryId, metadata (JSON fields), optional transactionId.
     /// </summary>
     [HttpPost("{workflowId:guid}/instances/{instanceId:guid}/attachments")]
+    [SaaSApp.Api.Services.AuditLog.AuditRequest("uploaded")]
     [Consumes("multipart/form-data")]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]
@@ -2785,6 +2788,7 @@ public sealed partial class WorkflowsController : ControllerBase
     /// <summary>Move workflow instance to the next step/stage.</summary>
     [PublicApi]
     [HttpPost("instances/{instanceId:guid}/move-next")]
+    [SaaSApp.Api.Services.AuditLog.AuditRequest]
     [ProducesResponseType(typeof(MoveToNextStepCommandResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> MoveToNextStep(Guid instanceId, [FromBody] MoveToNextStepRequest request, CancellationToken cancellationToken)
@@ -2878,6 +2882,7 @@ public sealed partial class WorkflowsController : ControllerBase
     /// Bulk move-next: pass comma-separated instance ids, activityId and review. No formData — moves tickets only.
     /// </summary>
     [HttpPost("instances/bulk-move-next")]
+    [SaaSApp.Api.Services.AuditLog.AuditRequest]
     [ProducesResponseType(typeof(BulkMoveToNextStepCommandResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> BulkMoveToNextStep(
@@ -2910,6 +2915,7 @@ public sealed partial class WorkflowsController : ControllerBase
 
     /// <summary>Perform a custom action on workflow (Approve, Reject, Hold, Resume, Cancel, etc.).</summary>
     [HttpPost("instances/{instanceId:guid}/actions")]
+    [SaaSApp.Api.Services.AuditLog.AuditRequest]
     [ProducesResponseType(typeof(PerformActionCommandResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> PerformAction(Guid instanceId, [FromBody] PerformActionRequest request, CancellationToken cancellationToken)

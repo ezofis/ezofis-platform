@@ -1,10 +1,12 @@
 import formApi from '@/api/form/form'
+import { saveDashboardSchema } from '@/api/v6/dashboard'
 import workflowApi from '@/api/workflow/workflow'
 import {
   findFormIdByName,
   findWorkflowIdByName,
 } from '@/pages/dashboard/workflows/accounts-payable/utils/findExistingSetupItems'
 import authUserStore from '@/stores/authUserStore'
+import { promptOnlySchema } from './documentApprovalDashboard'
 import documentApprovalPayloads from './documentApprovalPayloads.json'
 
 const replaceTokens = (
@@ -42,6 +44,22 @@ const readCreatedFormId = (data: unknown) => {
     if (typeof id === 'string' || typeof id === 'number') return String(id)
   }
   return ''
+}
+
+// Setup carries on if this fails: the dashboard falls back to the same prompt
+const saveDashboardPrompt = async () => {
+  const workflowId = await findWorkflowIdByName(
+    documentApprovalPayloads.workflowPayload.settings.general.name,
+  )
+  if (!workflowId) return
+
+  const schema = promptOnlySchema(String(workflowId))
+  await saveDashboardSchema({
+    dashboard_json: schema,
+    dashboard_result: schema,
+    tenantId: authUserStore.getState().session?.tenantId || '',
+    workflowId: String(workflowId),
+  })
 }
 
 export const createDocumentApprovalFormAndWorkflow = async () => {
@@ -98,6 +116,8 @@ export const createDocumentApprovalFormAndWorkflow = async () => {
       error: `Failed to create Document Approval workflow: ${workflowRes.error}`,
     }
   }
+
+  await saveDashboardPrompt()
 
   return { error: '' }
 }

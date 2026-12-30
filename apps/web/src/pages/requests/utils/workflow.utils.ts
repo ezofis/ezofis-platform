@@ -330,6 +330,24 @@ export function offersFormOnInitiate(workflow: any): boolean {
 // the in-app new request and the portal so both hide the same fields.
 // The start block's settings: the first trigger / start / manual user block.
 /** The workflow asks for at least one file before a request can be raised. */
+/** A workflow started from a document alone (not Document & Form): it needs no form. */
+export function startsFromDocument(workflow: any): boolean {
+  const json = [workflow, workflow?.workflowJson, workflow?.flowJson].map(
+    (value) => {
+      if (typeof value !== 'string') return value
+      try {
+        return JSON.parse(value)
+      } catch {
+        return null
+      }
+    },
+  )
+  const type = json
+    .map((value) => value?.settings?.general?.initiateUsing?.type)
+    .find(Boolean)
+  return String(type || '').toUpperCase() === 'DOCUMENT'
+}
+
 export function isStartAttachmentRequired(workflow: any): boolean {
   return Boolean(getStartBlockSettings(workflow).documentRequired)
 }

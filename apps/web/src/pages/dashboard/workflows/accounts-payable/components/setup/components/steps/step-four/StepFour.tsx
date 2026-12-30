@@ -994,7 +994,7 @@ const StepFour = () => {
               iconBg='bg-purple-1 dark:bg-purple-9/20'
               iconColor='text-purple-11'
               label={t`Intelligence Profile`}
-              subtitle='99.8% Extraction Goal'
+              subtitle={t`Reviewed before approval`}
               title={t`High Precision`}
             />
             <ProtocolCard
@@ -1003,7 +1003,7 @@ const StepFour = () => {
               iconColor='text-green-11'
               label={t`Security Protocol`}
               subtitle='AES-256 Encrypted'
-              title={t`SOC2 Compliant`}
+              title={t`Encrypted`}
             />
           </div>
         </AnimateFadeIn>

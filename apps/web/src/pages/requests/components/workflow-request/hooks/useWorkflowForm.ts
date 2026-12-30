@@ -20,6 +20,7 @@ import { uploadInstanceAttachment } from '@/pages/requests/utils/instanceAttachm
 import {
   getStartStageHiddenFieldIds,
   getStartStageReadOnlyFieldIds,
+  startsFromDocument,
 } from '@/pages/requests/utils/workflow.utils'
 import authUserStore from '@/stores/authUserStore'
 import type { AttachmentEntry } from '../components/AttachmentsPanel'
@@ -216,6 +217,15 @@ export const useWorkflowForm = (
             }
             return
           }
+        }
+        // A workflow started from a document alone needs no form.
+        if (startsFromDocument(workflow)) {
+          if (!cancelled) {
+            setForm({ formJson: { panels: [] } })
+            setFormModel({})
+            setIsLoadingForm(false)
+          }
+          return
         }
         if (!cancelled) {
           setLoadError('This workflow has no form configured.')

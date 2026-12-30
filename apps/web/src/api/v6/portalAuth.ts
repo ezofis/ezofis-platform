@@ -20,7 +20,7 @@ export type PortalMasterLoginResponse = {
 
 type PortalLoginIds = {
   portalId: number
-  portalOwnerId: string
+  portalOwnerId?: string
   tenantId: string
 }
 

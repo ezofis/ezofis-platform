@@ -1,3 +1,4 @@
+import { isBuiltInDocumentApproval } from '@/pages/dashboard/workflows/document-approval/isBuiltInDocumentApproval'
 import { useLingui } from '@lingui/react/macro'
 import { Textarea } from '@mantine/core'
 import { motion } from 'motion/react'
@@ -92,7 +93,11 @@ export default function AiWorkflowBuilder({
         prompt: text,
       })
 
-      const finalName = shortenWorkflowName(workflowPayload.name || shortName)
+      const suggested = shortenWorkflowName(workflowPayload.name || shortName)
+      // "Document Approval" is taken by the built-in process
+      const finalName = isBuiltInDocumentApproval({ name: suggested })
+        ? `${suggested} Process`
+        : suggested
       onApply(workflowPayload, finalName)
     } catch (error) {
       console.error('Workflow generation error:', error)

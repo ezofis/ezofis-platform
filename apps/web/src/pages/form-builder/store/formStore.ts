@@ -1312,6 +1312,17 @@ export const useFormStore = create<FormStore>()(
           return { success: false }
         }
 
+        // A published list with nothing to choose could never be filled in
+        const emptyLists = getFieldsWithoutChoices(state.panels)
+        if (isPublished && emptyLists.length > 0) {
+          notifications.show({
+            color: 'red',
+            message: `Add choices to: ${emptyLists.join(', ')}.`,
+            title: 'Cannot publish yet',
+          })
+          return { success: false }
+        }
+
         try {
           const isExisting = Boolean(formId && formId !== 'new')
           const response = isExisting

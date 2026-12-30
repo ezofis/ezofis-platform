@@ -233,8 +233,11 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
     private async Task EnsureEmailOtpPortalAsync(
         Guid tenantId, Guid portalOwnerId, int portalId, CancellationToken cancellationToken)
     {
-        if (tenantId == Guid.Empty || portalOwnerId == Guid.Empty)
-            throw new ArgumentException("Tenant and portal owner are required.");
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("Tenant is required.");
+        if (portalOwnerId == Guid.Empty)
+            portalOwnerId = await _portalJson.FindOwnerAsync(tenantId, portalId, cancellationToken)
+                ?? throw new ArgumentException("Portal not found.");
 
         var snapshot = await _portalJson.GetOwnerJsonAsync(tenantId, portalOwnerId, cancellationToken)
             ?? throw new ArgumentException("Portal not found.");
@@ -279,8 +282,11 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
     private async Task<MasterConfig> LoadConfigAsync(
         Guid tenantId, Guid portalOwnerId, int portalId, bool usesPassword, CancellationToken cancellationToken)
     {
-        if (tenantId == Guid.Empty || portalOwnerId == Guid.Empty)
-            throw new ArgumentException("Tenant and portal owner are required.");
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("Tenant is required.");
+        if (portalOwnerId == Guid.Empty)
+            portalOwnerId = await _portalJson.FindOwnerAsync(tenantId, portalId, cancellationToken)
+                ?? throw new ArgumentException("Portal not found.");
 
         var snapshot = await _portalJson.GetOwnerJsonAsync(tenantId, portalOwnerId, cancellationToken)
             ?? throw new ArgumentException("Portal not found.");
