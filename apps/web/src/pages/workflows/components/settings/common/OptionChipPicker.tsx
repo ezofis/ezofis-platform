@@ -10,7 +10,8 @@ interface Props {
   addLabel: string
   /** Icon shown next to each choice in the list. */
   icon: string
-  options: Option[]
+  /** `detail` (a person's email) is shown with the name and searched too. It is never stored in the step. */
+  options: (Option & { detail?: string })[]
   value: Option[]
   onChange: (value: Option[]) => void
 }
@@ -34,8 +35,15 @@ export default function OptionChipPicker({
   const free = options.filter(
     (o) =>
       !chosenIds.has(String(o.id)) &&
-      (!q || String(o.name).toLowerCase().includes(q)),
+      (!q || `${o.name} ${o.detail ?? ''}`.toLowerCase().includes(q)),
   )
+
+  // Two people with the same name: their chips carry the email too.
+  const chipDetail = (chosen: Option) => {
+    const match = options.find((o) => String(o.id) === String(chosen.id))
+    const sameName = options.filter((o) => o.name === chosen.name).length > 1
+    return sameName ? match?.detail : undefined
+  }
 
   return (
     <div className='flex flex-wrap items-center gap-1.5'>
@@ -45,6 +53,11 @@ export default function OptionChipPicker({
           key={String(o.id)}
         >
           {o.name}
+          {chipDetail(o) ? (
+            <span className='ml-1 font-normal text-gray-10'>
+              {chipDetail(o)}
+            </span>
+          ) : null}
           <button
             aria-label={t`Remove ${o.name}`}
             className='flex size-6 items-center justify-center rounded-full text-gray-10 transition-colors hover:bg-gray-3 hover:text-gray-12'
@@ -89,12 +102,19 @@ export default function OptionChipPicker({
                 key={String(o.id)}
                 type='button'
                 onClick={() => {
-                  onChange([...value, o])
+                  onChange([...value, { id: o.id, name: o.name }])
                   setQuery('')
                 }}
               >
                 <Icon className='size-3.5 shrink-0 text-gray-10' name={icon} />
-                <span className='truncate'>{o.name}</span>
+                <span className='flex min-w-0 flex-col'>
+                  <span className='truncate'>{o.name}</span>
+                  {o.detail ? (
+                    <span className='truncate text-12 text-gray-10'>
+                      {o.detail}
+                    </span>
+                  ) : null}
+                </span>
               </button>
             ))}
             {!free.length && (

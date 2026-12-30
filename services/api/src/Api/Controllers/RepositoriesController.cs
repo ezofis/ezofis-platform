@@ -1505,6 +1505,7 @@ public sealed class RepositoriesController : ControllerBase
     [PublicApi]
     [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("/api/repositories/{id:guid}/items/upload-archive")]
+    [SaaSApp.Api.Services.AuditLog.AuditDocumentUpload]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]
     public async Task<IActionResult> UploadItemArchive(
@@ -1563,6 +1564,7 @@ public sealed class RepositoriesController : ControllerBase
     [PublicApi]
     [SaaSApp.Api.Filters.RequiresCredits]
     [HttpPost("/api/repositories/{id:guid}/items/upload")]
+    [SaaSApp.Api.Services.AuditLog.AuditDocumentUpload]
     [DisableRequestSizeLimit]
     [RequestFormLimits(MultipartBodyLengthLimit = 104_857_600)]
     public async Task<IActionResult> UploadItem(

@@ -56,6 +56,24 @@ public sealed class AuditRequestAttribute : Attribute, IAsyncActionFilter
     }
 }
 
+/// <summary>Adds a file filed into a folder to Audit &amp; Logs once the call has succeeded.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class AuditDocumentUploadAttribute : Attribute, IAsyncActionFilter
+{
+    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
+    {
+        var executed = await next();
+        if (executed.Exception is not null || !AuditRequestAttribute.Succeeded(executed.Result))
+            return;
+
+        // The route's {id} is the folder on the items routes and the staged file on the index route.
+        var target = context.ActionArguments.TryGetValue("id", out var id) ? id?.ToString() : null;
+        context.HttpContext.RequestServices.GetService<IAuditRecorder>()?.Record(new AuditRecord(
+            "data", "document.uploaded", "Uploaded a file to a folder",
+            TargetType: target is null ? null : "document", TargetId: target));
+    }
+}
+
 /// <summary>Adds a sign-in, or a refused one, to the organisation's Audit &amp; Logs.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class AuditSignInAttribute : Attribute, IAsyncActionFilter

@@ -1,0 +1,34 @@
+from datetime import date
+
+from app.dashboard.widgets import _hydrate_kpi_spec
+
+ROWS = [
+    {"EmployeeID": "EMP-1", "DocumentDate": "2026-01-05", "file_type": "pdf", "created_at_utc": "2026-12-30"},
+    {"EmployeeID": "EMP-1", "DocumentDate": "2026-03-09", "file_type": "pdf", "created_at_utc": "2026-12-30"},
+    {"EmployeeID": "EMP-2", "DocumentDate": "2026-12-02", "file_type": "png", "created_at_utc": "2026-12-30"},
+]
+
+
+def _value(label, rows=ROWS):
+    return _hydrate_kpi_spec(rows, {"label": label, "agg": "count"}, date(2026, 12, 30))
+
+
+def test_dated_this_month_counts_the_document_date_not_the_upload():
+    assert _value("Documents dated this month")["value"] == 1
+    assert _value("Documents dated this month", ROWS[:2])["value"] == 0
+
+
+def test_oldest_and_newest_document_date():
+    assert _value("Oldest document date")["value"] == "2026-01-05"
+    assert _value("Newest document date")["value"] == "2026-12-02"
+
+
+def test_average_per_employee_and_share_by_file_type():
+    assert _value("Average documents per employee")["value"] == 1.5
+    share = _value("Share of records by file type")
+    assert (share["value"], share["unit"]) == (66.7, "% pdf")
+
+
+def test_blank_when_the_column_is_missing():
+    assert _value("Average documents per vendor")["unmeasured"] is True
+    assert _value("Oldest document date", [{"EmployeeID": "EMP-1"}])["unmeasured"] is True

@@ -139,9 +139,12 @@ export default function ManualUserSettingsPanel({
         u.displayName ||
         u.email ||
         'Unknown User'
+      // Shown under the name in the pickers, so two people with one name can be told apart.
+      const email = String(u.email || u.loginName || '')
       return {
         id: String(u.id || u.value),
         name: String(name),
+        ...(email.includes('@') && email !== name ? { detail: email } : {}),
       }
     })
   }, [userData])
@@ -388,7 +391,7 @@ export default function ManualUserSettingsPanel({
         const found = userOptions.find((opt) => String(opt.id) === String(u.id))
         if (found && found.name !== u.name) {
           needsUpdate = true
-          return found
+          return { id: found.id, name: found.name }
         }
         return u
       })

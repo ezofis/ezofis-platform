@@ -33,6 +33,8 @@ public interface IWorkflowRepository
     Task AddInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken = default);
 
     /// <summary>Get workflow instance by ID with step instances.</summary>
+    /// <summary>Removes a request whose start failed, so it is not left behind as a pending one.</summary>
+    Task DiscardInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken = default);
     Task<WorkflowInstance?> GetInstanceByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
     /// <summary>List workflow instances for a workflow.</summary>

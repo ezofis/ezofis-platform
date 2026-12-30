@@ -292,7 +292,10 @@ const startWorkflowJson = async (
   workflowId: string,
   payload: StartWorkflowJsonPayload,
 ) => {
-  const response: { data: any; error: string } = { data: null, error: '' }
+  const response: { data: any; error: string; requestKept?: boolean } = {
+    data: null,
+    error: '',
+  }
   try {
     const { data, status } = await axiosV6({
       data: payload,
@@ -307,9 +310,14 @@ const startWorkflowJson = async (
     console.error(e)
     const err = e as {
       message?: string
-      response?: { data?: string | { error?: string } }
+      response?: {
+        data?: string | { error?: string }
+        headers?: Record<string, unknown>
+      }
     }
     const body = err?.response?.data
+    // The start failed but the server kept the request
+    response.requestKept = Boolean(err?.response?.headers?.['x-request-kept'])
     // Plain text, or { error } (e.g. the forms a requester picked break the workflow's settings).
     response.error =
       (typeof body === 'string' ? body : body?.error) ||

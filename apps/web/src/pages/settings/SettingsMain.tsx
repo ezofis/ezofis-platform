@@ -143,6 +143,19 @@ const pickSettingsItems = (items: SettingsItem[], keys: string[]) =>
     .map((key) => items.find((item) => item.key === key))
     .filter((item): item is SettingsItem => Boolean(item))
 
+let isFirstSettingsOpen = true
+
+/** True once, when this browser tab was loaded straight onto /settings (not a reload). */
+const takeTypedSettingsAddress = () => {
+  if (!isFirstSettingsOpen) return false
+  isFirstSettingsOpen = false
+  const entry = globalThis.performance?.getEntriesByType?.('navigation')[0] as
+    PerformanceNavigationTiming | undefined
+  return (
+    entry?.type === 'navigate' && new URL(entry.name).pathname === '/settings'
+  )
+}
+
 export default function SettingsMain() {
   const session = authUserStore((state) => state.session)
   const isAdmin = isAdminRole(session?.role)
@@ -173,6 +186,9 @@ export default function SettingsMain() {
     if (linked && SETTINGS_PAGES.has(linked)) return linked
     // A link that names a page we don't know shows the main menu, not the last one.
     if (linked) return 'settings'
+    // The plain Settings address, typed or bookmarked, opens the main menu. A reload, or coming back
+    // from a builder inside the app, still returns to the last page.
+    if (takeTypedSettingsAddress()) return 'settings'
     try {
       const stored = sessionStorage.getItem('ezofis_settings_state')
       if (stored) {

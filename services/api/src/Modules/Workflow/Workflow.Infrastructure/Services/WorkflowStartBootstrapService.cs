@@ -96,6 +96,12 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
         return await RunApAgentBootstrapAsync(request, orderedSteps, startStep, dedicatedApAgent, cancellationToken);
     }
 
+    private static void MarkCannotBeUndone(WorkflowStartBootstrapRequest request)
+    {
+        if (request.Progress != null)
+            request.Progress.CannotBeUndone = true;
+    }
+
     /// <summary>
     /// Start/submit review for the START step. Designers may label the button
     /// "Submit for Approval" etc., so use the step's own first ProceedAction
@@ -205,6 +211,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
                 // starts in the "Inbox" placeholder folders and is refiled into its real folder
                 // when the AP agent finishes (WorkflowApAgentMoveNextService.AfterApAgentApproveAsync).
                 // It used to go through the flat uploader (repository/<repo>/<item>), outside any folder.
+                MarkCannotBeUndone(request);
                 var archived = await _attachmentArchive.UploadAsync(
                     instance.TenantId,
                     workflow.Id,
@@ -224,6 +231,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             }
             else if (repositoryGuid is Guid legacyRepoId && _attachmentUploader != null)
             {
+                MarkCannotBeUndone(request);
                 var upload = await _attachmentUploader.UploadAsync(
                     instance.TenantId,
                     legacyRepoId,
@@ -245,6 +253,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             {
                 // No repository, but the file is already saved in the tenant container (Email Intake):
                 // link that path to the ticket so its agents and screens get the file.
+                MarkCannotBeUndone(request);
                 blobPath = await LinkBlobAttachmentAsync(
                     connectionString,
                     instance,
@@ -347,6 +356,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
         var payloadDict = payload.ToDictionary(kv => kv.Key, kv => (object?)kv.Value);
 
         // After initiate + move-next: initiator/submitter is sent, next user is inbox.
+        MarkCannotBeUndone(request);
         await SyncAdvanceMailboxAsync(workflow.Id, reviewSync, cancellationToken);
         await NotifyStartAsync(workflow, instance, startStep, apAgentStep, reviewSync, userId, request.StartAction, cancellationToken);
 
@@ -387,11 +397,10 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             cancellationToken);
         repositoryGuid = PreferCallerRepositoryId(request.StagedFiles, repositoryGuid);
 
-        var formEntryItemId = await InsertFormEntryAsync(
-            connectionString,
-            workflow.FormId,
-            userId,
-            cancellationToken);
+        // A document-only workflow has no form: there is no form entry to create or link (Guid.Empty).
+        var formEntryItemId = HasForm(workflow.FormId)
+            ? await InsertFormEntryAsync(connectionString, workflow.FormId, userId, cancellationToken)
+            : Guid.Empty;
 
         await ApplyStartFormDataAsync(workflow.FormId, formEntryItemId, request, cancellationToken);
 
@@ -479,6 +488,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             && _attachmentArchive != null
             && repositoryGuid is Guid repoId)
         {
+            MarkCannotBeUndone(request);
             var archived = await _attachmentArchive.UploadAsync(
                 instance.TenantId,
                 workflow.Id,
@@ -503,6 +513,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
         {
             // No repository, but the file is already saved in the tenant container (Email Intake):
             // link that path to the ticket so its agents and screens get the file.
+            MarkCannotBeUndone(request);
             blobPath ??= await LinkBlobAttachmentAsync(
                 connectionString,
                 instance,
@@ -516,14 +527,17 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
 
         await UploadExtraAttachmentsAsync(request, repositoryGuid, currentTransactionId, cancellationToken);
 
-        await InsertProcessFormRowAsync(
-            connectionString,
-            workflowSuffix,
-            instance.Id,
-            workflow.FormId,
-            formEntryItemId,
-            userId,
-            cancellationToken);
+        if (formEntryItemId != Guid.Empty)
+        {
+            await InsertProcessFormRowAsync(
+                connectionString,
+                workflowSuffix,
+                instance.Id,
+                workflow.FormId,
+                formEntryItemId,
+                userId,
+                cancellationToken);
+        }
 
         var transactionGuid = reviewSync.NextTransactionGuid
             ?? await ResolveTransactionGuidAsync(
@@ -576,6 +590,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             cancellationToken);
 
         // After initiate + move-next: initiator/submitter is sent, next user is inbox.
+        MarkCannotBeUndone(request);
         await SyncAdvanceMailboxAsync(workflow.Id, reviewSync, cancellationToken);
         await NotifyStartAsync(workflow, instance, startStep, nextDefinitionStep, reviewSync, userId, request.StartAction, cancellationToken);
 
@@ -652,6 +667,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             return;
         }
 
+        MarkCannotBeUndone(request);
         foreach (var extra in extras)
         {
             if (extra.Content is not { Length: > 0 } || string.IsNullOrWhiteSpace(extra.FileName))
@@ -896,6 +912,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             // GUID — AttachExisting fails, so fall through to PromoteFromStage(fileId).
             if (staged.ItemId is Guid existingItemId && existingItemId != Guid.Empty)
             {
+                MarkCannotBeUndone(request);
                 var attached = await _attachmentArchive.AttachExistingArchiveItemAsync(
                     instance.TenantId,
                     workflow.Id,
@@ -940,6 +957,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             // "Request Number") has no value from the upload, use this ticket's own reference
             // number instead of leaving it blank -- never overrides an explicit value.
             WorkflowAttachmentArchiveResult? archived;
+            MarkCannotBeUndone(request);
             try
             {
                 archived = await _attachmentArchive.PromoteFromStageAsync(
@@ -992,7 +1010,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             blobPath ??= archived.FilePath;
         }
 
-        if (archivedStagedFiles.Count == 0)
+        if (archivedStagedFiles.Count == 0 || formEntryItemId == Guid.Empty)
             return (repositoryItemId, blobPath);
 
         try
@@ -1030,7 +1048,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
     }
 
     /// <summary>Blob / WorkflowForms FormData JSON (GUID strings for ids).</summary>
-    private static Dictionary<string, object?> BuildStartPayload(
+    internal static Dictionary<string, object?> BuildStartPayload(
         string? blobPath,
         string envType,
         Guid tenantGuid,
@@ -1053,7 +1071,7 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
             ["repositoryItemId"] = repositoryItemId?.ToString("D") ?? string.Empty,
             ["instanceId"] = instanceGuid.ToString("D"),
             ["transactionId"] = transactionGuid?.ToString("D") ?? string.Empty,
-            ["formentryId"] = formEntryItemId.ToString("D"),
+            ["formentryId"] = formEntryItemId == Guid.Empty ? string.Empty : formEntryItemId.ToString("D"),
             ["formId"] = formTemplateId ?? string.Empty,
             ["formid"] = formTemplateId ?? string.Empty
         };
@@ -1142,6 +1160,8 @@ public sealed class WorkflowStartBootstrapService : IWorkflowStartBootstrapServi
                 payload.TryGetValue("connector_id", out var cid) ? cid : null);
         }
     }
+
+    internal static bool HasForm(string? formId) => !string.IsNullOrWhiteSpace(formId) && formId.Trim() != "0";
 
     private async Task<Guid> InsertFormEntryAsync(
         string connectionString,

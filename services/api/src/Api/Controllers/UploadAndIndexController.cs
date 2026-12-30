@@ -442,6 +442,7 @@ public sealed class UploadAndIndexController : ControllerBase
 
     /// <summary>v5: PUT api/uploadAndIndex/index/{id} — save fields and archive immediately (sync, no Hangfire).</summary>
     [HttpPut("/api/uploadAndIndex/index/{id}")]
+    [SaaSApp.Api.Services.AuditLog.AuditDocumentUpload]
     [Consumes("application/json")]
     [ProducesResponseType(typeof(UploadIndexArchiveQueuedResult), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

@@ -8,6 +8,8 @@ namespace SaaSApp.Workflow.Application.Contracts;
 /// </summary>
 public interface IWorkflowInstanceStore
 {
+    /// <summary>Deletes a just-created request whose start failed.</summary>
+    Task DiscardAsync(WorkflowInstance instance, CancellationToken cancellationToken = default);
     Task AddAsync(WorkflowInstance instance, CancellationToken cancellationToken = default);
     Task<WorkflowInstance?> GetByIdAsync(Guid instanceId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<WorkflowInstance>> ListByWorkflowIdAsync(Guid workflowId, CancellationToken cancellationToken = default);

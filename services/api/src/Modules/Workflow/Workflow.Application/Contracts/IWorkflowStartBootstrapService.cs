@@ -63,7 +63,15 @@ public sealed record WorkflowStartBootstrapRequest(
     /// <summary>The start file's existing blob path, linked to the ticket when the workflow has no repository.</summary>
     string? AttachmentBlobPath = null,
     /// <summary>The first step's action the requester picked; null keeps the default.</summary>
-    string? StartAction = null);
+    string? StartAction = null,
+    WorkflowStartProgress? Progress = null);
+
+/// <summary>How far a start got, so a failed one is only removed when that loses nothing.</summary>
+public sealed class WorkflowStartProgress
+{
+    /// <summary>Set just before the first step that cannot be undone: storing a file or filling a mailbox.</summary>
+    public bool CannotBeUndone { get; set; }
+}
 
 public sealed record WorkflowStartBootstrapResult(
     int? FirstTransactionId,

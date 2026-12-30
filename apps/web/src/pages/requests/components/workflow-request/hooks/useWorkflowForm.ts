@@ -992,6 +992,8 @@ export const useWorkflowForm = (
 
     setIsSubmitting(true)
     setSubmitError(null)
+    // What the caller keeps as a draft when the server refuses the request
+    let snapshot = { attachments, comments, formModel }
     try {
       let staged: {
         attachments: AttachmentEntry[]
@@ -1008,6 +1010,7 @@ export const useWorkflowForm = (
       }
       setAttachments(staged.attachments)
       setFormModel(staged.formModel)
+      snapshot = { ...staged, comments }
 
       // The start payload only has one free-text `context` field — fold the
       // locally composed comments into it, in order. Every attachment is
@@ -1033,6 +1036,7 @@ export const useWorkflowForm = (
       }
 
       let resData, resError
+      let requestKept = false
 
       if (
         options?.isRaiseTicket &&
@@ -1053,7 +1057,11 @@ export const useWorkflowForm = (
         resData = data
         resError = error
       } else {
-        const { data, error } = await workflowsApiV6.startWorkflowJson(
+        const {
+          data,
+          error,
+          requestKept: kept,
+        } = await workflowsApiV6.startWorkflowJson(
           String(workflow.id),
           multi
             ? {
@@ -1075,12 +1083,17 @@ export const useWorkflowForm = (
         )
         resData = data
         resError = error
+        requestKept = Boolean(kept)
       }
 
       if (resError) {
         setIsSubmitting(false)
         setSubmitError(resError)
-        return { error: resError, success: false }
+        // No draft when submitting it again would duplicate the request, or
+        // for a raised ticket, whose document a draft does not carry.
+        const draft =
+          requestKept || options?.isRaiseTicket ? undefined : snapshot
+        return { draft, error: resError, requestKept, success: false }
       }
 
       const pendingComments = comments
@@ -1181,11 +1194,22 @@ export const useWorkflowForm = (
       const message =
         e instanceof Error ? e.message : 'Failed to start the workflow.'
       setSubmitError(message)
-      return { error: message, success: false }
+      return { draft: snapshot, error: message, success: false }
     } finally {
       // The button never stays loading, whatever happened above.
       setIsSubmitting(false)
     }
+  }
+
+  /** Puts a failed Submit's values and stored files back on the screen. */
+  const restoreDraft = (draft: {
+    attachments: object[]
+    comments: LocalComment[]
+    model: Record<string, unknown>
+  }) => {
+    setFormModel((prev) => ({ ...prev, ...draft.model }))
+    setAttachments(draft.attachments as AttachmentEntry[])
+    setComments(draft.comments)
   }
 
   return {
@@ -1216,6 +1240,7 @@ export const useWorkflowForm = (
     removeAttachment,
     repoFieldDescriptors,
     repoFieldHints,
+    restoreDraft,
     submit,
     submitAttempt,
     submitError,

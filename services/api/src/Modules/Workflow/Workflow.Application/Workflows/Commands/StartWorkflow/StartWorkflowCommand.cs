@@ -33,7 +33,11 @@ public record StartWorkflowCommand(
     /// </summary>
     string? AttachmentBlobPath = null,
     /// <summary>The first step's action the requester picked; null keeps the default ("Submit", else the first action).</summary>
-    string? StartAction = null) : IRequest<StartWorkflowCommandResult>;
+    string? StartAction = null) : IRequest<StartWorkflowCommandResult>
+{
+    /// <summary>Set on the exception of a start that failed but left its request behind.</summary>
+    public const string RequestKeptKey = "RequestKept";
+}
 
 /// <summary>The picked start action is not one of the first step's actions.</summary>
 public sealed class WorkflowStartActionException(string action)

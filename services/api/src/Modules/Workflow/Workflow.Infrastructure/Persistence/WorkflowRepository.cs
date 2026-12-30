@@ -75,6 +75,11 @@ public sealed class WorkflowRepository : IWorkflowRepository
         await _instanceStore.AddAsync(instance, cancellationToken);
     }
 
+    public async Task DiscardInstanceAsync(WorkflowInstance instance, CancellationToken cancellationToken = default)
+    {
+        await _instanceStore.DiscardAsync(instance, cancellationToken);
+    }
+
     public async Task<WorkflowInstance?> GetInstanceByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         return await _instanceStore.GetByIdAsync(id, cancellationToken);
