@@ -104,10 +104,9 @@ public sealed class PortalLinkShareService : IPortalLinkShareService
 
         Reserve(request.TenantId, request.UserId, recipients.Count);
 
-        // The owner is only named in the link when the number alone does not find this portal.
-        var findable = await _portalJson.FindOwnerAsync(request.TenantId, request.PortalId, cancellationToken) == request.UserId;
-        var key = await _portalJson.RequiredKeyAsync(request.TenantId, request.UserId, request.PortalId, cancellationToken);
-        var link = BuildLink(request.PortalId, request.TenantId, findable ? null : request.UserId, key);
+        var key = await _portalJson.KeyOfAsync(request.TenantId, request.UserId, request.PortalId, cancellationToken)
+            ?? throw new KeyNotFoundException("Portal not found.");
+        var link = BuildLink(key);
         var subject = $"Submit your request on {SingleLine(portalName)}";
         var body = BuildBody(portalName, link, message, request.SenderName);
 
@@ -133,15 +132,12 @@ public sealed class PortalLinkShareService : IPortalLinkShareService
         return new PortalLinkShareResult(sent, failed);
     }
 
-    internal string BuildLink(long portalId, Guid tenantId, Guid? userId, Guid? key = null)
+    internal string BuildLink(Guid key)
     {
         var baseUrl = _configuration["RepositoryShare:FrontendBaseUrl"]?.Trim().TrimEnd('/');
         if (string.IsNullOrEmpty(baseUrl))
             baseUrl = "https://cloud.ezofis.com";
-        if (key is not null)
-            return $"{baseUrl}/portals/{key}";
-        var url = $"{baseUrl}/portals/{portalId}?tenantId={tenantId}";
-        return userId is null ? url : $"{url}&userId={userId}";
+        return $"{baseUrl}/portals/{key}";
     }
 
     /// <summary>The name of the saved portal with this id, or null. The web saves an array of portal records.</summary>

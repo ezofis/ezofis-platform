@@ -50,12 +50,6 @@ public interface IPortalStore
     /// <summary>Not deleted, newest number first.</summary>
     Task<IReadOnlyList<PortalRow>> ListAsync(Guid tenantId, Guid? ownerUserId, CancellationToken cancellationToken);
 
-    /// <summary>Who has had this number, deleted portals included. One entry means the number is enough to find it.</summary>
-    Task<IReadOnlyList<Guid>> OwnersOfNumberAsync(Guid tenantId, long number, CancellationToken cancellationToken);
-
-    /// <summary>Numbers that more than one owner has had; their links still have to name the owner.</summary>
-    Task<IReadOnlySet<long>> SharedNumbersAsync(Guid tenantId, CancellationToken cancellationToken);
-
     Task<PortalRow?> GetAsync(Guid tenantId, Guid portalId, CancellationToken cancellationToken);
 
     /// <summary>A portal that is not deleted, in any organization: the key in a public link is all a visitor has.</summary>

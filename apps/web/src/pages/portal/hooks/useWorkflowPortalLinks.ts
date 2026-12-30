@@ -21,5 +21,5 @@ export const useWorkflowPortalLinks = (
     },
   })
 
-  return portalLinksForWorkflow(data || [], workflowId, { tenantId, userId })
+  return portalLinksForWorkflow(data || [], workflowId)
 }

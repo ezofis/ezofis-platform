@@ -20,6 +20,8 @@ public sealed class PortalLinkShareTests
     private static readonly Guid Tenant = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid Me = Guid.Parse("22222222-2222-2222-2222-222222222222");
 
+    private static readonly Guid Key = Guid.Parse("33333333-3333-3333-3333-333333333333");
+
     private const string Portals =
         """[{"id":1,"name":"Customer RFQ"},{"id":2,"name":"Old","isDeleted":true}]""";
 
@@ -39,7 +41,7 @@ public sealed class PortalLinkShareTests
         Assert.All(mailer.Sent, m =>
         {
             Assert.Equal("Submit your request on Customer RFQ", m.Subject);
-            Assert.Contains($"https://web.example.com/portals/1?tenantId={Tenant}", m.HtmlBody);
+            Assert.Contains($"https://web.example.com/portals/{Key}", m.HtmlBody);
             Assert.DoesNotContain("<a href=\"https://evil.example.com\">", m.HtmlBody);
         });
     }
@@ -145,14 +147,11 @@ public sealed class PortalLinkShareTests
         public Task<string?> GetOwnerJsonAsync(Guid tenantId, Guid ownerUserId, CancellationToken cancellationToken = default) =>
             Task.FromResult(tenantId == Tenant && ownerUserId == Me ? Portals : null);
 
-        public Task<Guid?> FindOwnerAsync(Guid tenantId, long number, CancellationToken cancellationToken = default) =>
-            Task.FromResult<Guid?>(tenantId == Tenant ? Me : null);
-
         public Task<Guid?> FindOwnerByKeyAsync(Guid tenantId, Guid key, long number, CancellationToken cancellationToken = default) =>
             Task.FromResult<Guid?>(null);
 
-        public Task<Guid?> RequiredKeyAsync(Guid tenantId, Guid ownerUserId, long number, CancellationToken cancellationToken = default) =>
-            Task.FromResult<Guid?>(null);
+        public Task<Guid?> KeyOfAsync(Guid tenantId, Guid ownerUserId, long number, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Guid?>(Key);
 
         public Task<IReadOnlyList<string>> GetTenantJsonAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<string>>([]);

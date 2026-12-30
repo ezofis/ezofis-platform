@@ -117,35 +117,6 @@ public sealed class PortalStore : IPortalStore
         return rows;
     }
 
-    public async Task<IReadOnlyList<Guid>> OwnersOfNumberAsync(Guid tenantId, long number, CancellationToken cancellationToken)
-    {
-        await EnsureSchemaAsync(cancellationToken);
-        await using var conn = await OpenAsync(cancellationToken);
-        // Deleted portals count, so an old number is never handed to someone else's portal.
-        await using var cmd = Command(conn,
-            "SELECT owner_user_id FROM portal.portals WHERE tenant_id = @t AND number = @n",
-            ("t", tenantId), ("n", number));
-        var owners = new List<Guid>();
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-            owners.Add(reader.GetGuid(0));
-        return owners;
-    }
-
-    public async Task<IReadOnlySet<long>> SharedNumbersAsync(Guid tenantId, CancellationToken cancellationToken)
-    {
-        await EnsureSchemaAsync(cancellationToken);
-        await using var conn = await OpenAsync(cancellationToken);
-        await using var cmd = Command(conn,
-            "SELECT number FROM portal.portals WHERE tenant_id = @t GROUP BY number HAVING COUNT(*) > 1",
-            ("t", tenantId));
-        var numbers = new HashSet<long>();
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-            numbers.Add(reader.GetInt64(0));
-        return numbers;
-    }
-
     public async Task<PortalRow?> GetAsync(Guid tenantId, Guid portalId, CancellationToken cancellationToken)
     {
         await EnsureSchemaAsync(cancellationToken);
@@ -174,7 +145,7 @@ public sealed class PortalStore : IPortalStore
         await using var conn = await OpenAsync(cancellationToken);
         await using var tx = await conn.BeginTransactionAsync(cancellationToken);
         await LockOwnerAsync(conn, row.TenantId, row.OwnerUserId, cancellationToken);
-        // Numbers are unique in the organization, so a link needs no owner. One insert at a time per organization.
+        // Numbers are unique in the organization. One insert at a time per organization.
         await ExecAsync(conn, "SELECT pg_advisory_xact_lock(hashtextextended(@t::text, 5814))", cancellationToken, ("t", row.TenantId));
         await using var next = Command(conn,
             "SELECT COALESCE(MAX(number), 0) + 1 FROM portal.portals WHERE tenant_id = @t",

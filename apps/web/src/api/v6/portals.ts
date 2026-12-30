@@ -18,13 +18,6 @@ export type ApiPortalLink = {
   workflow_ids: string[]
 }
 
-export type PortalIds = {
-  // The hard-to-guess key of a secure link; it names the portal and its tenant
-  key?: string
-  tenantId?: string
-  userId?: string
-}
-
 export type PortalPageExtra = {
   kind: 'content' | 'link'
   page_id: string
@@ -132,23 +125,11 @@ export const unpublishPortal = (portalId: string, etag: string) =>
   )
 
 /** One published portal, read without sign-in (or a draft with its preview token). */
-export const getPublicPortal = (
-  portalId: string,
-  ids: PortalIds,
-  preview?: string,
-) =>
+export const getPublicPortal = (key: string, preview?: string) =>
   request<{ pages: PortalPageExtra[]; record: Record<string, unknown> }>(
     {
-      headers: ids.tenantId ? { 'X-Tenant-Id': ids.tenantId } : undefined,
       method: 'GET',
-      params: ids.key
-        ? { key: ids.key, preview }
-        : {
-            portalId,
-            preview,
-            tenantId: ids.tenantId,
-            userId: ids.userId || undefined,
-          },
+      params: { key, preview },
       url: `${PORTALS_URL}/public`,
     },
     'Failed to load the portal',

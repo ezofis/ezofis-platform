@@ -46,17 +46,6 @@ type PortalPageProps = {
 
 type PortalView = 'detail' | 'home' | 'picker' | 'wizard'
 
-const readPortalJsonIdsFromUrl = () => {
-  if (typeof window === 'undefined') return {}
-  const params = new URLSearchParams(window.location.search)
-  const tenantId = params.get('tenantId') || undefined
-  const userId = params.get('userId') || undefined
-  return {
-    tenantId: tenantId || undefined,
-    userId: userId || undefined,
-  }
-}
-
 // A signed, one-hour link that also shows an unpublished portal
 const readPreviewFromUrl = () =>
   typeof window === 'undefined'
@@ -238,11 +227,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     setLoadingPortal(true)
     setPortal(null)
 
-    void getPortalConfig(
-      portalId,
-      readPortalJsonIdsFromUrl(),
-      readPreviewFromUrl(),
-    )
+    void getPortalConfig(portalId, readPreviewFromUrl())
       .then((result) => {
         if (cancelled) return
         setPortal(result.data)
@@ -493,13 +478,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     portal.loginType === 'applicationLogin' && !session?.accessToken
 
   if (!session || needsApplicationLogin) {
-    return (
-      <PortalLogin
-        portal={portal}
-        portalOwnerId={readPortalJsonIdsFromUrl().userId}
-        onAuthenticated={handleAuthenticated}
-      />
-    )
+    return <PortalLogin portal={portal} onAuthenticated={handleAuthenticated} />
   }
 
   const lastActionLabel = selectedSubmission
