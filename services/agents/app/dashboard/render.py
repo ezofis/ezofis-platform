@@ -1412,6 +1412,11 @@ const columnOf = w => {{ const c = w.columns || {{}}; return c.value || c.amount
 function derivedKPI(d, rows) {{
   const texts = rows.map(r => String(getRowVal(r, d.column) || '').trim()).filter(Boolean);
   if (d.kind === 'per') return texts.length ? fmtKpi(texts.length / new Set(texts).size) : '—';
+  if (d.kind === 'format') {{
+    if (!texts.length) return '—';
+    const matching = texts.filter(t => d.parts.some(p => t.toLowerCase().includes(p))).length;
+    return fmtKpi(d.negate ? texts.length - matching : matching);
+  }}
   if (d.kind === 'kinds') return texts.length ? fmtKpi(new Set(texts.map(t => t.toLowerCase())).size) : '—';
   if (d.kind === 'most') {{
     if (!texts.length) return '—';

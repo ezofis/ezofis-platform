@@ -127,6 +127,22 @@ const viewByPathV6 = async (
   }
 }
 
-const fileApi = { viewBinary, viewBinaryV6, viewByPathV6 }
+/**
+ * Opens an uploaded file that is not yet filed in a folder (a failed Submit's
+ * draft) as a blob. Null when there is no such upload: not an error to log.
+ */
+const viewStagedV6 = async (fileId: string): Promise<Blob | null> => {
+  try {
+    const { data, status } = await axiosV6.get<Blob>(
+      `/uploadAndIndex/files/${encodeURIComponent(fileId)}?disposition=inline`,
+      { responseType: 'blob', skipCancellation: true },
+    )
+    return status === 200 ? data : null
+  } catch {
+    return null
+  }
+}
+
+const fileApi = { viewBinary, viewBinaryV6, viewByPathV6, viewStagedV6 }
 
 export default fileApi

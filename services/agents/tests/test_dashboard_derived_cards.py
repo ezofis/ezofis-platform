@@ -43,3 +43,11 @@ def test_format_count_counts_different_formats_not_documents():
 def test_top_employee_by_volume_names_the_employee_or_the_tie():
     assert _value("Top employee by document volume")["value"] == "EMP-1 (2)"
     assert _value("Top employee by document volume", ROWS[1:])["value"] == "2 tied (1)"
+
+
+def test_pdf_and_non_pdf_counts_follow_the_file_type():
+    assert _value("PDF document count")["value"] == 2
+    assert _value("Non-PDF document count")["value"] == 1
+    assert _value("Non-PDF document count", ROWS[:2])["value"] == 0
+    assert _value("Image files")["value"] == 1
+    assert _value("PDF document count", [{"EmployeeID": "EMP-1"}])["unmeasured"] is True
