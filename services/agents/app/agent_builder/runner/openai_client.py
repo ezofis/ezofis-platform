@@ -106,7 +106,7 @@ def default_sdk_factory(cfg: ModelConfig, timeout_s: float) -> Any:
     http = httpx.AsyncClient(follow_redirects=False, timeout=timeout_s)
     if _is_azure(cfg):
         return AsyncAzureOpenAI(http_client=http,
-            azure_endpoint=cfg.api_base, api_key=cfg.api_key, api_version=cfg.api_version or "2025-01-01-preview",
+            azure_endpoint=cfg.api_base, **({"azure_ad_token": cfg.api_key} if cfg.key_is_token else {"api_key": cfg.api_key}), api_version=cfg.api_version or "2025-01-01-preview",
             timeout=timeout_s, max_retries=0,
         )
     return AsyncOpenAI(base_url=cfg.api_base or None, api_key=cfg.api_key, timeout=timeout_s, max_retries=0, http_client=http)
@@ -316,7 +316,7 @@ class OpenAIResponsesClient(OpenAIChatClient):
     def _build(self, cfg: ModelConfig, req: ModelRequest) -> tuple[str, dict[str, Any], list[str]]:
         return super()._build(ModelConfig(model=cfg.model, api_base=cfg.api_base, api_version=cfg.api_version, api_key=cfg.api_key, preset=cfg.preset,
                                           api_style="responses", reasoning_effort=cfg.reasoning_effort,
-                                          is_reasoning_model=cfg.is_reasoning_model), req)
+                                          is_reasoning_model=cfg.is_reasoning_model, key_is_token=cfg.key_is_token), req)
 
 
 def client_for(resolved: ResolvedModel) -> ModelClient:

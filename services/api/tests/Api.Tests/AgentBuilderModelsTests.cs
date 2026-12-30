@@ -32,7 +32,7 @@ public sealed class AgentBuilderModelsTests
     public async Task Create_IsSentForTheTokensTenant_AsTenantAdmin_WithTheBodyUnchanged()
     {
         var client = new RecordingClient();
-        using var body = JsonDocument.Parse("""{"label":"Our GPT","api_key":"test-key-123456"}""");
+        using var body = JsonDocument.Parse("""{"label":"Our GPT","api_key":"SECRET-KEY-123456"}""");
 
         await Controller(client).Create(body.RootElement, CancellationToken.None);
 

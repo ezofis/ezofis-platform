@@ -30,6 +30,7 @@ import {
   useSettingsTableSearch,
 } from '../helpers/settingsDataTable'
 import AgentModelWizard from './AgentModelWizard'
+import AgentProviderPicker, { type ProviderPreset } from './AgentProviderPicker'
 import SettingsPageHeader from './SettingsPageHeader'
 import useSettingsTableToolbar from './useSettingsTableToolbar'
 
@@ -46,6 +47,8 @@ export default function AgentOwnModels({ onBack }: { onBack: () => void }) {
   })
   const [editing, setEditing] = useState<AgentModel | 'new' | null>(null)
   const [deleting, setDeleting] = useState<AgentModel | null>(null)
+  const [picking, setPicking] = useState(false)
+  const [preset, setPreset] = useState<ProviderPreset>()
 
   const refresh = () => client.invalidateQueries({ queryKey: agentModelsKey })
   const failed = (e: unknown) =>
@@ -117,24 +120,25 @@ export default function AgentOwnModels({ onBack }: { onBack: () => void }) {
     const testCell = (model: AgentModel) => {
       const result = results[model.id]
       const passed = result ? result.ok : model.last_test_ok
+      const failure = result ? failureText(result.error) : t`Test failed`
       return (
-        <div className='space-y-1 py-1 whitespace-normal'>
-          <Button
-            label={t`Test connection`}
-            loading={test.isPending && test.variables?.id === model.id}
-            size='sm'
-            variant='outline'
-            onClick={() => test.mutate(model)}
-          />
-          {passed === true && (
-            <div className='text-12 text-green-11'>{t`Success ✓`}</div>
-          )}
-          {passed === false && (
-            <div className='text-12 break-words text-red-11'>
-              {result ? failureText(result.error) : t`Test failed`}
-            </div>
-          )}
-        </div>
+        <Button
+          color='gray'
+          label={t`Test connection`}
+          loading={test.isPending && test.variables?.id === model.id}
+          size='sm'
+          suffixIconClass={passed ? 'text-green-11' : 'text-red-11'}
+          title={passed === true ? t`Success` : passed === false ? failure : ''}
+          variant='outline'
+          suffixIcon={
+            passed === true
+              ? 'lucide:circle-check'
+              : passed === false
+                ? 'lucide:circle-x'
+                : undefined
+          }
+          onClick={() => test.mutate(model)}
+        />
       )
     }
 
@@ -321,13 +325,37 @@ export default function AgentOwnModels({ onBack }: { onBack: () => void }) {
     return (
       <AgentModelWizard
         model={editing === 'new' ? null : editing}
+        preset={editing === 'new' ? preset : undefined}
         onBackToSettings={onBack}
         onCancel={() => setEditing(null)}
-        onSaved={() => {
+        onChooseProvider={
+          editing === 'new' ? () => setEditing(null) : undefined
+        }
+        onSaved={(saved) => {
           setEditing(null)
+          setPicking(false)
           void refresh()
+          // Check the connection straight away; the result shows in the model's row.
+          const model = saved as AgentModel | undefined
+          if (model?.id) test.mutate(model)
         }}
       />
+    )
+  }
+
+  if (picking) {
+    return (
+      <main className='flex h-full min-h-0 flex-col overflow-hidden bg-[var(--surface)]'>
+        <SettingsPageHeader title={t`AI Models`} onBack={onBack} />
+        <AgentProviderPicker
+          models={models.data ?? []}
+          onBack={() => setPicking(false)}
+          onSelect={(chosen) => {
+            setPreset(chosen)
+            setEditing('new')
+          }}
+        />
+      </main>
     )
   }
 
@@ -382,7 +410,7 @@ export default function AgentOwnModels({ onBack }: { onBack: () => void }) {
                 ]}
                 addButton={{
                   tooltip: t`Add Model`,
-                  onClick: () => setEditing('new'),
+                  onClick: () => setPicking(true),
                 }}
                 filters={[
                   {

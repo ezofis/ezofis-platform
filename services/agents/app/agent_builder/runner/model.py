@@ -154,6 +154,7 @@ class ModelConfig:
     api_style: str = "chat"  # "chat" (chat completions) | "responses" (Responses API: function tools together with reasoning)
     reasoning_effort: Optional[str] = None  # the preset's default effort
     is_reasoning_model: Optional[bool] = None  # explicit capability from tenant settings; None = guess from the model name
+    key_is_token: bool = False  # `api_key` holds a Microsoft Entra ID token (Azure only)
 
     def __repr__(self) -> str:  # never show the key, even by accident
         return f"ModelConfig(model={self.model!r}, api_base={self.api_base!r}, preset={self.preset!r})"
