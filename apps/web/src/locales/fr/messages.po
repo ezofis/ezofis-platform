@@ -925,11 +925,11 @@ msgstr ""
 msgid "{fix} to fix"
 msgstr ""
 
-#: src/pages/workflows/components/nodes/CustomNode.tsx:46
+#: src/pages/workflows/components/nodes/CustomNode.tsx:60
 msgid "{fixCount} things to finish."
 msgstr ""
 
-#: src/pages/workflows/components/nodes/CustomNode.tsx:100
+#: src/pages/workflows/components/nodes/CustomNode.tsx:114
 msgid "{fixCount} to fix"
 msgstr ""
 
@@ -2032,7 +2032,7 @@ msgstr ""
 msgid "1 thing to finish: {firstMessage}"
 msgstr ""
 
-#: src/pages/workflows/components/nodes/CustomNode.tsx:46
+#: src/pages/workflows/components/nodes/CustomNode.tsx:60
 msgid "1 thing to finish."
 msgstr ""
 
@@ -2900,8 +2900,8 @@ msgstr ""
 #~ msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:321
-msgid "Add a mailbox"
-msgstr ""
+#~ msgid "Add a mailbox"
+#~ msgstr ""
 
 #: src/pages/workflows/components/settings/EmailPanelShell.tsx:82
 msgid "Add a mailbox, or no email can start a request"
@@ -3249,9 +3249,8 @@ msgstr "Ajouter un élément de ligne"
 msgid "Add lines"
 msgstr ""
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:227
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:252
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:262
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:231
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:256
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:448
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:473
 msgid "Add mailbox"
@@ -4262,7 +4261,11 @@ msgstr ""
 msgid "Alerts could not be loaded. Try again."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:232
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:204
+msgid "Alerts off"
+msgstr ""
+
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:205
 msgid "Alerts off · connect again"
 msgstr ""
 
@@ -4336,6 +4339,7 @@ msgstr ""
 #: src/pages/settings/components/Folders/FolderSecurity.tsx:636
 #: src/pages/settings/components/Folders/FolderSecurityPolicyWizard.tsx:720
 #: src/pages/settings/components/Folders/FolderSecurityPolicyWizard.tsx:757
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:244
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:63
 msgid "All"
 msgstr "Tous"
@@ -4614,8 +4618,8 @@ msgid "Already added to related"
 msgstr "Déjà ajouté aux liens associés"
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:333
-msgid "Already connected in integrations"
-msgstr ""
+#~ msgid "Already connected in integrations"
+#~ msgstr ""
 
 #: src/components/common/share/SharePeopleList.tsx:492
 msgid "Already has access"
@@ -4661,7 +4665,7 @@ msgstr ""
 #~ msgstr ""
 
 #. placeholder {0}: alsoConnected.join(', ')
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:316
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:320
 msgid "Also used by {0}. Each new email makes a ticket in each one."
 msgstr ""
 
@@ -5437,7 +5441,7 @@ msgstr ""
 #: src/layouts/app/components/topbar/Topbar.tsx:70
 #: src/layouts/app/components/topbar/Topbar.tsx:73
 #: src/pages/form-builder/components/common/FormAIPanel.tsx:295
-#: src/pages/workflows/components/header/BuilderHeader.tsx:649
+#: src/pages/workflows/components/header/BuilderHeader.tsx:656
 msgid "Ask AI"
 msgstr "Demandez à l'IA"
 
@@ -5454,7 +5458,7 @@ msgstr ""
 msgid "Ask EZOFIS AI"
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:651
+#: src/pages/workflows/components/header/BuilderHeader.tsx:658
 msgid "Ask EZOFIS AI about this workflow"
 msgstr ""
 
@@ -6116,8 +6120,8 @@ msgstr ""
 
 #: src/pages/portal/components/PortalHome.tsx:669
 #: src/pages/portal/components/PortalMobileHome.tsx:285
-#: src/pages/workflows/components/header/BuilderHeader.tsx:484
-#: src/pages/workflows/components/header/BuilderHeader.tsx:488
+#: src/pages/workflows/components/header/BuilderHeader.tsx:491
+#: src/pages/workflows/components/header/BuilderHeader.tsx:495
 msgid "Back to workflows"
 msgstr "Retour aux flux de travail"
 
@@ -6519,8 +6523,8 @@ msgstr "Construire avec l'IA"
 
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:92
 #: src/pages/workflows/components/build-with-code/BuildWithCodePanel.tsx:108
-#: src/pages/workflows/components/header/BuilderHeader.tsx:675
-#: src/pages/workflows/components/header/BuilderHeader.tsx:679
+#: src/pages/workflows/components/header/BuilderHeader.tsx:682
+#: src/pages/workflows/components/header/BuilderHeader.tsx:686
 msgid "Build with code"
 msgstr ""
 
@@ -6951,7 +6955,6 @@ msgstr ""
 #: src/pages/workflows/components/settings/document-designer/documentImport/DocumentImportCard.tsx:60
 #: src/pages/workflows/components/settings/document-designer/templateLibrary/PdfTemplateDialogs.tsx:144
 #: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:496
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:414
 #: src/pages/workflows/components/settings/KanbanViewSettingsSection.tsx:278
 #: src/pages/workflows/components/settings/MailboxConnectGuide.tsx:262
 #: src/pages/workflows/components/settings/PromptAgentPromptCard.tsx:234
@@ -7462,11 +7465,11 @@ msgid "Checkbox/OMR"
 msgstr "Case à cocher/OMR"
 
 #. placeholder {0}: lastCheck.toLocaleString([], { day: 'numeric', hour: '2-digit', minute: '2-digit', month: 'short' })
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:347
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:351
 msgid "Checked {0}"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:242
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:225
 msgid "checked {ago}"
 msgstr ""
 
@@ -7488,7 +7491,7 @@ msgid "Checked every 5 minutes. An alert stays open until its value is back unde
 msgstr ""
 
 #. placeholder {0}: lastCheck.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:346
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:350
 msgid "Checked today at {0}"
 msgstr ""
 
@@ -8340,7 +8343,7 @@ msgstr "Cliquez sur le document pour marquer un ou plusieurs emplacements pour {
 msgid "Click to choose another file"
 msgstr ""
 
-#: src/pages/workflows/components/nodes/CustomNode.tsx:42
+#: src/pages/workflows/components/nodes/CustomNode.tsx:56
 msgid "Click to configure"
 msgstr ""
 
@@ -8461,7 +8464,6 @@ msgstr ""
 #: src/pages/workflows/components/settings/common/run-panel/AgentSaveTestCase.tsx:143
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1046
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1049
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:324
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:144
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:360
 #: src/pages/workflows/components/settings/MailboxConnectedDialog.tsx:135
@@ -9128,8 +9130,8 @@ msgid "Connect {title}"
 msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:427
-msgid "Connect & watch"
-msgstr ""
+#~ msgid "Connect & watch"
+#~ msgstr ""
 
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:881
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:885
@@ -9138,7 +9140,7 @@ msgstr ""
 msgid "Connect a data source"
 msgstr ""
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:303
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:307
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:754
 msgid "Connect again"
 msgstr ""
@@ -9172,7 +9174,7 @@ msgstr "Connectez la messagerie électronique, l'ERP et le stockage pour démarr
 msgid "Connect Gmail"
 msgstr ""
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:222
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:226
 msgid "Connect Gmail or Outlook and new emails start tickets here."
 msgstr ""
 
@@ -9192,6 +9194,10 @@ msgstr ""
 
 #: src/pages/workflows/components/settings/EmailPanelShell.tsx:87
 msgid "connect it to the next step, or new emails go nowhere"
+msgstr ""
+
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:344
+msgid "Connect new:"
 msgstr ""
 
 #: src/pages/settings/components/PortalConfiguration.tsx:92
@@ -9286,7 +9292,7 @@ msgstr "Connectez votre compte QuickBooks pour synchroniser automatiquement les 
 msgid "Connected"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:245
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:229
 msgid "Connected · {checked}"
 msgstr ""
 
@@ -9307,11 +9313,11 @@ msgstr ""
 msgid "Connected in workflows"
 msgstr ""
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:336
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:340
 msgid "Connected mailbox"
 msgstr ""
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:174
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:178
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:391
 msgid "Connected mailboxes"
 msgstr ""
@@ -9355,7 +9361,7 @@ msgstr ""
 msgid "Connected workflows ({connected})"
 msgstr ""
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:273
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:277
 msgid "Connected, but we can't read new emails"
 msgstr ""
 
@@ -9383,7 +9389,7 @@ msgstr "Connexion à l'API REST d'Oracle Fusion ERP ({oracleUrl})..."
 msgid "Connecting to SAP Host ({sapHost})..."
 msgstr "Connexion à l'hôte SAP ({sapHost})..."
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:204
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:208
 msgid "Connecting your mailbox…"
 msgstr ""
 
@@ -12084,14 +12090,14 @@ msgid "Discard this row"
 msgstr ""
 
 #: src/pages/settings/components/tables/TableChatBuilder.tsx:1010
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:419
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:429
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:423
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:433
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:696
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:728
 msgid "Disconnect"
 msgstr ""
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:427
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:431
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:726
 msgid "Disconnect {label}"
 msgstr ""
@@ -12660,7 +12666,7 @@ msgstr "DPD"
 #: src/pages/settings/components/ManageUser.tsx:1429
 #: src/pages/settings/components/ManageUser.tsx:2609
 #: src/pages/settings/components/PortalConfiguration.tsx:508
-#: src/pages/workflows/components/header/BuilderHeader.tsx:504
+#: src/pages/workflows/components/header/BuilderHeader.tsx:511
 #: src/pages/workflows/components/Table.tsx:631
 #: src/pages/workflows/components/WorkflowSettings.tsx:444
 msgid "Draft"
@@ -13511,8 +13517,8 @@ msgid "Email / Username"
 msgstr "E-mail / Nom d'utilisateur"
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:402
-msgid "Email address"
-msgstr ""
+#~ msgid "Email address"
+#~ msgstr ""
 
 #: src/pages/settings/components/ManageUser.tsx:2082
 #: src/pages/settings/components/ManageUser.tsx:2320
@@ -13560,8 +13566,8 @@ msgid "Email part"
 msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:371
-msgid "Email provider"
-msgstr ""
+#~ msgid "Email provider"
+#~ msgstr ""
 
 #: src/pages/sign-up/components/VerifyEmailForm.tsx:92
 msgid "Email verified"
@@ -14285,8 +14291,8 @@ msgid "Every column needs a name."
 msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:337
-msgid "Every connected mailbox is already being watched."
-msgstr ""
+#~ msgid "Every connected mailbox is already being watched."
+#~ msgstr ""
 
 #: src/pages/settings/components/tables/tableHelpers.tsx:235
 msgid "Every day"
@@ -14308,9 +14314,13 @@ msgstr ""
 msgid "Every invoice line matches the purchase order and the goods receipt. Nothing is missing, extra, or priced differently."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:252
-msgid "Every new email in these mailboxes can start a request. Add as many as you need."
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:250
+msgid "Every new email in a watched mailbox can start a request."
 msgstr ""
+
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:252
+#~ msgid "Every new email in these mailboxes can start a request. Add as many as you need."
+#~ msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailConditionsCard.tsx:206
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:103
@@ -17953,8 +17963,8 @@ msgid "Image area removed"
 msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:397
-msgid "IMAP mailboxes are coming soon. Use Gmail or Microsoft 365 for now."
-msgstr ""
+#~ msgid "IMAP mailboxes are coming soon. Use Gmail or Microsoft 365 for now."
+#~ msgstr ""
 
 #: src/pages/dashboard/workflows/accounts-payable/components/setup/components/steps/step-one/components/ImapSettings.tsx:49
 msgid "IMAP Port"
@@ -19167,7 +19177,7 @@ msgstr "Vue Kanban"
 
 #: src/pages/agents/evaluation/EvalCases.tsx:419
 #: src/pages/portal/components/PortalShell.tsx:410
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:412
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:416
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:689
 msgid "Keep"
 msgstr ""
@@ -19200,7 +19210,7 @@ msgid "Keep draft & leave"
 msgstr ""
 
 #: src/components/common/LeaveGuardDialog.tsx:126
-#: src/pages/workflows/components/header/BuilderHeader.tsx:585
+#: src/pages/workflows/components/header/BuilderHeader.tsx:592
 #: src/pages/workflows/components/header/LeaveWorkflowDialog.tsx:104
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1376
 msgid "Keep editing"
@@ -20157,8 +20167,8 @@ msgid "Linking the mailbox to this workflow. This takes a few seconds."
 msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:458
-msgid "Linking the mailbox..."
-msgstr ""
+#~ msgid "Linking the mailbox..."
+#~ msgstr ""
 
 #: src/pages/settings/components/tables/TableChatGrid.tsx:319
 msgid "List"
@@ -20184,7 +20194,7 @@ msgstr ""
 #: src/pages/oauth/ConsentPage.tsx:97
 #: src/pages/staff/agent-releases/AgentReleasesSection.tsx:187
 #: src/pages/workflows/components/settings/common/AgentVersionsPanel.tsx:77
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:396
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:400
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:611
 msgid "Live"
 msgstr ""
@@ -20347,7 +20357,7 @@ msgstr "Chargement de l'historique..."
 msgid "Loading live dashboard data..."
 msgstr "Chargement des données du tableau de bord en direct..."
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:272
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:258
 msgid "Loading mailboxes..."
 msgstr ""
 
@@ -20734,13 +20744,13 @@ msgstr ""
 msgid "Mail Activity Report"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:293
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:289
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:290
 #: src/pages/workflows/components/settings/EmailActivityReport.tsx:406
 msgid "Mailbox"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:253
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:251
 #: src/pages/workflows/components/settings/ManualUserSettingsPanel.tsx:741
 msgid "Mailboxes to watch"
 msgstr ""
@@ -22179,8 +22189,8 @@ msgid "Name, email or Tenant ID"
 msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:403
-msgid "name@your-domain.com"
-msgstr ""
+#~ msgid "name@your-domain.com"
+#~ msgstr ""
 
 #: src/pages/staff/license/GenerateKeyModal.tsx:247
 msgid "Named users"
@@ -22238,8 +22248,9 @@ msgstr ""
 #: src/pages/settings/components/audit-logs/AuditLogs.tsx:138
 #: src/pages/staff/tenants/DeleteTenantPanel.tsx:183
 #: src/pages/workflows/components/settings/AgentNodeSettingsPanel.tsx:1016
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:398
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:236
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:402
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:211
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:212
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:616
 msgid "Needs attention"
 msgstr ""
@@ -22986,7 +22997,7 @@ msgstr ""
 msgid "No deployments yet."
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:509
+#: src/pages/workflows/components/header/BuilderHeader.tsx:516
 msgid "No description"
 msgstr ""
 
@@ -23339,10 +23350,14 @@ msgstr "Aucun journal trouvé"
 msgid "No longer in Settings"
 msgstr "N’est plus dans les Paramètres"
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:219
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:223
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:438
 #: src/pages/workflows/components/settings/manual-user/StartEmailCard.tsx:58
 msgid "No mailbox connected yet"
+msgstr ""
+
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:337
+msgid "No mailbox matches."
 msgstr ""
 
 #: src/pages/workflows/components/settings/manual-user/StartEmailCard.tsx:25
@@ -23350,7 +23365,11 @@ msgid "No mailbox starts this workflow yet"
 msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:275
-msgid "No mailbox yet. Add one so new emails start requests."
+#~ msgid "No mailbox yet. Add one so new emails start requests."
+#~ msgstr ""
+
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:338
+msgid "No mailbox yet. Connect one so new emails start requests."
 msgstr ""
 
 #: src/pages/folders/compare/CompareDocumentPane.tsx:456
@@ -24113,7 +24132,7 @@ msgstr ""
 msgid "Not changed"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:242
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:225
 msgid "not checked yet"
 msgstr ""
 
@@ -24684,7 +24703,7 @@ msgstr ""
 #: src/pages/settings/components/PortalConfiguration.tsx:1199
 #: src/pages/settings/components/tables/tableHelpers.tsx:240
 #: src/pages/workflows/components/settings/common/AgentToolsSection.tsx:625
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:399
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:403
 msgid "Off"
 msgstr "Désactivé"
 
@@ -25221,7 +25240,7 @@ msgstr ""
 msgid "Open the form"
 msgstr ""
 
-#: src/pages/workflows/components/nodes/CustomNode.tsx:102
+#: src/pages/workflows/components/nodes/CustomNode.tsx:116
 msgid "Open the step to see what to fix"
 msgstr ""
 
@@ -25468,8 +25487,8 @@ msgid "or click one in the left panel to add it"
 msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:368
-msgid "Or connect a new mailbox"
-msgstr ""
+#~ msgid "Or connect a new mailbox"
+#~ msgstr ""
 
 #: src/pages/workflows/components/settings/common/NewAgentTable.tsx:363
 msgid "Or copy cells from your spreadsheet, with the column names, and paste them into the first box."
@@ -25569,8 +25588,8 @@ msgid "Other"
 msgstr "Autre"
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:389
-msgid "Other (IMAP)"
-msgstr ""
+#~ msgid "Other (IMAP)"
+#~ msgstr ""
 
 #: src/pages/workflows/components/settings/manual-user/FormFieldAccessTable.tsx:180
 msgid "Other fields"
@@ -25985,7 +26004,8 @@ msgstr ""
 msgid "Pause or disconnect at any time"
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:238
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:218
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:219
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:613
 msgid "Paused"
 msgstr ""
@@ -27619,7 +27639,7 @@ msgstr ""
 #: src/pages/workflows/components/settings/common/AgentMappingPreview.tsx:75
 #: src/pages/workflows/components/settings/document-designer/DocumentTemplateDesigner.tsx:1031
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:294
-#: src/pages/workflows/components/settings/EmailPanelShell.tsx:229
+#: src/pages/workflows/components/settings/EmailPanelShell.tsx:231
 #: src/pages/workflows/components/settings/manual-user/StageFormAccessSection.tsx:240
 msgid "Preview"
 msgstr "Aperçu"
@@ -28004,12 +28024,12 @@ msgstr ""
 #: src/pages/agents/detail/GateBar.tsx:162
 #: src/pages/agents/detail/GateBar.tsx:170
 #: src/pages/settings/components/PortalConfiguration.tsx:629
-#: src/pages/workflows/components/header/BuilderHeader.tsx:566
+#: src/pages/workflows/components/header/BuilderHeader.tsx:573
 #: src/pages/workflows/components/settings/common/AgentDocumentsCard.tsx:182
 msgid "Publish"
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:590
+#: src/pages/workflows/components/header/BuilderHeader.tsx:597
 msgid "Publish anyway"
 msgstr ""
 
@@ -28033,7 +28053,7 @@ msgstr ""
 msgid "Publish v{publishVersion}"
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:578
+#: src/pages/workflows/components/header/BuilderHeader.tsx:585
 msgid "Publish with unfinished steps?"
 msgstr ""
 
@@ -28047,7 +28067,7 @@ msgstr ""
 #: src/pages/forms/FormsPage.tsx:695
 #: src/pages/reports/components/ReportsListView.tsx:352
 #: src/pages/settings/components/license/LicenseRecentResources.tsx:456
-#: src/pages/workflows/components/header/BuilderHeader.tsx:504
+#: src/pages/workflows/components/header/BuilderHeader.tsx:511
 #: src/pages/workflows/components/Table.tsx:630
 #: src/pages/workflows/components/WorkflowSettings.tsx:445
 msgid "Published"
@@ -28999,8 +29019,8 @@ msgstr "Numéro de document de référence"
 #: src/pages/settings/components/tables/TableEntries.tsx:625
 #: src/pages/settings/components/tables/TablesSettings.tsx:623
 #: src/pages/settings/components/tables/TableTools.tsx:37
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:182
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:184
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:186
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:188
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:399
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:401
 #: src/pages/workflows/components/Table.tsx:613
@@ -29225,6 +29245,7 @@ msgstr "Vous vous souvenez de votre mot de passe ?"
 #: src/pages/workflows/components/settings/common/NewFieldGrid.tsx:125
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:908
 #: src/pages/workflows/components/settings/document-designer/DesignerProperties.tsx:963
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:305
 #: src/pages/workflows/components/settings/email/EmailStepPreviews.tsx:352
 #: src/pages/workflows/components/settings/manual-user/AssigneePicker.tsx:105
 msgid "Remove"
@@ -31257,7 +31278,7 @@ msgstr ""
 #: src/pages/settings/components/pdf-templates/PdfTemplatesSettings.tsx:508
 #: src/pages/settings/components/SettingsWizardLayout.tsx:147
 #: src/pages/staff/tenants/AgentBuilderModelsCard.tsx:180
-#: src/pages/workflows/components/header/BuilderHeader.tsx:556
+#: src/pages/workflows/components/header/BuilderHeader.tsx:563
 #: src/pages/workflows/components/settings/common/AgentConnectedToolForm.tsx:468
 #: src/pages/workflows/components/settings/common/AgentDataSaveBar.tsx:64
 #: src/pages/workflows/components/settings/common/AgentSaveBar.tsx:215
@@ -31355,7 +31376,7 @@ msgstr ""
 msgid "Save Dashboard"
 msgstr "Enregistrer le tableau de bord"
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:556
+#: src/pages/workflows/components/header/BuilderHeader.tsx:563
 msgid "Save draft"
 msgstr ""
 
@@ -31506,7 +31527,7 @@ msgstr ""
 msgid "Save the workflow first. Each workflow gets its own email intake."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:269
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:255
 msgid "Save the workflow first. Then add the mailboxes it should watch."
 msgstr ""
 
@@ -32109,6 +32130,11 @@ msgstr "Rechercher des mots-clés..."
 #: src/pages/settings/components/ManageUser.tsx:1625
 msgid "Search location..."
 msgstr "Rechercher un emplacement..."
+
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:263
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:266
+msgid "Search mailboxes"
+msgstr ""
 
 #: src/pages/settings/components/ManageUser.tsx:1632
 msgid "Search manager..."
@@ -34110,8 +34136,8 @@ msgid "Sign in to your account"
 msgstr "Connectez-vous à votre compte"
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:428
-msgid "Sign in with {newProviderName}"
-msgstr ""
+#~ msgid "Sign in with {newProviderName}"
+#~ msgstr ""
 
 #: src/pages/sign-in/components/SignInForm.tsx:1468
 msgid "Sign in with a different email address"
@@ -34312,7 +34338,7 @@ msgstr ""
 msgid "Signed in as {0}."
 msgstr ""
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:280
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:284
 msgid "Signed in as {errorEmail}"
 msgstr ""
 
@@ -34482,7 +34508,7 @@ msgid "Skipped: legal hold"
 msgstr ""
 
 #: src/pages/settings/components/tables/tableHelpers.tsx:67
-#: src/pages/workflows/components/nodes/CustomNode.tsx:223
+#: src/pages/workflows/components/nodes/CustomNode.tsx:237
 #: src/pages/workflows/components/Table.tsx:135
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:178
 #: src/pages/workflows/components/WorkflowSlaReportModal.tsx:459
@@ -34682,7 +34708,7 @@ msgstr ""
 msgid "Something went wrong while comparing these versions."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:126
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:106
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:183
 msgid "Something went wrong."
 msgstr ""
@@ -35248,7 +35274,7 @@ msgstr ""
 msgid "Steps"
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:581
+#: src/pages/workflows/components/header/BuilderHeader.tsx:588
 msgid "Steps with things to finish: {unfinishedSteps}. They have an orange border and may not work as expected."
 msgstr ""
 
@@ -35272,8 +35298,8 @@ msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:303
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:306
-msgid "Stop watching"
-msgstr ""
+#~ msgid "Stop watching"
+#~ msgstr ""
 
 #: src/pages/workflows/components/settings/common/run-panel/AgentRunHistory.tsx:31
 msgid "Stopped"
@@ -36369,7 +36395,7 @@ msgstr ""
 msgid "Test Reports"
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:546
+#: src/pages/workflows/components/header/BuilderHeader.tsx:553
 #: src/pages/workflows/components/settings/common/run-panel/AgentRunHistory.tsx:41
 msgid "Test run"
 msgstr ""
@@ -37214,8 +37240,8 @@ msgid "The logs could not be loaded. Try again."
 msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:408
-msgid "The mailbox is also saved in Integrations, so other workflows can use it."
-msgstr ""
+#~ msgid "The mailbox is also saved in Integrations, so other workflows can use it."
+#~ msgstr ""
 
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:107
 msgid "The mailbox is connected through WatchFox."
@@ -37232,6 +37258,10 @@ msgstr ""
 #. placeholder {0}: watchFoxBack.error || 'the sign-in did not finish.'
 #: src/pages/workflows/components/settings/EmailWatchSection.tsx:111
 msgid "The mailbox was not connected: {0}"
+msgstr ""
+
+#: src/pages/workflows/components/settings/EmailSettingsPanel.tsx:839
+msgid "The mailbox was removed. Save the workflow so it stays removed."
 msgstr ""
 
 #: src/pages/workflows/components/settings/APAgentPanel.tsx:152
@@ -38397,7 +38427,7 @@ msgstr ""
 msgid "This link is incomplete or no longer valid. Please ask for a new link."
 msgstr ""
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:160
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:164
 msgid "this mailbox"
 msgstr ""
 
@@ -39245,7 +39275,7 @@ msgstr ""
 #: src/pages/settings/components/Folders/FolderRetention.tsx:215
 #: src/pages/settings/components/Folders/FolderRetention.tsx:217
 #: src/pages/settings/components/Folders/FolderRetentionPolicyWizard.tsx:717
-#: src/pages/workflows/components/nodes/CustomNode.tsx:125
+#: src/pages/workflows/components/nodes/CustomNode.tsx:139
 msgid "Trigger"
 msgstr "Déclencheur"
 
@@ -41395,7 +41425,7 @@ msgstr "En attente de paiement"
 msgid "Waiting for sign-in…"
 msgstr ""
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:344
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:348
 msgid "Waiting for the first email"
 msgstr ""
 
@@ -41467,7 +41497,7 @@ msgid "Warnings and holds"
 msgstr ""
 
 #: src/pages/monitoring/MonitoringAlerts.tsx:337
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:355
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:324
 msgid "Watch"
 msgstr ""
 
@@ -41491,13 +41521,18 @@ msgstr ""
 msgid "WatchFox selected. You'll sign in to {providerLabel} through WatchFox right after you activate the workflow."
 msgstr ""
 
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:228
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:245
+msgid "Watching"
+msgstr ""
+
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:186
 #~ msgid "Watching {0}, already connected in Integrations."
 #~ msgstr ""
 
 #: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:187
-msgid "Watching {address}, already connected in Integrations."
-msgstr ""
+#~ msgid "Watching {address}, already connected in Integrations."
+#~ msgstr ""
 
 #: src/pages/workflows/components/ask-ai/StepAiBox.tsx:108
 msgid "Watching this step for issues"
@@ -41669,7 +41704,7 @@ msgstr ""
 msgid "We couldn't start the {0} sign-in. Please try again."
 msgstr ""
 
-#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:211
+#: src/pages/workflows/components/settings/email/EmailMailboxesCard.tsx:183
 msgid "We couldn't start the {name} sign-in. Please try again."
 msgstr ""
 
@@ -41677,7 +41712,7 @@ msgstr ""
 msgid "We couldn't start the {optionTitle} sign-in. Please try again or contact your administrator."
 msgstr ""
 
-#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:153
+#: src/pages/workflows/components/settings/DirectMailboxPanel.tsx:157
 msgid "We couldn't start the {providerTitle} sign-in. Please try again."
 msgstr ""
 
@@ -42690,8 +42725,8 @@ msgstr ""
 msgid "Workflow name (optional)"
 msgstr ""
 
-#: src/pages/workflows/components/header/BuilderHeader.tsx:533
-#: src/pages/workflows/components/header/BuilderHeader.tsx:537
+#: src/pages/workflows/components/header/BuilderHeader.tsx:540
+#: src/pages/workflows/components/header/BuilderHeader.tsx:544
 #: src/pages/workflows/components/WorkflowSettings.tsx:586
 msgid "Workflow settings"
 msgstr ""
