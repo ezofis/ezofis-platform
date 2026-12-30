@@ -296,6 +296,8 @@ def sentence_for_step(step: dict[str, Any]) -> Optional[str]:
     if kind == "model_call":
         if resp.get("status") == "failed":
             return "The model did not answer; trying again"
+        if req.get("forced_by") == "token_limit":
+            return "Token limit almost reached: the agent had to submit what it had"
         if req.get("forced_final"):
             return "Last round: the agent had to submit its answer"
         return "Thought about the next step"

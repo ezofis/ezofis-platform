@@ -31,7 +31,8 @@ contracts.py  the seam between runner/tools and the validator engine (Validator,
      rule-book ids. A **failed or errored** validator of severity `error` blocks; `warn` is recorded only.
    * Blocking results go back to the model as `{id (rule id), path, message}` for a **repair round**
      (`on_failure.max_repairs`). Still failing -> status `review` (outcome from `on_failure`), never a guessed output.
-     A token-budget overrun also ends as `review`.
+     A token-budget overrun also ends as `review`. Before that happens the runner stops the searching: when one more tool round could use up
+     the tokens the final answer needs, only `submit_output` is offered and the model is told to submit what it has, without guessing.
    * When validation passes, `CelValidator.finalize` fills the schema's `computed` fields (platform-computed, never by the
      model) and that output is what is stored.
 5. The envelope (status, outcome, output, warnings, review info, usage) is rebuilt from the stored run.

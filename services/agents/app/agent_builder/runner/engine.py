@@ -57,6 +57,11 @@ logger = logging.getLogger("orchestrator.agent_builder")
 
 DEFAULT_TOOL_TIMEOUT_S = 30.0
 NUDGE = "You have not finished. Use your tools if you need more information, otherwise call submit_output now with the complete output."
+LIMIT_NOTE = ("The token limit of this run is almost reached, so you cannot search any more. Call submit_output now with what you have found. "
+              "Do not guess: mark anything you could not confirm as open or missing, the way your instructions say. "
+              "If submit_output is refused because a required tool was not used, call that tool first.")
+# Share of a token limit that may be kept free for one correction after the final answer (see _near_token_limit).
+CORRECTION_SHARE = 0.2
 
 
 class RunFailure(Exception):
@@ -424,6 +429,8 @@ class AgentRunner:
         max_gate_rejects = 3 + len(definition.required_tools)
         cap = (p.max_tool_rounds + max_repairs + 3 + max_gate_rejects) * 2
         owes_reading = False  # the last answer was refused for pages not read: one more reading turn, even with the rounds used up
+        near_limit = False  # one more tool round could use up the tokens the final answer needs: only submit_output from here on
+        last_call = {"in": 0, "out": 0, "cached": 0}  # the previous model call of this loop: what the next one costs at least
 
         while True:
             over = _budget_exceeded(p, usage)
@@ -434,7 +441,12 @@ class AgentRunner:
             calls += 1
             if calls > cap:  # defensive; the counters below already bound the loop
                 raise RunFailure("round_limit", "model call limit reached")
-            forced = tool_rounds >= p.max_tool_rounds
+            rounds_used_up = tool_rounds >= p.max_tool_rounds
+            if not near_limit and not rounds_used_up and _near_token_limit(p, usage, last_call):
+                near_limit = True
+                messages.append({"role": "user", "content": LIMIT_NOTE})
+                logger.info("agent_builder_submit_before_token_limit", extra={"run_id": run_id, "agent": definition.agent, "tool_rounds": tool_rounds})
+            forced = rounds_used_up or near_limit
             missing_req = [t for t in definition.required_tools if t not in ctx.called_tools]
             if ctx.po_lookup_owed and "po_master" not in ctx.searched_sources and "find_record" not in missing_req:
                 missing_req.append("find_record")
@@ -469,10 +481,11 @@ class AgentRunner:
             usage["in"] += resp.usage.prompt_tokens
             usage["out"] += resp.usage.completion_tokens
             usage["cached"] = usage.get("cached", 0) + resp.usage.cached_tokens
+            last_call = {"in": resp.usage.prompt_tokens, "out": resp.usage.completion_tokens, "cached": resp.usage.cached_tokens}
             await self.repo.add_run_step(
                 run_id, kind="model_call", tokens_in=resp.usage.prompt_tokens, tokens_out=resp.usage.completion_tokens, ms=ms,
                 request={"messages_added": messages[sent:], "n_messages": len(messages), "tools": [t["function"]["name"] for t in tools],
-                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced, "stats": request_stats(req, added_from),
+                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced, **({"forced_by": "token_limit"} if near_limit else {}), "stats": request_stats(req, added_from),
                          "params": {"temperature": p.temperature, "seed": p.seed, "max_tokens": p.max_tokens, "timeout_s": p.timeout_s, "reasoning_effort": p.reasoning_effort}},
                 response={"content": resp.content, "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in resp.tool_calls],
                           "finish_reason": resp.finish_reason, "model": resp.model, "dropped_params": resp.dropped_params,
@@ -483,7 +496,7 @@ class AgentRunner:
             sent = len(messages)
 
             if not resp.tool_calls:
-                if forced:
+                if forced and not near_limit:  # near the limit the run goes on until the token limit itself ends it as a review, as before
                     raise RunFailure("no_output", "the model did not call submit_output on the final forced round")
                 tool_rounds += 1
                 messages.append({"role": "user", "content": NUDGE})
@@ -724,6 +737,22 @@ def _budget_exceeded(p: Any, usage: dict[str, int]) -> Optional[str]:
     if weighted >= p.token_budget:
         return f"token budget {p.token_budget} used up before an output was accepted ({nums})"
     return None
+
+
+def _near_token_limit(p: Any, usage: dict[str, int], last_call: dict[str, int]) -> bool:
+    """True when one more tool round could leave no room for the final answer. The next call is taken to cost what the previous one did (the
+    conversation only grows). Room for one correction is kept too when it fits in ``CORRECTION_SHARE`` of the limit, so a small limit is not cut short."""
+    if not p.token_budget or not last_call["in"]:
+        return False
+
+    def near(used: int, call: int, limit: int) -> bool:
+        return used + max(call, min(2 * call, int(limit * CORRECTION_SHARE))) >= limit
+
+    def weighted(u: dict[str, int]) -> int:
+        return weighted_tokens(u["in"], u["out"], u.get("cached", 0), p.cached_token_weight)
+
+    return (near(usage["in"] + usage["out"], last_call["in"] + last_call["out"], p.token_ceiling or p.token_budget * 2)
+            or near(weighted(usage), weighted(last_call), p.token_budget))
 
 
 def _safe_json(text: str) -> Any:
