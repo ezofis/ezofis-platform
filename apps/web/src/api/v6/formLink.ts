@@ -85,6 +85,19 @@ export const getFormLinkSources = async (formId: string) =>
     )
   ).data
 
+/** Ids of the forms whose link is on, or that have entries sent through it. */
+export const getSharedFormIds = async () =>
+  (await axiosV6.get<string[]>('/form-link/shared')).data
+
+export const sharedFormIdsQueryOptions = () =>
+  queryOptions({
+    queryFn: getSharedFormIds,
+    queryKey: ['form-link-shared'],
+    retry: false,
+    // A form may have been shared since the list was last open.
+    staleTime: 0,
+  })
+
 export const formLinkQueryOptions = (formId: string) =>
   queryOptions({
     enabled: Boolean(formId),

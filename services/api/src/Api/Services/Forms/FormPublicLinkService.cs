@@ -60,6 +60,9 @@ public interface IFormPublicLinkService
     /// <summary>Entry id → how it came in, for entries sent from the link or an embedded form.</summary>
     Task<IReadOnlyDictionary<Guid, FormPublicEntrySource>> SourcesAsync(string formId, CancellationToken cancellationToken = default);
 
+    /// <summary>Forms whose link is on, or that already have entries sent through it.</summary>
+    Task<IReadOnlyList<string>> SharedFormIdsAsync(CancellationToken cancellationToken = default);
+
     Task RecordEntryAsync(string formId, Guid entryId, string via, FormVisitor? visitor, CancellationToken cancellationToken = default);
 
     Task AddFileAsync(FormPublicFile file, CancellationToken cancellationToken = default);
@@ -248,6 +251,21 @@ public sealed class FormPublicLinkService : IFormPublicLinkService
         while (await reader.ReadAsync(cancellationToken))
             map[reader.GetGuid(0)] = new FormPublicEntrySource(reader.GetString(1), reader.IsDBNull(2) ? null : reader.GetString(2));
         return map;
+    }
+
+    public async Task<IReadOnlyList<string>> SharedFormIdsAsync(CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(cancellationToken);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT "formId" FROM dbo."formPublicLink" WHERE "enabled"
+            UNION
+            SELECT "formId" FROM dbo."formPublicEntry"
+            """, connection);
+        var ids = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            ids.Add(reader.GetString(0));
+        return ids;
     }
 
     public async Task RecordEntryAsync(string formId, Guid entryId, string via, FormVisitor? visitor, CancellationToken cancellationToken = default)

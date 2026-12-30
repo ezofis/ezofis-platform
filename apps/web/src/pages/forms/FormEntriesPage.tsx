@@ -1705,10 +1705,10 @@ const FormEntriesPage = () => {
   )
     .trim()
     .toUpperCase()
-  // A workflow form's submissions are requests, kept in the same table as its
+  // A workflow (or Extra) form's submissions are requests, kept in the same table as its
   // entries. Only what came through the shared link is an entry here, and it is
   // view only, so nothing on this page can change a request.
-  const isWorkflowForm = formType === 'WORKFLOW'
+  const isWorkflowForm = ['EXTRA', 'WORKFLOW'].includes(formType)
   const hasLinkEntries = Object.keys(linkSources).length > 0
   const canLoadEntries =
     !!formId &&

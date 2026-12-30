@@ -126,6 +126,11 @@ public sealed class FormPublicLinkController : ControllerBase
         return Ok(await _links.SourcesAsync(formId, ct));
     }
 
+    /// <summary>Ids of the forms whose shared link is on or that have entries sent through it.</summary>
+    [HttpGet("shared")]
+    public async Task<IActionResult> Shared(CancellationToken ct) =>
+        Ok(await _links.SharedFormIdsAsync(ct));
+
     /// <summary>The published form for the link's page. Closed links answer 410 with the reason.</summary>
     [HttpGet("public/{formId}")]
     [AllowAnonymous]

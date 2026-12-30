@@ -157,6 +157,9 @@ routes:
   - route: GET /api/form-link/{formId}/sources
     include: false
     reason: Helper of the Entries page (which entries came from the shared link, and who sent them)
+  - route: GET /api/form-link/shared
+    include: false
+    reason: Helper of the Forms list (which forms show the Entries button)
   # MasterResolveController
   - route: GET /api/master/resolve
     include: true

@@ -17982,6 +17982,30 @@
         }
       }
     },
+    "/api/form-link/shared": {
+      "get": {
+        "tags": [
+          "FormPublicLink"
+        ],
+        "summary": "Ids of the forms whose shared link is on or that have entries sent through it.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/form-link/public/{formId}": {
       "get": {
         "tags": [
