@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getRepositoriesQueryOptions } from '@/api/folders/queries'
 import {
   formLinkError,
@@ -18,16 +18,17 @@ import InputDate from '@/components/base/inputs/InputDate'
 import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputSelect from '@/components/base/inputs/InputSelect'
+import InputSwitch from '@/components/base/inputs/InputSwitch'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
-import SettingSwitchRow from '@/components/base/inputs/SettingSwitchRow'
+import Tab from '@/components/base/tabs/Tab'
+import Tabs from '@/components/base/tabs/Tabs'
 import showToast from '@/components/base/toast/showToast'
 import PageLoader from '@/components/common/PageLoader'
 import {
   buildEmbedCode,
   type EmbedKind,
 } from '@/pages/form-builder/helpers/embedCode'
-import cn from '@/utils/cn'
 
 type Props = {
   formId: string
@@ -39,7 +40,7 @@ type Props = {
   /** Left out where the entries are already on the page. */
   onSeeEntries?: () => void
 }
-type Section = 'limits' | 'website'
+type ShareTab = 'embed' | 'link' | 'options'
 
 /** The panel can sit in a drawer (z 30000); its folder list and calendar open above it. */
 const ABOVE_DRAWER = 30010
@@ -48,10 +49,10 @@ export const isShareFileField = (field: { type?: string }) =>
   field.type === 'FILE_UPLOAD' || field.type === 'IMAGE_UPLOAD'
 
 /**
- * Share a published form, as a side panel: open or closed, whether people sign
- * in first, the folder for uploaded files (only when the form has a file field),
- * then the link, the code for a website, and limits. Entries from the link land
- * in the form's Entries.
+ * Share a published form, as a side panel with tabs. Link: the folder for uploaded
+ * files (only when the form has a file field), sign-in, then the link, greyed out
+ * until it can be used. Embed: the code for a website. Options: limits and messages.
+ * Entries from the link land in the form's Entries.
  */
 const FormSharePanel = ({
   formId,
@@ -76,9 +77,9 @@ const FormSharePanel = ({
   const folders = foldersQuery.data ?? []
   const folder = folders.find((f) => f.id === link?.uploadFolderId) ?? null
   const needsFolder = takesFiles && !link?.uploadFolderId
-  const [openSection, setOpenSection] = useState<null | Section>(null)
-  const toggle = (section: Section) =>
-    setOpenSection((current) => (current === section ? null : section))
+  // The link can be copied only when it works, files included.
+  const isReady = Boolean(link?.enabled) && !needsFolder
+  const [tab, setTab] = useState<ShareTab>('link')
   const [embedKind, setEmbedKind] = useState<EmbedKind>('inline')
   const [embedHeight, setEmbedHeight] = useState<number | string>(720)
   const [buttonText, setButtonText] = useState(t`Open form`)
@@ -149,10 +150,12 @@ const FormSharePanel = ({
     { id: 'inline', name: t`In the page` },
     { id: 'popup', name: t`Pop-up button` },
   ]
-  const byVia = link?.entriesByVia || {}
-  const fromLink = byVia.Link || 0
-  const embedded = byVia.Embedded || 0
   const entryCount = link?.entries ?? 0
+  const tabs: Array<{ id: ShareTab; label: string }> = [
+    { id: 'link', label: t`Link` },
+    { id: 'embed', label: t`Embed` },
+    { id: 'options', label: t`More options` },
+  ]
 
   return (
     <div className='flex h-full w-full flex-col bg-surface font-inter'>
@@ -177,7 +180,23 @@ const FormSharePanel = ({
         />
       </header>
 
-      <div className='custom-scrollbar flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3'>
+      {isPublished && link && (
+        <div className='shrink-0 border-b border-gray-3 bg-surface'>
+          <Tabs
+            color='primary'
+            listClassName='flex-nowrap gap-1 px-3'
+            tabClassName='h-10 !px-2.5 whitespace-nowrap data-[active]:!text-primary-9 data-[active]:font-semibold'
+            value={tab}
+            onChange={(v) => v && setTab(v as ShareTab)}
+          >
+            {tabs.map((x) => (
+              <Tab key={x.id} label={x.label} value={x.id} />
+            ))}
+          </Tabs>
+        </div>
+      )}
+
+      <div className='custom-scrollbar flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4'>
         {!isPublished ? (
           <Alert
             text={t`This form is a draft. Set its status to Published in the form settings and save it. Then you can share it here.`}
@@ -207,129 +226,135 @@ const FormSharePanel = ({
           </>
         ) : (
           <>
-            <SettingSwitchRow
-              checked={link.enabled}
-              className='shrink-0'
-              disabled={save.isPending || (needsFolder && !link.enabled)}
-              title={t`Let people fill in this form`}
-              help={
-                needsFolder && !link.enabled
-                  ? t`Choose a folder for uploaded files first.`
-                  : link.enabled
-                    ? link.closedReason ||
-                      t`On. People with the link can open and send the form.`
-                    : t`Off. Turn this on to get a link you can send to people.`
-              }
-              onChange={(enabled) => save.mutate({ enabled })}
-            />
-
-            {link.enabled && (
-              <PanelCard icon='lucide:link' title={t`Send this link to people`}>
-                <InputText
-                  description={t`Paste it in an email or chat. They open it and fill in the form.`}
-                  value={url}
-                  readOnly
-                  onChange={() => undefined}
-                />
-                <div className='flex flex-wrap gap-2'>
-                  <Button
-                    icon='lucide:copy'
-                    label={t`Copy link`}
-                    size='md'
-                    onClick={() => void copy(url, t`Link copied`)}
-                  />
-                  <Button
-                    color='gray'
-                    icon='lucide:external-link'
-                    label={t`Open form`}
-                    size='md'
-                    variant='outline'
-                    onClick={() => globalThis.open(url, '_blank', 'noopener')}
-                  />
-                </div>
-              </PanelCard>
-            )}
-
-            {takesFiles && (
-              <PanelCard
-                icon='lucide:folder'
-                title={t`Where should uploaded files go?`}
-              >
+            {takesFiles && tab !== 'options' && (
+              <div className='flex flex-col gap-3'>
                 <InputSelect
-                  description={t`Files people add to the form are saved in this folder.`}
                   disabled={save.isPending}
                   dropdownZIndex={ABOVE_DRAWER}
+                  label={t`Folder for uploaded files`}
                   options={folders}
                   placeholder={t`Choose a folder`}
                   value={folder}
+                  required
                   onChange={(next) => {
-                    if (next) save.mutate({ uploadFolderId: String(next.id) })
+                    if (!next) return
+                    // The folder was all the link was waiting for: turn it on.
+                    save.mutate({
+                      uploadFolderId: String(next.id),
+                      ...(needsFolder ? { enabled: true } : {}),
+                    })
                   }}
                 />
-                {needsFolder && link.enabled && (
+                {needsFolder && (
                   <Alert
-                    text={t`People can't add files until you choose a folder.`}
+                    variant='orange'
+                    text={
+                      tab === 'embed'
+                        ? t`Choose a folder first. This form has a file upload, so the embed code works only after that.`
+                        : t`Choose a folder first. This form has a file upload, so the link works only after that.`
+                    }
+                  />
+                )}
+              </div>
+            )}
+
+            {tab === 'link' && (
+              <>
+                <SwitchLine
+                  checked={link.requireSignIn}
+                  disabled={save.isPending}
+                  help={t`You will see who sent each entry.`}
+                  title={t`Ask people to sign in first`}
+                  onChange={(requireSignIn) => save.mutate({ requireSignIn })}
+                />
+                <div className='flex flex-col gap-3 border-t border-gray-3 pt-5'>
+                  {needsFolder ? (
+                    <span className='text-13 font-semibold text-gray-12'>
+                      {t`Form link`}
+                    </span>
+                  ) : (
+                    <SwitchLine
+                      checked={link.enabled}
+                      disabled={save.isPending}
+                      title={t`Form link`}
+                      help={
+                        link.enabled
+                          ? link.closedReason ||
+                            t`Send this link to the people who should fill in the form.`
+                          : t`Turn this on to use the link.`
+                      }
+                      onChange={(enabled) => save.mutate({ enabled })}
+                    />
+                  )}
+                  <InputText
+                    disabled={!isReady}
+                    value={url}
+                    readOnly
+                    onChange={() => undefined}
+                  />
+                  <div className='flex flex-wrap gap-2'>
+                    <Button
+                      disabled={!isReady}
+                      icon='lucide:copy'
+                      label={t`Copy link`}
+                      size='md'
+                      onClick={() => void copy(url, t`Link copied`)}
+                    />
+                    <Button
+                      color='gray'
+                      disabled={!isReady}
+                      icon='lucide:external-link'
+                      label={t`Open form`}
+                      size='md'
+                      variant='outline'
+                      onClick={() => globalThis.open(url, '_blank', 'noopener')}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {tab === 'embed' && (
+              <>
+                {!isReady && !needsFolder && (
+                  <Alert
+                    text={t`Turn on the form link on the Link tab first.`}
                     variant='orange'
                   />
                 )}
-              </PanelCard>
-            )}
-
-            <SettingSwitchRow
-              checked={link.requireSignIn}
-              className='shrink-0'
-              disabled={save.isPending}
-              title={t`Ask people to sign in first`}
-              help={
-                link.requireSignIn
-                  ? t`On. They use Google, Microsoft or a code sent to their email. You see who sent each entry.`
-                  : t`Off. Anyone with the link can send the form. You don't see who they are.`
-              }
-              onChange={(requireSignIn) => save.mutate({ requireSignIn })}
-            />
-
-            {link.enabled && (
-              <>
-                <PanelCard
-                  icon='lucide:code'
-                  isOpen={openSection === 'website'}
-                  note={t`Copy a code that shows the form on a web page.`}
-                  title={t`Put it on your website`}
-                  onToggle={() => toggle('website')}
-                >
-                  <InputSegmentedControl
-                    label={t`How should it show?`}
-                    options={embedKinds}
-                    variant='compact'
-                    value={
-                      embedKinds.find((x) => x.id === embedKind) ??
-                      embedKinds[0]
-                    }
-                    onChange={(o) => setEmbedKind(o.id as EmbedKind)}
+                <InputSegmentedControl
+                  label={t`How should it show?`}
+                  options={embedKinds}
+                  variant='compact'
+                  value={
+                    embedKinds.find((x) => x.id === embedKind) ?? embedKinds[0]
+                  }
+                  onChange={(o) => setEmbedKind(o.id as EmbedKind)}
+                />
+                {embedKind === 'popup' && (
+                  <InputText
+                    label={t`Button text`}
+                    value={buttonText}
+                    onChange={setButtonText}
                   />
-                  {embedKind === 'popup' && (
-                    <InputText
-                      label={t`Button text`}
-                      value={buttonText}
-                      onChange={setButtonText}
-                    />
-                  )}
-                  <InputNumber
-                    allowDecimal={false}
-                    label={t`Height (px)`}
-                    value={embedHeight}
-                    onChange={setEmbedHeight}
-                  />
-                  <SettingSwitchRow
-                    checked={embedTitle}
-                    help={t`Turn off when your page already has a heading.`}
-                    title={t`Show form title`}
-                    onChange={setEmbedTitle}
-                  />
+                )}
+                <InputNumber
+                  allowDecimal={false}
+                  label={t`Height (px)`}
+                  value={embedHeight}
+                  onChange={setEmbedHeight}
+                />
+                <SwitchLine
+                  checked={embedTitle}
+                  title={t`Show form title`}
+                  onChange={setEmbedTitle}
+                />
+                <div className='flex flex-col gap-3 border-t border-gray-3 pt-5'>
                   <InputTextarea
                     classNames={{ input: 'font-mono text-12' }}
                     description={t`Paste this into your web page.`}
-                    label={t`Website code`}
+                    disabled={!isReady}
+                    label={t`Embed code`}
                     rows={5}
                     value={embedCode}
                     readOnly
@@ -337,15 +362,15 @@ const FormSharePanel = ({
                   />
                   <div className='flex flex-wrap gap-2'>
                     <Button
+                      disabled={!isReady}
                       icon='lucide:copy'
                       label={t`Copy code`}
                       size='md'
-                      onClick={() =>
-                        void copy(embedCode, t`Website code copied`)
-                      }
+                      onClick={() => void copy(embedCode, t`Embed code copied`)}
                     />
                     <Button
                       color='gray'
+                      disabled={!isReady}
                       icon='lucide:external-link'
                       label={t`See how it looks`}
                       size='md'
@@ -355,109 +380,98 @@ const FormSharePanel = ({
                       }
                     />
                   </div>
-                </PanelCard>
+                </div>
               </>
             )}
 
-            <PanelCard
-              icon='lucide:sliders-horizontal'
-              isOpen={openSection === 'limits'}
-              note={t`Last day, number of entries, thank-you message, new link.`}
-              title={t`More options`}
-              onToggle={() => toggle('limits')}
-            >
-              <InputDate
-                description={t`After this day people see that the form is closed.`}
-                label={t`Last day to send the form`}
-                popoverProps={{ zIndex: ABOVE_DRAWER }}
-                value={link.closeOn}
-                clearable
-                onChange={(closeOn) => save.mutate({ closeOn })}
-              />
-              <InputNumber
-                allowDecimal={false}
-                description={t`The form closes when this many entries have come in. Leave empty for no limit.`}
-                label={t`Highest number of entries`}
-                placeholder={t`No limit`}
-                value={link.maxEntries ?? ''}
-                onChange={(v) =>
-                  save.mutate({
-                    maxEntries: Number(v) > 0 ? Number(v) : null,
-                  })
-                }
-              />
-              <InputTextarea
-                description={t`People see this after they send the form.`}
-                label={t`Thank-you message`}
-                maxLength={500}
-                placeholder={t`Thank you. Your answers were sent.`}
-                rows={3}
-                value={thanks}
-                onChange={setThanks}
-              />
-              {thanks !== (link.thanksMessage || '') && (
-                <Button
-                  className='self-end'
-                  label={t`Save message`}
-                  loading={save.isPending}
-                  size='md'
-                  onClick={() =>
-                    save.mutate({ thanksMessage: thanks.trim() || null })
+            {tab === 'options' && (
+              <>
+                <InputDate
+                  label={t`Last day to send the form`}
+                  popoverProps={{ zIndex: ABOVE_DRAWER }}
+                  value={link.closeOn}
+                  clearable
+                  onChange={(closeOn) => save.mutate({ closeOn })}
+                />
+                <InputNumber
+                  allowDecimal={false}
+                  label={t`Highest number of entries`}
+                  placeholder={t`No limit`}
+                  value={link.maxEntries ?? ''}
+                  onChange={(v) =>
+                    save.mutate({
+                      maxEntries: Number(v) > 0 ? Number(v) : null,
+                    })
                   }
                 />
-              )}
-              {link.enabled && askNewKey ? (
-                <div className='flex flex-col gap-2.5 rounded-lg border border-gray-3 bg-surface-muted p-3'>
-                  <p className='text-12 text-gray-11'>
-                    {t`The link and website code you already gave out will stop working. Continue?`}
-                  </p>
-                  <div className='flex flex-wrap gap-2'>
-                    <Button
-                      label={t`Replace link`}
-                      loading={save.isPending}
-                      size='sm'
-                      onClick={() =>
-                        save.mutate(
-                          { newKey: true },
-                          { onSettled: () => setAskNewKey(false) },
-                        )
-                      }
-                    />
+                <InputTextarea
+                  label={t`Thank-you message`}
+                  maxLength={500}
+                  placeholder={t`Thank you. Your answers were sent.`}
+                  rows={3}
+                  value={thanks}
+                  onChange={setThanks}
+                />
+                {thanks !== (link.thanksMessage || '') && (
+                  <Button
+                    className='self-end'
+                    label={t`Save message`}
+                    loading={save.isPending}
+                    size='md'
+                    onClick={() =>
+                      save.mutate({ thanksMessage: thanks.trim() || null })
+                    }
+                  />
+                )}
+                <div className='flex flex-col items-start gap-3 border-t border-gray-3 pt-5'>
+                  {askNewKey ? (
+                    <>
+                      <p className='text-13 text-gray-11'>
+                        {t`The link and embed code you already gave out will stop working. Continue?`}
+                      </p>
+                      <div className='flex flex-wrap gap-2'>
+                        <Button
+                          label={t`Replace link`}
+                          loading={save.isPending}
+                          size='md'
+                          onClick={() =>
+                            save.mutate(
+                              { newKey: true },
+                              { onSettled: () => setAskNewKey(false) },
+                            )
+                          }
+                        />
+                        <Button
+                          color='gray'
+                          label={t`Cancel`}
+                          size='md'
+                          variant='outline'
+                          onClick={() => setAskNewKey(false)}
+                        />
+                      </div>
+                    </>
+                  ) : (
                     <Button
                       color='gray'
-                      label={t`Cancel`}
-                      size='sm'
+                      icon='lucide:refresh-cw'
+                      label={t`Replace with a new link`}
+                      size='md'
                       variant='outline'
-                      onClick={() => setAskNewKey(false)}
+                      onClick={() => setAskNewKey(true)}
                     />
-                  </div>
+                  )}
                 </div>
-              ) : (
-                <Button
-                  className='self-start'
-                  color='gray'
-                  icon='lucide:refresh-cw'
-                  label={t`Replace with a new link`}
-                  size='sm'
-                  variant='ghost'
-                  onClick={() => setAskNewKey(true)}
-                />
-              )}
-            </PanelCard>
+              </>
+            )}
           </>
         )}
       </div>
 
       {isPublished && link && (
         <footer className='flex shrink-0 items-center justify-between gap-2 border-t border-gray-3 px-4 py-3'>
-          <div className='min-w-0'>
-            <p className='text-13 font-semibold text-gray-12'>
-              {t`Entries received: ${entryCount}`}
-            </p>
-            <p className='text-12 text-gray-10'>
-              {t`Link: ${fromLink} · Website: ${embedded}`}
-            </p>
-          </div>
+          <span className='text-13 text-gray-11'>
+            {t`Entries received: ${entryCount}`}
+          </span>
           {onSeeEntries && (
             <Button
               color='gray'
@@ -475,63 +489,33 @@ const FormSharePanel = ({
 
 export default FormSharePanel
 
-type PanelCardProps = {
-  children: ReactNode
-  icon: string
-  /** With onToggle: whether the card's content shows. */
-  isOpen?: boolean
-  /** One short line under the title. */
-  note?: string
+type SwitchLineProps = {
+  checked: boolean
+  disabled?: boolean
+  help?: string
   title: string
-  onToggle?: () => void
+  onChange: (checked: boolean) => void
 }
 
-/** A titled card of the panel; with onToggle it opens and closes on a click. */
-function PanelCard({
-  children,
-  icon,
-  isOpen = true,
-  note,
+/** A switch with its title (and one short line) on the left, without a box around it. */
+function SwitchLine({
+  checked,
+  disabled,
+  help,
   title,
-  onToggle,
-}: PanelCardProps) {
-  const heading = (
-    <>
-      <Icon className='size-4 shrink-0 text-primary-9' name={icon} />
-      <span className='min-w-0 flex-1'>
+  onChange,
+}: SwitchLineProps) {
+  return (
+    <label className='flex cursor-pointer items-start justify-between gap-3 has-[:disabled]:cursor-not-allowed'>
+      <span className='min-w-0'>
         <span className='block text-13 font-semibold text-gray-12'>
           {title}
         </span>
-        {note && <span className='block text-12 text-gray-10'>{note}</span>}
+        {help && (
+          <span className='mt-0.5 block text-12 text-gray-10'>{help}</span>
+        )}
       </span>
-    </>
-  )
-  return (
-    <section className='flex shrink-0 flex-col rounded-[10px] border border-gray-3 bg-surface'>
-      {onToggle ? (
-        <button
-          aria-expanded={isOpen}
-          className='flex w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-3.5 py-3 text-left hover:bg-surface-hover'
-          type='button'
-          onClick={onToggle}
-        >
-          {heading}
-          <Icon
-            name='lucide:chevron-down'
-            className={cn(
-              'size-4 shrink-0 text-gray-9 transition-transform',
-              isOpen && 'rotate-180',
-            )}
-          />
-        </button>
-      ) : (
-        <h3 className='flex items-center gap-2.5 px-3.5 pt-3'>{heading}</h3>
-      )}
-      {isOpen && (
-        <div className='flex flex-col gap-3 px-3.5 pt-2.5 pb-3.5'>
-          {children}
-        </div>
-      )}
-    </section>
+      <InputSwitch checked={checked} disabled={disabled} onChange={onChange} />
+    </label>
   )
 }
