@@ -26,6 +26,11 @@ import SkeletonCard from '@/components/common/skeletons/SkeletonCard'
 import { DASHBOARD_BUILDER_GUIDES } from '@/constants/pageGuides'
 import DashboardHtmlPreview from '@/pages/dashboard/components/DashboardHtmlPreview'
 import {
+  DOCUMENT_APPROVAL_DASHBOARD_PROMPT,
+  isPromptOnly,
+} from '@/pages/dashboard/workflows/document-approval/documentApprovalDashboard'
+import { isBuiltInDocumentApproval } from '@/pages/dashboard/workflows/document-approval/isBuiltInDocumentApproval'
+import {
   BuilderTimelineStep,
   type TimelineConnectorState,
   type TimelineStepStatus,
@@ -224,6 +229,44 @@ export default function DashboardApiBuilder({
     }
   }
 
+  // A built-in workflow's dashboard is generated from its stored prompt on
+  // first open, then saved like any other
+  const buildFromPrompt = async (prompt: string, active: () => boolean) => {
+    const currentTenantId =
+      authUserStore.getState().session?.tenantId || tenantId
+    const session = crypto.randomUUID()
+    setSessionId(session)
+    setEditableDesc(prompt)
+    setIsConfiguring(true)
+    setIsLoadingSaved(false)
+
+    setIsGeneratingSchema(true)
+    const res = await getDashboardSchema({
+      message: prompt,
+      sessionId: session,
+      tenantId: currentTenantId,
+      workflowId,
+    })
+    if (!active()) return
+    setIsGeneratingSchema(false)
+    if (res.error) showToast({ message: res.error, variant: 'error' })
+    const result = res.data?.dashboard_result
+    if (!result || isPromptOnly(result)) return
+
+    setSchema(result)
+    setActiveStep(2)
+    const saved = await saveDashboardSchema({
+      dashboard_json: result,
+      dashboard_result: result,
+      tenantId: currentTenantId,
+      workflowId,
+    })
+    if (!active() || saved.error) return
+    if (!(await runData(result, session)) || !active()) return
+    setActiveStep(3)
+    setIsFullDashboardView(true)
+  }
+
   useEffect(() => {
     let active = true
     const isActive = () => active
@@ -254,6 +297,18 @@ export default function DashboardApiBuilder({
       const saved = await loadSavedRepositoryDashboard(lookup)
       if (!active) return
       const schemaResult = saved.schema
+      if (
+        isWorkflow &&
+        isBuiltInDocumentApproval({ name: repositoryName }) &&
+        !saved.error &&
+        (!schemaResult || isPromptOnly(schemaResult))
+      ) {
+        await buildFromPrompt(
+          schemaResult?.message || DOCUMENT_APPROVAL_DASHBOARD_PROMPT,
+          isActive,
+        )
+        return
+      }
       if (saved.html.trim()) {
         if (schemaResult) {
           setSchema(schemaResult)
@@ -597,19 +652,19 @@ export default function DashboardApiBuilder({
         <div className='flex min-h-[60vh] w-full flex-1 items-center justify-center px-6 py-12 text-center'>
           <EmptyState
             className='max-w-2xl'
+            icon={isWorkflow ? 'lucide:workflow' : 'lucide:folder'}
+            primaryActionIcon='tabler:arrow-right'
+            title={t`No Dashboard Configured`}
             description={
               isWorkflow
                 ? t`Track this workflow's requests, stages and turnaround in one view.`
                 : t`See this folder's documents, metadata and activity in one view.`
             }
-            icon={isWorkflow ? 'lucide:workflow' : 'lucide:folder'}
-            primaryActionIcon='tabler:arrow-right'
             primaryActionLabel={
               isWorkflow
                 ? t`Configure Workflow Dashboard`
                 : t`Configure Folder Dashboard`
             }
-            title={t`No Dashboard Configured`}
             onPrimaryAction={handleStartConfiguring}
           />
         </div>

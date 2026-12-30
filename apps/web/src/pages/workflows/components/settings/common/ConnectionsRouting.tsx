@@ -195,7 +195,11 @@ function ButtonColorPicker({
   onChange: (color: ConnectionButtonColor) => void
 }) {
   return (
-    <div aria-label='Button style' className='flex gap-2' role='radiogroup'>
+    <div
+      aria-label='Button style'
+      className='flex flex-wrap gap-2'
+      role='radiogroup'
+    >
       {BUTTON_COLOR_OPTIONS.map((option) => {
         const selected = option.id === value
         return (
@@ -205,7 +209,7 @@ function ButtonColorPicker({
             role='radio'
             type='button'
             className={cn(
-              'inline-flex h-9 min-w-0 flex-auto cursor-pointer items-center justify-center gap-1.5 rounded-full border bg-surface px-2 text-13 text-gray-12 transition-colors hover:bg-gray-1 active:bg-gray-2',
+              'inline-flex h-9 flex-auto cursor-pointer items-center justify-center gap-1.5 rounded-full border bg-surface px-2 text-13 text-gray-12 transition-colors hover:bg-gray-1 active:bg-gray-2',
               selected ? 'border-gray-12 ring-1 ring-gray-12' : 'border-gray-4',
             )}
             onClick={() => onChange(option.id)}
@@ -213,7 +217,7 @@ function ButtonColorPicker({
             <span
               className={cn('size-3 shrink-0 rounded-full', option.swatchClass)}
             />
-            <span className='truncate'>{option.label}</span>
+            <span className='whitespace-nowrap'>{option.label}</span>
           </button>
         )
       })}
@@ -1072,7 +1076,7 @@ function FlagTiles({
   onChange: (flag: RouteFlag, checked: boolean) => void
 }) {
   return (
-    <div className='flex gap-2'>
+    <div className='flex flex-wrap gap-2'>
       {ROUTE_FLAG_LABELS.map((flag) => {
         const checked = values[flag.id]
         return (
@@ -1082,7 +1086,7 @@ function FlagTiles({
             role='checkbox'
             type='button'
             className={cn(
-              'flex h-10 min-w-0 flex-auto cursor-pointer items-center justify-center gap-2 rounded-xl border px-2.5 text-13 text-gray-12 transition-colors active:scale-[0.99]',
+              'flex h-10 flex-auto cursor-pointer items-center justify-center gap-2 rounded-xl border px-2.5 text-13 text-gray-12 transition-colors active:scale-[0.99]',
               checked
                 ? 'border-primary-5 bg-primary-1'
                 : 'border-gray-4 bg-surface hover:bg-gray-1',
@@ -1101,7 +1105,7 @@ function FlagTiles({
                 <Icon className='size-3 stroke-[3]' name='lucide:check' />
               )}
             </span>
-            <span className='truncate'>{flag.label}</span>
+            <span className='whitespace-nowrap'>{flag.label}</span>
           </button>
         )
       })}

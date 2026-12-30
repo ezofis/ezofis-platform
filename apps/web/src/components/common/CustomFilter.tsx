@@ -137,6 +137,8 @@ export interface FilterDefinition {
   dataType?: string
   searchable?: boolean
   searchPlaceholder?: string
+  /** Exactly one value is always picked: no "All", no clear. */
+  single?: boolean
   width?: number
 }
 
@@ -809,7 +811,7 @@ export default function CustomFilter({
                     <ChevronDown className='h-3 w-3 opacity-60' />
                   </span>
                 </button>
-                {selectedValues.length > 0 ? (
+                {selectedValues.length > 0 && !filter.single ? (
                   <Tooltip content={`Clear ${filter.label}`}>
                     <button
                       aria-label={`Clear ${filter.label}`}
@@ -880,6 +882,7 @@ export default function CustomFilter({
                         label={filter.label}
                         options={filter.options}
                         selectedValues={selectedValues}
+                        single={filter.single}
                         onChange={(vals) => {
                           skipMoreFilterDebounceRef.current = true
                           applyMultiFilter(filter.id, vals)

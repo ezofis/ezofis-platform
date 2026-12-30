@@ -286,7 +286,7 @@ export default function ManualUserSettingsPanel({
         })
         .map((n) => ({
           id: n.id,
-          name: String((n.data as any)?.label || 'Manual User'),
+          name: String((n.data as any)?.label || 'Human task'),
         })),
     [liveNodes, currentNode?.id],
   )
@@ -302,7 +302,7 @@ export default function ManualUserSettingsPanel({
           id: n.id,
           name: isEndNode(n.data)
             ? `${String((n.data as any)?.label || 'End')} (closes the ticket)`
-            : String((n.data as any)?.label || 'Manual User'),
+            : String((n.data as any)?.label || 'Human task'),
         })),
     [liveNodes, currentNode?.id],
   )
@@ -554,6 +554,8 @@ export default function ManualUserSettingsPanel({
 
   // --- Tabbed panel shell (Human task) ---
   const isStart = !isManualUser
+  // A person step with nothing before it is the start: nobody approves it
+  const isFirstStep = !liveEdges.some((e) => e.target === initialNode?.id)
   const [choosingWho, setChoosingWho] = useState(false)
   const [activeTab, setActiveTab] = useState<HumanTaskTab>(
     isStart ? 'start' : 'people',
@@ -797,13 +799,15 @@ export default function ManualUserSettingsPanel({
                 onChoosingChange={setChoosingWho}
               />
             </PanelCard>
-            <PanelCard
-              description={t`Decide how many of them must act before the request moves on.`}
-              icon='lucide:git-merge'
-              title={t`When more than one person gets it`}
-            >
-              <ApprovalRuleCards {...sectionProps} />
-            </PanelCard>
+            {!isStart && !isFirstStep && (
+              <PanelCard
+                description={t`Decide how many of them must act before the request moves on.`}
+                icon='lucide:git-merge'
+                title={t`When more than one person gets it`}
+              >
+                <ApprovalRuleCards {...sectionProps} />
+              </PanelCard>
+            )}
             <PanelCard
               action={<ForwardingSwitch {...sectionProps} />}
               description={t`Let the person forward this task, for example when they're away.`}

@@ -288,6 +288,12 @@ routes:
     source: agent-builder
     tools:
       - agent_policy_set
+  - route: GET /api/agent-builder/agents/{slug}/model
+    include: false
+    reason: The model of an agent changes what its runs cost; an Admin chooses it in the app
+  - route: PUT /api/agent-builder/agents/{slug}/model
+    include: false
+    reason: The model of an agent changes what its runs cost; an Admin chooses it in the app
   - route: GET /api/agent-builder/staff/role-split
     include: false
     reason: EZOFIS staff only (decision 12)

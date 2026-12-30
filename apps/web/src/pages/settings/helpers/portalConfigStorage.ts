@@ -61,6 +61,8 @@ export type PortalConfig = {
   modifiedBy: string
   modifiedByEmail: string | null
   name: string
+  // True only for an older portal that shares its number with another owner's
+  ownerInLink?: boolean
   // Text and link blocks of the portal home (public page only)
   pages?: PortalPageExtra[]
   portalId?: string
@@ -378,9 +380,21 @@ export const toStoredPortalRecord = (
   }
 }
 
+// The API's link names the owner only when the portal number is not enough
+export const linkNamesOwner = (url?: string) => /[?&]userId=/.test(url || '')
+
+export const publicLinkIds = (
+  ids: PortalIds,
+  ownerInLink?: boolean,
+): PortalIds => ({
+  tenantId: ids.tenantId,
+  userId: ownerInLink ? ids.userId : undefined,
+})
+
 const toPortalConfig = (portal: ApiPortal): PortalConfig => ({
   ...mapStoredRecord(portal.record as StoredPortalRecord),
   etag: portal.etag,
+  ownerInLink: linkNamesOwner(portal.url),
   portalId: portal.portal_id,
   state: portal.state,
 })
@@ -440,7 +454,7 @@ export const getPortalConfig = async (
     String(id),
     {
       tenantId: ids?.tenantId || session?.tenantId || '',
-      userId: ids?.userId || session?.id || '',
+      userId: ids?.userId,
     },
     preview,
   )

@@ -53,7 +53,25 @@ public sealed class RepositoryShareMiddleware
             return;
         }
 
-        await _next(context);
+        try
+        {
+            await _next(context);
+        }
+        catch (Exception ex) when (TenantConnectionMiddleware.IsDatabaseMissing(ex)
+                                   && !context.Response.HasStarted
+                                   && RepositoryShareContext.TryGet(context, out _))
+        {
+            // The organization that shared the file was deleted while its connection was still cached. Only that
+            // share is unavailable: no TENANT_UNAVAILABLE code, so the viewer stays signed in.
+            RepositoryShareContext.TryGet(context, out var share);
+            connectionResolver.Forget(share!.SourceTenantId);
+            if (!string.IsNullOrEmpty(await connectionResolver.GetConnectionStringAsync(share.SourceTenantId, context.RequestAborted)))
+                throw;
+
+            context.Response.Clear();
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            await context.Response.WriteAsJsonAsync(new { error = "Source organization not found." });
+        }
     }
 }
 

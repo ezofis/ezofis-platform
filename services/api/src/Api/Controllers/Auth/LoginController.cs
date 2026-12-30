@@ -32,6 +32,7 @@ public sealed class LoginController : ControllerBase
 
     /// <summary>Login with email and password. If 2FA enabled, returns tempToken (and sends email OTP when MFA method is Email OTP); call POST /2fa/complete with code.</summary>
     [HttpPost("ezofis/login")]
+    [SaaSApp.Api.Services.AuditLog.AuditSignIn]
     [ProducesResponseType(typeof(LoginSuccess), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(LoginRequiresTwoFactor), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(LoginRequiresPasswordSetup), StatusCodes.Status200OK)]
@@ -74,6 +75,7 @@ public sealed class LoginController : ControllerBase
 
     /// <summary>Complete login after 2FA. Use tempToken from login response and code from email OTP or authenticator app.</summary>
     [HttpPost("2fa/complete")]
+    [SaaSApp.Api.Services.AuditLog.AuditSignIn]
     [ProducesResponseType(typeof(LoginSuccess), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -105,6 +107,7 @@ public sealed class LoginController : ControllerBase
     /// If 2FA is on, returns tempToken (and emails the code for email 2FA); call POST /2fa/complete with the code.
     /// </summary>
     [HttpPost("social/login")]
+    [SaaSApp.Api.Services.AuditLog.AuditSignIn]
     [ProducesResponseType(typeof(LoginSuccess), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(LoginRequiresTwoFactor), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

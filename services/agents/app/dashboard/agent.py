@@ -15,6 +15,7 @@ from datetime import date, datetime
 import re
 from typing import Any, Optional
 
+from app.dashboard import requests_source
 from app.dashboard.analyzer import analyze_prompt
 from app.dashboard.insights import generate_insights, insight_topics
 from app.dashboard.propose import (
@@ -195,6 +196,32 @@ class DashboardAgent:
         )
         workflow_slug = _workflow_slug(message, target)
 
+        requests_dashboard = requests_source.is_requests_target(target["schema"], target["table"])
+
+        if not dashboard_json and requests_dashboard:
+            kpis, charts = apply_ask_limits(message, *requests_source.widgets())
+            apply_default_layout(kpis, charts)
+            result = {
+                "phase": "schema",
+                "workflow": workflow_slug,
+                "tenant_id": target["tenant_id"],
+                "repository_id": None,
+                "repository_name": None,
+                "workflow_id": target["workflow_id"],
+                "workflow_name": target.get("workflow_name"),
+                "table": target["qualified_table"],
+                "columns": columns,
+                "message": message,
+                "prompt": message,
+                "title": f"{target.get('workflow_name') or 'Workflow'} dashboard",
+                "kpis": kpis,
+                "charts": charts,
+                "tables": [],
+                "filters": [],
+                "data": None,
+            }
+            return {"reply": _SCHEMA_REPLY, "dashboard_result": result}
+
         if not dashboard_json:
             sample_cols = _sample_columns(columns)
             sample_rows = []
@@ -310,6 +337,14 @@ class DashboardAgent:
         }
 
         message = _job_message(message, dashboard_json)
+        if requests_dashboard:
+            return await self._requests_data(
+                target=target,
+                columns=columns,
+                message=message,
+                workflow_slug=workflow_slug,
+                dashboard_json=dashboard_json,
+            )
         if kpis or charts:
             kpis = _normalize_kpis(kpis, columns)
             charts = _normalize_charts(charts, columns)
@@ -408,6 +443,64 @@ class DashboardAgent:
             "insights": insights,
             "data_source": data_source,
             "data_requirements": data_requirements,
+        }
+        html = render_dashboard_html(result, message=message, rows=rows)
+        return {"reply": _DATA_REPLY, "dashboard_result": result, "html": html}
+
+    async def _requests_data(
+        self,
+        *,
+        target: dict[str, Any],
+        columns: list[str],
+        message: str,
+        workflow_slug: str,
+        dashboard_json: dict[str, Any],
+    ) -> dict:
+        """Data for a workflow with no folder: fixed widgets over its requests (see requests_source)."""
+        spec_kpis, spec_charts = requests_source.widgets()
+        kpis = requests_source.selected(dashboard_json.get("kpis"), spec_kpis)
+        charts = requests_source.selected(dashboard_json.get("charts"), spec_charts)
+        rows = await self._store.fetch_rows(
+            tenant_id=target["tenant_id"],
+            schema=target["schema"],
+            table=target["table"],
+            columns=columns,
+        )
+        data = load_data(
+            data_requirements={},
+            rows=rows,
+            columns=columns,
+            kpis=kpis,
+            charts=charts,
+            tables=[],
+            filters=[],
+        )
+        apply_default_layout(kpis, charts)
+        insights = await generate_insights(
+            repository_name=str(target.get("workflow_name") or "requests"),
+            kpis=kpis,
+            charts=charts,
+            data=data,
+            message=message,
+        )
+        result = {
+            "phase": "data",
+            "workflow": workflow_slug,
+            "tenant_id": target["tenant_id"],
+            "repository_id": None,
+            "repository_name": None,
+            "workflow_id": target["workflow_id"],
+            "table": target["qualified_table"],
+            "columns": columns,
+            "message": message,
+            "title": f"{target.get('workflow_name') or 'Workflow'} dashboard",
+            "kpis": kpis,
+            "charts": charts,
+            "tables": [],
+            "filters": [],
+            "data": data,
+            "insights": insights,
+            "data_source": "workflow_requests",
         }
         html = render_dashboard_html(result, message=message, rows=rows)
         return {"reply": _DATA_REPLY, "dashboard_result": result, "html": html}

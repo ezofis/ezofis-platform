@@ -471,8 +471,15 @@ const BuilderHeader = () => {
     const nodes = getNodes()
     const edges = getEdges()
     const hasFolder = isFilledValue(useWorkflowStore.getState().folder)
+    const mailboxes = queryClient.getQueryData<unknown[]>([
+      'email-intake',
+      'mailboxes',
+      String(workflowId),
+    ])
+    const hasMailbox = mailboxes ? mailboxes.length > 0 : undefined
     const count = nodes.filter(
-      (node) => countStepIssues(node, nodes, edges, { hasFolder }) > 0,
+      (node) =>
+        countStepIssues(node, nodes, edges, { hasFolder, hasMailbox }) > 0,
     ).length
     if (count > 0) setUnfinishedSteps(count)
     else void handleSave('published')

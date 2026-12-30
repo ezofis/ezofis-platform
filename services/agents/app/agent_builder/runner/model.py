@@ -101,6 +101,8 @@ class ModelResponse:
     latency_ms: int = 0
     attempts: int = 1
     fell_back: bool = False
+    # The models that failed before this one answered, as in ``ModelError.tried``. Empty when the selected model answered.
+    skipped: list[dict[str, Any]] = field(default_factory=list)
     system_fingerprint: Optional[str] = None
     reasoning_tokens: int = 0
     retry_waits_s: list[float] = field(default_factory=list)  # seconds slept between attempts (429/5xx backoff, Retry-After)
@@ -154,14 +156,15 @@ class ModelConfig:
 def capabilities_for(model: str, reasoning: Optional[bool] = None) -> ModelCapabilities:
     """Capabilities by model family (spike S4). Self-hosted Qwen is NOT assumed to
     support native tool calls (the server needs its tool flags), except Qwen 3.5,
-    whose EZOFIS server was set up for them. A server that rejects the request
-    still moves on to the next model of the chain."""
+    whose EZOFIS server was set up for them, and Qwen 4, which hosted providers
+    (OpenRouter) offer with tools. A server that rejects the request still moves
+    on to the next model of the chain."""
     name = (model or "").lower().split("/")[-1]
     if reasoning is True:  # the tenant said so (custom Azure deployment names cannot be recognised)
         return ModelCapabilities(tools=True, temperature=False, seed=True, reasoning=True)
     if reasoning is None and name.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4")):
         return ModelCapabilities(tools=True, temperature=False, seed=True, reasoning=True)
-    if "qwen" in name and not name.startswith("qwen3.5"):
+    if "qwen" in name and not name.startswith(("qwen3.5", "qwen4")):
         return ModelCapabilities(tools=False, temperature=True, seed=True)
     return ModelCapabilities()
 
@@ -218,19 +221,23 @@ class TenantDefaultResolver:
       never fall back silently to the console's process-wide default model:
       what ran must be knowable (benchmarks).
     * With ``byo_provider`` the tenant's own default model (Settings) wins over the catalog default; it has no fallbacks.
+    * With ``agent_model_key`` one agent can have its own model: ``async (tenant_id, agent slug) -> catalog key | None``
+      (``agent_models.model_key_lookup``). It wins over ``catalog_agent_slug`` and keeps the fallbacks configured there.
     """
 
     def __init__(
         self, catalog: Any = None, *, preset_id: Optional[str] = None, catalog_agent_slug: str = "agent-builder",
         byo_provider: Optional[Callable[[str], Awaitable[Optional[ResolvedModel]]]] = None,
+        agent_model_key: Optional[Callable[[str, str], Awaitable[Optional[str]]]] = None,
     ):
         self._catalog = catalog
         self._preset_id = preset_id
         self._slug = catalog_agent_slug
         self._byo = byo_provider
+        self._agent_model_key = agent_model_key
 
     async def resolve(self, tenant_id: str, agent_slug: str, source: str) -> ResolvedModel:
-        """Order: explicit ``preset_id`` (run option) > the tenant's BYO default > the catalog default.
+        """Order: explicit ``preset_id`` (run option) > the tenant's BYO default > this agent's own model > the catalog default.
         ``tenant_byo`` means the BYO default is REQUIRED (error when there is none); ``tenant_default`` uses it when present."""
         if source not in ("tenant_default", "tenant_byo"):
             raise ModelResolutionError(f"unknown model source {source!r}")
@@ -255,30 +262,50 @@ class TenantDefaultResolver:
 
         from app.catalog.tenant_llm import apply_tenant_agent_llm
 
-        sel = await apply_tenant_agent_llm(self._catalog, tenant_id, self._slug)
+        own_key = await self._own_model_key(tenant_id, agent_slug)
+        key = own_key or self._slug
+        sel = await apply_tenant_agent_llm(self._catalog, tenant_id, key)
         ov = sel.get("overrides")
         if not ov and not sel.get("default_slug"):
-            system = await self._system_default(tenant_id)
+            system = await self._system_default(tenant_id, key)
             if system is not None:
                 return system
+        slug = sel.get("default_slug")
+        if not ov and own_key:
+            raise ModelResolutionError(f"the model chosen for this agent ({slug}) is switched off or has no API key; choose another one")
         if not ov:
             raise ModelResolutionError(
                 f"tenant has no usable default model for catalog agent {self._slug!r} (missing selection or API key)"
             )
-        slug = sel.get("default_slug")
-        fallbacks = [_config_from_overrides(f, None) for f in (sel.get("fallback_chain") or []) if f.get("model")]
+        chain = sel.get("fallback_chain") or []
+        if own_key:  # an agent chooses its main model only: the fallbacks stay the ones set for all Agent Builder agents
+            shared = await apply_tenant_agent_llm(self._catalog, tenant_id, self._slug)
+            chain = [f for f in (shared.get("fallback_chain") or []) if f.get("model") != ov.get("model")]
+        fallbacks = [_config_from_overrides(f, None) for f in chain if f.get("model")]
         return ResolvedModel(
             label=f"tenant_default:{slug or ov.get('model')}", primary=_config_from_overrides(ov, slug), fallbacks=fallbacks
         )
 
-    async def _system_default(self, tenant_id: str) -> Optional[ResolvedModel]:
+    async def _own_model_key(self, tenant_id: str, agent_slug: str) -> Optional[str]:
+        """The catalog key of this agent's own model. A failed lookup stops the run: it must not quietly use another model."""
+        if self._agent_model_key is None:
+            return None
+        try:
+            return await self._agent_model_key(tenant_id, agent_slug)
+        except Exception as exc:
+            logger.warning("agent_builder_model_lookup_failed", extra={"error_type": type(exc).__name__})
+            raise ModelLookupUnavailable(
+                f"the agent's model selection could not be read ({type(exc).__name__}); try again shortly"
+            ) from exc
+
+    async def _system_default(self, tenant_id: str, key: str) -> Optional[ResolvedModel]:
         """The environment's default preset, only when the catalog really has nothing for this tenant."""
         from app.llm import model_presets
 
         # apply_tenant_agent_llm turns a failed lookup into an empty answer; ask again so that a database problem is never
         # mistaken for "nothing selected".
         try:
-            slugs = await self._catalog.resolve_tenant_agent_llm_slugs((tenant_id or "").strip(), self._slug)
+            slugs = await self._catalog.resolve_tenant_agent_llm_slugs((tenant_id or "").strip(), key)
         except Exception as exc:
             logger.warning("agent_builder_model_lookup_failed", extra={"error_type": type(exc).__name__})
             raise ModelLookupUnavailable(

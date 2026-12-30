@@ -171,10 +171,10 @@ const BrandedSignInPage = ({ encryptedName }: BrandedSignInPageProps) => {
     return (
       <div className='flex min-h-svh flex-col items-center justify-center gap-3 bg-surface px-6 text-center'>
         <p className='text-15/6 font-semibold text-gray-13'>
-          {t`Branding not found`}
+          {t`Page not found`}
         </p>
         <p className='max-w-sm text-13/5 text-gray-10'>
-          {t`This branded sign-in link is invalid or no longer available.`}
+          {t`This address or branded sign-in link is invalid or no longer available.`}
         </p>
         <a className='text-13 font-semibold text-primary-9 underline' href='/'>
           {t`Go to the home page`}
@@ -201,7 +201,7 @@ const BrandedSignInPage = ({ encryptedName }: BrandedSignInPageProps) => {
       </main>
 
       <footer className='flex items-center justify-between gap-4 text-13 text-gray-10'>
-        <span>{t`© 2026 ${displayName}. All rights reserved.`}</span>
+        <span>{t`© 2027 ${displayName}. All rights reserved.`}</span>
         <ThemeSwitcher />
       </footer>
     </div>

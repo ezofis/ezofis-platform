@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Npgsql;
 using SaaSApp.Catalog;
 using SaaSApp.MultiTenancy;
 
@@ -14,6 +15,11 @@ public sealed class TenantConnectionMiddleware
 {
     public const string OtherOrganizationError =
         "Your sign-in is for a different organization. Sign in to that organization to use it.";
+
+    public const string TenantUnavailableError = "Tenant not found or inactive.";
+
+    /// <summary>The web app signs the user out when it sees this code.</summary>
+    public const string TenantUnavailableCode = "TENANT_UNAVAILABLE";
 
     private readonly RequestDelegate _next;
 
@@ -74,13 +80,43 @@ public sealed class TenantConnectionMiddleware
 
         if (string.IsNullOrEmpty(connectionString))
         {
-            context.Response.StatusCode = StatusCodes.Status404NotFound;
-            await context.Response.WriteAsJsonAsync(new { error = "Tenant not found or inactive." });
+            await WriteTenantUnavailableAsync(context);
             return;
         }
 
         connectionProvider.SetConnectionString(TenantConnectionPool.Apply(connectionString));
-        await _next(context);
+        try
+        {
+            await _next(context);
+        }
+        catch (Exception ex) when (IsDatabaseMissing(ex) && !context.Response.HasStarted)
+        {
+            // The connection string is cached, so a tenant deleted a moment ago still resolves. Ask the catalog again:
+            // gone means a normal "not found"; still listed means its database really is missing, which is an error.
+            resolver.Forget(tenantId.Value);
+            if (!string.IsNullOrEmpty(await resolver.GetConnectionStringAsync(tenantId.Value, context.RequestAborted)))
+                throw;
+
+            context.Response.Clear();
+            await WriteTenantUnavailableAsync(context);
+        }
+    }
+
+    private static Task WriteTenantUnavailableAsync(HttpContext context)
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        return context.Response.WriteAsJsonAsync(new { error = TenantUnavailableError, code = TenantUnavailableCode });
+    }
+
+    internal static bool IsDatabaseMissing(Exception? ex)
+    {
+        for (; ex is not null; ex = ex.InnerException)
+        {
+            if (ex is PostgresException { SqlState: PostgresErrorCodes.InvalidCatalogName })
+                return true;
+        }
+
+        return false;
     }
 
     private static bool IsSignedIn(ClaimsPrincipal user) => user.Identities.Any(i => i.IsAuthenticated);

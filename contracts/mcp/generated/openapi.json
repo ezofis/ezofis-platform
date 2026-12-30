@@ -3684,6 +3684,81 @@
         }
       }
     },
+    "/api/agent-builder/agents/{slug}/model": {
+      "get": {
+        "tags": [
+          "AgentBuilder"
+        ],
+        "summary": "The model the agent runs on and where that choice comes from. Callers who may change it also get the models to choose from.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AgentBuilder"
+        ],
+        "summary": "Choose the agent's model from the ones opened for the account (`{model_id}`, null = back to the default). Admin only; 409 `models_not_open` when no model is open.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            },
+            "text/json": {
+              "schema": {}
+            },
+            "application/*+json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/agent-builder/staff/role-split": {
       "get": {
         "tags": [
@@ -4899,6 +4974,136 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/ai-gateway/tenants/{tenantId}/agent-builder/agent-models": {
+      "get": {
+        "tags": [
+          "AiGateway"
+        ],
+        "summary": "Every Agent Builder agent of the customer with the model it runs on, the models an agent can use, and the ones the customer's admins may choose from.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/ai-gateway/tenants/{tenantId}/agent-builder/agent-models/{agentSlug}": {
+      "put": {
+        "tags": [
+          "AiGateway"
+        ],
+        "summary": "Set the model of one Agent Builder agent: `{model_id}`, null = back to the model of all Agent Builder agents.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "agentSlug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            },
+            "text/json": {
+              "schema": {}
+            },
+            "application/*+json": {
+              "schema": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/admin/ai-gateway/tenants/{tenantId}/agent-builder/allowed-models": {
+      "put": {
+        "tags": [
+          "AiGateway"
+        ],
+        "summary": "Set which models the customer's admins may choose from: `{model_ids: [..]}`. An empty list means only staff can change an agent's model.",
+        "parameters": [
+          {
+            "name": "tenantId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {}
+            },
+            "text/json": {
+              "schema": {}
+            },
+            "application/*+json": {
+              "schema": {}
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK"
@@ -61162,7 +61367,8 @@
         "properties": {
           "portalOwnerId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "portalId": {
             "type": "integer",
@@ -61180,7 +61386,8 @@
         "properties": {
           "portalOwnerId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "portalId": {
             "type": "integer",
@@ -61268,7 +61475,8 @@
         "properties": {
           "portalOwnerId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "portalId": {
             "type": "integer",
@@ -61286,7 +61494,8 @@
         "properties": {
           "portalOwnerId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "portalId": {
             "type": "integer",
@@ -61308,7 +61517,8 @@
         "properties": {
           "portalOwnerId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "portalId": {
             "type": "integer",

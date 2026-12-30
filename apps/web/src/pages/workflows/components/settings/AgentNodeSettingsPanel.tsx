@@ -12,13 +12,18 @@ import InputNumber from '@/components/base/inputs/InputNumber'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputSwitch from '@/components/base/inputs/InputSwitch'
+import showToast from '@/components/base/toast/showToast'
+import useStaffAccess from '@/hooks/useStaffAccess'
+import authUserStore from '@/stores/authUserStore'
 import cn from '@/utils/cn'
+import { isAdminRole } from '@/utils/sessionPermissions'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
 import { usePublishedAgents } from '../../hooks/useAgentBuilder'
 import useAgentDraftEditor from '../../hooks/useAgentDraftEditor'
 import useAgentWorkflowCopy from '../../hooks/useAgentWorkflowCopy'
 import { useSamplePreviewOn } from '../../stores/useSamplePreviewStore'
 import useWorkflowStore from '../../stores/useWorkflowStore'
+import { savedWorkflowId } from '../../utils/agentCopyModel'
 import { agentMastersQuery } from '../../utils/agentMasters'
 import {
   defaultApResult,
@@ -45,7 +50,10 @@ import AgentInstructionSection from './common/AgentInstructionSection'
 import AgentKnowledgeEditor from './common/AgentKnowledgeEditor'
 import AgentMastersTable from './common/AgentMastersTable'
 import { type LoadStatus } from './common/AgentReadOnlySections'
-import AgentSaveBar from './common/AgentSaveBar'
+import AgentSaveBar, {
+  type SaveKind,
+  type SaveTarget,
+} from './common/AgentSaveBar'
 import AgentScopeSection from './common/AgentScopeSection'
 import AgentSkillsSection from './common/AgentSkillsSection'
 import AgentTablesEditor from './common/AgentTablesEditor'
@@ -86,7 +94,25 @@ export default function AgentNodeSettingsPanel({
   const ctx = useAgentNode(node)
   const { agent, outgoing, repoint, summary, update, versions } = ctx
   const agents = usePublishedAgents()
-  const workflowCopy = useAgentWorkflowCopy(agent.agentSlug).copy
+  const copyApi = useAgentWorkflowCopy(agent.agentSlug)
+  const workflowCopy = copyApi.copy
+  const savedWfId = savedWorkflowId(
+    String(useWorkflowStore((s) => s.workflowId) ?? ''),
+  )
+  // Who gets a save (Setup's "Changes apply to") and what it makes (the Agent tab's save bar). A step on its own copy starts on
+  // "This workflow only"; "Make a copy" means this workflow only.
+  const onOwnCopy = workflowCopy?.state === 'active'
+  const [saveTarget, setSaveTarget] = useState<SaveTarget>('all')
+  const [saveKind, setSaveKind] = useState<SaveKind>('publish')
+  useEffect(() => {
+    setSaveTarget(onOwnCopy ? 'workflow' : 'all')
+    setSaveKind('publish')
+  }, [onOwnCopy, agent.agentSlug])
+  const role = authUserStore((s) => s.session?.role)
+  const { isStaff } = useStaffAccess()
+  const canPromote = isAdminRole(role) || isStaff
+  // Making the copy can take a while: Save shows "Saving..." and a second click does nothing.
+  const [copying, setCopying] = useState(false)
   const workflowFormId = useWorkflowStore((s) => s.form)
   const formId = agent.form?.formId || String(workflowFormId || '')
   const formQuery = useQuery({
@@ -230,10 +256,16 @@ export default function AgentNodeSettingsPanel({
       {agent.agentSlug ? (
         <AgentScopeSection
           agentSlug={agent.agentSlug}
+          dirty={editor.dirty}
+          pendingWorkflow={saveTarget === 'workflow'}
           agentName={
             agentOptions.find((o) => o.id === agent.agentSlug)?.name ||
-            agent.agentSlug
+            t`this agent`
           }
+          onPending={(next) => {
+            setSaveTarget(next)
+            if (next === 'all') setSaveKind('publish')
+          }}
           onRepoint={repoint}
         />
       ) : null}
@@ -620,15 +652,76 @@ export default function AgentNodeSettingsPanel({
       </SettingCard>
     </div>
   )
+  // "Keep in this workflow only": make this workflow's copy, write the edits into it, then point the step at it.
+  // The four cases: publish or copy (what) x all workflows or this one (who). "Only this workflow" is always this workflow's own copy, so
+  // other workflows are never edited; on a copy, "all workflows" saves the copy and then makes it the shared agent's new version.
+  const saveAgent = async () => {
+    if (copying) return
+    if (onOwnCopy) {
+      const saved = await editor.saveNow()
+      if (!saved || saveTarget !== 'all' || !workflowCopy || !canPromote) return
+      try {
+        await copyApi.promote.mutateAsync(workflowCopy.copySlug)
+        showToast({
+          message: t`Your changes now apply to every workflow that uses this agent.`,
+          variant: 'success',
+        })
+      } catch {
+        showToast({
+          message: t`The changes are saved in this workflow's copy, but could not be applied to all workflows. Try again from the Setup tab.`,
+          variant: 'error',
+        })
+      }
+      return
+    }
+    if (saveTarget !== 'workflow' || !savedWfId) {
+      await editor.saveNow()
+      return
+    }
+    const fromSlug = agent.agentSlug
+    setCopying(true)
+    try {
+      const made = await copyApi.make.mutateAsync({
+        baseSlug: fromSlug,
+        workflowId: savedWfId,
+      })
+      if (!(await editor.saveInto(made.copySlug))) return
+      repoint(fromSlug, made.copySlug)
+      showToast({
+        message: t`This workflow now has its own copy with your changes. Save the workflow to keep it.`,
+        variant: 'success',
+      })
+    } catch {
+      showToast({
+        message: t`The copy could not be made. Nothing was changed. Try again.`,
+        variant: 'error',
+      })
+    } finally {
+      setCopying(false)
+    }
+  }
   const saveBar = (
     <>
       {server && content ? (
         <AgentSaveBar
           dirty={editor.dirty}
           gated={server.gated}
+          isCopy={onOwnCopy}
+          kind={onOwnCopy ? 'publish' : saveKind}
           problems={editor.problems}
-          save={editor.save}
+          save={copying ? { kind: 'saving' } : editor.save}
+          target={saveTarget}
           usedBy={server.usedBy}
+          copyBlockedReason={
+            savedWfId
+              ? ''
+              : t`Save the workflow first to give it its own copy of this agent.`
+          }
+          scopeBlockedReason={
+            onOwnCopy && saveTarget === 'all' && !canPromote
+              ? t`Only an admin can apply a copy's changes to all workflows. Choose "This workflow only" on the Setup tab.`
+              : ''
+          }
           versions={
             <AgentVersionsPanel
               loadDiff={(from) => agentDraftApi.getDiff(agent.agentSlug, from)}
@@ -637,8 +730,12 @@ export default function AgentNodeSettingsPanel({
               onRollback={(n) => void editor.rollbackTo(n)}
             />
           }
+          onKind={(next) => {
+            setSaveKind(next)
+            if (next === 'copy') setSaveTarget('workflow')
+          }}
           onReload={() => void editor.reload()}
-          onSave={() => void editor.saveNow()}
+          onSave={() => void saveAgent()}
         />
       ) : null}
     </>

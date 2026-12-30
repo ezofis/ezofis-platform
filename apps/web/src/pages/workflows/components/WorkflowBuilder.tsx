@@ -100,10 +100,11 @@ const initialEndId = generateId()
 const initialNodes: Node[] = [
   {
     data: {
-      icon: 'logos:google-gmail',
-      label: 'Gmail',
-      subLabel: 'Send or receive emails',
-      toolType: 'gmail',
+      icon: 'lucide:user',
+      iconColor: '#ec4899',
+      label: 'Start',
+      subLabel: 'Trigger manually by user',
+      toolType: 'manual_user',
       type: 'trigger',
       warning: true,
     },

@@ -1318,6 +1318,17 @@ export const useFormStore = create<FormStore>()(
           return { success: false }
         }
 
+        // A published list with nothing to choose could never be filled in
+        const emptyLists = getFieldsWithoutChoices(state.panels)
+        if (isPublished && emptyLists.length > 0) {
+          notifications.show({
+            color: 'red',
+            message: `Add choices to: ${emptyLists.join(', ')}.`,
+            title: 'Cannot publish yet',
+          })
+          return { success: false }
+        }
+
         try {
           const isExisting = Boolean(formId && formId !== 'new')
           const response = isExisting
@@ -1336,6 +1347,8 @@ export const useFormStore = create<FormStore>()(
           const noChoices = getFieldsWithoutChoices(state.panels)
           if (noChoices.length > 0) {
             notifications.show({
+              // The form is saved by now, so this stays until it has been read.
+              autoClose: false,
               color: 'orange',
               message: `Add choices to: ${noChoices.join(', ')}.`,
               title: 'Some lists have nothing to choose',

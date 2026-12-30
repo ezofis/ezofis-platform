@@ -37,6 +37,8 @@ interface FlowRule {
 }
 
 interface Props {
+  /** The start step does not require an attachment. */
+  documentOptional?: boolean
   isUploading: boolean
   workflow: WorkflowLike
   // The configured name of the workflow's form, shown on the e-form card
@@ -134,6 +136,7 @@ const orderBlocks = (blocks: FlowBlock[], rules: FlowRule[]) => {
 }
 
 const DocumentFormUpload = ({
+  documentOptional,
   formName,
   hideSteps,
   isUploading,
@@ -279,7 +282,9 @@ const DocumentFormUpload = ({
           <h2 className='text-xl font-bold tracking-tight text-[var(--gray-13)]'>
             {onUseForm
               ? t`How would you like to start your request?`
-              : t`Upload a document to start your request`}
+              : documentOptional
+                ? t`Upload a document, or submit without one`
+                : t`Upload a document to start your request`}
           </h2>
           <p
             className='line-clamp-2 max-w-2xl text-13/5 text-[var(--gray-10)]'

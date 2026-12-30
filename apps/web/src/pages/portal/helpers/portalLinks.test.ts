@@ -18,7 +18,16 @@ describe('portalLinksForWorkflow', () => {
     )
 
     expect(links.map((link) => link.name)).toEqual(['Portal 1', 'Portal 3'])
-    expect(links[0].url).toContain(
+    expect(links[0].url).toMatch(/\/portals\/1\?tenantId=tenant-1$/)
+  })
+
+  it('names the owner only when the API link does', () => {
+    const shared = {
+      ...portal(1, ['10']),
+      url: 'https://x.example.com/portals/1?tenantId=tenant-1&userId=owner-1',
+    }
+
+    expect(portalLinksForWorkflow([shared], 10, ids)[0].url).toContain(
       '/portals/1?tenantId=tenant-1&userId=owner-1',
     )
   })

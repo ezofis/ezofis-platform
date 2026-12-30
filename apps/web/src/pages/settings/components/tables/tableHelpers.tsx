@@ -68,6 +68,17 @@ export const SOURCE_META: Record<
   },
 }
 
+/**
+ * Not offered for new tables, though the API can read them; a table already on one still shows it.
+ * Dropbox: until it is switched on. SAP: its sign-in is fixed to a trial account and nothing asks for
+ * the customer's SAP server address.
+ */
+const HIDDEN_SOURCES = ['DROPBOX', 'SAP_XSUAA']
+
+/** Whether a source can be chosen for a table that now reads from `current`. */
+export const isSourceOffered = (code: string, current?: string) =>
+  !HIDDEN_SOURCES.includes(code) || code === current
+
 /** Icons for every connection type, including ones tables can't read yet. */
 export const PROVIDER_ICONS: Record<string, string> = {
   DROPBOX: 'logos:dropbox',

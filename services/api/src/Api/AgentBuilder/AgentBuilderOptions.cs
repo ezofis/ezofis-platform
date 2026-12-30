@@ -93,6 +93,9 @@ public static class AgentBuilderRoutes
     public const string SettingsWrite = "settings.write";
     public const string PolicyRead = "policy.read";
     public const string PolicyWrite = "policy.write";
+    // One agent's own model (contracts/agent-builder/agent-model-api.md). Changing it also needs an Admin or staff, checked in code: a model costs money.
+    public const string ModelRead = "model.read";
+    public const string ModelWrite = "model.write";
     public const string StaffRoleSplit = "staff.role-split";
     // Use it (contracts/agent-builder/use-api.md): start a workflow with the agent, add it to a workflow, where it is used. The two writes also
     // need the workflow create/edit right (policy Admin), checked in code.
@@ -124,6 +127,8 @@ public static class AgentBuilderRoutes
         [SettingsWrite] = "manage",
         [PolicyRead] = "manage",
         [PolicyWrite] = "manage",
+        [ModelRead] = "view",
+        [ModelWrite] = "manage",
         [StaffRoleSplit] = "manage",
         [UseNewWorkflow] = "view",
         [UseAttach] = "view",

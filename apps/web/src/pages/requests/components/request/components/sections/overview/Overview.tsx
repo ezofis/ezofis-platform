@@ -45,10 +45,12 @@ import {
   saveAppliedSuggestions,
   saveAppliedValues,
 } from '@/pages/requests/utils/appliedSuggestions'
+import { isAwaitingExtraction } from '@/pages/requests/utils/awaitingExtraction'
 import { resolveDaysUntilDue } from '@/pages/requests/utils/dueDays'
 import { extractDueDate as extractInboxDueDate } from '@/pages/requests/utils/inboxItemDisplay'
 import { isPreviewPending } from '@/pages/requests/utils/isPreviewPending'
 import { supplierCardStatus } from '@/pages/requests/utils/supplierCard'
+import useNowTicker from '@/pages/requests/utils/useNowTicker'
 import {
   getCanonicalFieldLabel,
   localizeRequestFieldLabel,
@@ -2447,10 +2449,32 @@ const Overview = (props: any) => {
     )
   }, [selectedItem, processId])
 
-  const isCurrentlyProcessing =
+  const isAgentProcessing =
     isProcessing === undefined
       ? !!matchingProc || selectedItem?.isProcessing
       : isProcessing
+
+  const hasExtractedValues = Boolean(
+    formModel && Object.values(formModel).some(hasMeaningfulScalarValue),
+  )
+  const extraction = {
+    createdAt: selectedItem?.createdAtUtc || selectedItem?.createdAt,
+    hasDecision: Boolean(
+      apAgentBlock &&
+      resolvedAgentData?.decision &&
+      !isNonInvoiceDecision(resolvedAgentData.decision) &&
+      !selectedItem?.completedAtUtc,
+    ),
+    hasValues: hasExtractedValues,
+  }
+  // Ticks only while waiting, so the wait ends on its own.
+  const extractionNow = useNowTicker(
+    isAwaitingExtraction({ ...extraction, now: Date.now() }),
+  )
+  // Still busy while the verdict is in but the invoice's values are not.
+  const isCurrentlyProcessing =
+    isAgentProcessing ||
+    isAwaitingExtraction({ ...extraction, now: extractionNow })
 
   const poSourceType = useMemo(() => {
     const poRow = getPoRowObj(
@@ -5232,9 +5256,9 @@ const Overview = (props: any) => {
                 </div>
 
                 {!activeDetailView && (
-                  <div className='no-scrollbar sticky top-0 z-10 shrink-0 scrollbar-none overflow-x-auto border-b border-[var(--gray-3)] bg-surface px-4 pt-2'>
+                  <div className='no-scrollbar @container sticky top-0 z-10 shrink-0 scrollbar-none overflow-x-auto border-b border-[var(--gray-3)] bg-surface px-4 pt-2'>
                     <div className='flex items-center justify-between gap-4'>
-                      <div className='no-scrollbar flex min-w-0 items-center gap-2 overflow-x-auto sm:gap-6 md:gap-8'>
+                      <div className='flex min-w-0 flex-nowrap items-center gap-x-3 @xl:gap-x-6 @3xl:gap-x-8'>
                         {[
                           {
                             icon: FileText,
@@ -5272,7 +5296,7 @@ const Overview = (props: any) => {
                             )}
                             onClick={() => setActiveTab(tab.id)}
                           >
-                            <tab.icon className='h-4 w-4 shrink-0' />
+                            <tab.icon className='hidden h-4 w-4 shrink-0 @min-[30rem]:block' />
                             <span>{tab.label}</span>
                             {tab.id === 'attachments' &&
                               attachmentData?.length > 0 && (

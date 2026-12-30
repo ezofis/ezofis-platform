@@ -50,9 +50,15 @@ public interface IPortalStore
     /// <summary>Not deleted, newest number first.</summary>
     Task<IReadOnlyList<PortalRow>> ListAsync(Guid tenantId, Guid? ownerUserId, CancellationToken cancellationToken);
 
+    /// <summary>Who has had this number, deleted portals included. One entry means the number is enough to find it.</summary>
+    Task<IReadOnlyList<Guid>> OwnersOfNumberAsync(Guid tenantId, long number, CancellationToken cancellationToken);
+
+    /// <summary>Numbers that more than one owner has had; their links still have to name the owner.</summary>
+    Task<IReadOnlySet<long>> SharedNumbersAsync(Guid tenantId, CancellationToken cancellationToken);
+
     Task<PortalRow?> GetAsync(Guid tenantId, Guid portalId, CancellationToken cancellationToken);
 
-    /// <summary>Inserts with the next free number of the owner. Throws <c>slug_taken</c>.</summary>
+    /// <summary>Inserts with the next free number of the organization. Throws <c>slug_taken</c>.</summary>
     Task<PortalRow> InsertAsync(PortalRow row, Func<long, string> recordFor, CancellationToken cancellationToken);
 
     /// <summary>False when the stored version is no longer <c>row.Version</c>. The version goes up by one.</summary>

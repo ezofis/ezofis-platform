@@ -7,6 +7,7 @@ using SaaSApp.Api.Controllers;
 using SaaSApp.Api.Middleware;
 using SaaSApp.Catalog;
 using SaaSApp.MultiTenancy;
+using SaaSApp.Repository.Application.Contracts;
 
 namespace SaaSApp.Api.Tests;
 
@@ -64,6 +65,79 @@ public sealed class TenantHeaderIsolationTests
         return new Outcome(http.Response.StatusCode, database, reached, provider.GetTenantId(),
             http.User.Identity?.IsAuthenticated == true);
     }
+
+    /// <summary>A resolver that still has the deleted tenant cached until told to forget it.</summary>
+    private sealed class StaleResolver(bool stillListed) : ITenantConnectionStringResolver
+    {
+        private bool _forgotten;
+
+        public Task<string?> GetConnectionStringAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_forgotten && !stillListed ? null : "Host=localhost;Database=org_a");
+
+        public void Forget(Guid tenantId) => _forgotten = true;
+    }
+
+    private static async Task<(int Status, string Body)> RunAgainstDatabaseError(string sqlState, bool stillListed)
+    {
+        var http = new DefaultHttpContext { User = UserOfA };
+        http.Response.Body = new MemoryStream();
+        http.SetEndpoint(Protected);
+
+        var provider = new HttpTenantProvider(new HttpContextAccessor { HttpContext = http });
+        var middleware = new TenantConnectionMiddleware(_ => throw new InvalidOperationException(
+            "wrapped", new Npgsql.PostgresException("failed", "FATAL", "FATAL", sqlState)));
+        await middleware.InvokeAsync(http, provider, new StaleResolver(stillListed), new TenantConnectionProvider());
+
+        http.Response.Body.Position = 0;
+        return (http.Response.StatusCode, await new StreamReader(http.Response.Body).ReadToEndAsync());
+    }
+
+    [Fact]
+    public async Task Deleted_tenant_with_a_cached_connection_is_answered_as_unavailable()
+    {
+        var (status, body) = await RunAgainstDatabaseError("3D000", stillListed: false);
+
+        Assert.Equal(StatusCodes.Status404NotFound, status);
+        Assert.Contains(TenantConnectionMiddleware.TenantUnavailableCode, body);
+    }
+
+    [Fact]
+    public async Task Missing_database_of_a_listed_tenant_stays_an_error() =>
+        await Assert.ThrowsAsync<InvalidOperationException>(() => RunAgainstDatabaseError("3D000", stillListed: true));
+
+    [Fact]
+    public async Task Other_database_errors_are_left_alone() =>
+        await Assert.ThrowsAsync<InvalidOperationException>(() => RunAgainstDatabaseError("42P01", stillListed: false));
+
+    private static async Task<(int Status, string Body)> RunShareAgainstMissingDatabase(bool stillListed)
+    {
+        var http = new DefaultHttpContext { User = UserOfA };
+        http.Response.Body = new MemoryStream();
+        http.Request.Method = "GET";
+        http.Request.Path = $"/api/repositories/{Guid.NewGuid()}";
+        http.Request.Headers[RepositoryShareMiddleware.ShareTokenHeaderName] = "token";
+        http.Items[RepositoryShareContext.HttpContextItemKey] = new RepositoryShareContext(
+            new RepositoryShareAccess(OrgB, Guid.NewGuid(), null, "token", ReadOnly: true, null, default!, null));
+
+        var middleware = new RepositoryShareMiddleware(_ => throw new Npgsql.PostgresException("failed", "FATAL", "FATAL", "3D000"));
+        await middleware.InvokeAsync(http, null!, new StaleResolver(stillListed), new TenantConnectionProvider());
+
+        http.Response.Body.Position = 0;
+        return (http.Response.StatusCode, await new StreamReader(http.Response.Body).ReadToEndAsync());
+    }
+
+    [Fact]
+    public async Task Share_from_a_deleted_organization_is_not_found_and_keeps_the_viewer_signed_in()
+    {
+        var (status, body) = await RunShareAgainstMissingDatabase(stillListed: false);
+
+        Assert.Equal(StatusCodes.Status404NotFound, status);
+        Assert.DoesNotContain(TenantConnectionMiddleware.TenantUnavailableCode, body);
+    }
+
+    [Fact]
+    public async Task Share_from_a_listed_organization_without_a_database_stays_an_error() =>
+        await Assert.ThrowsAsync<Npgsql.PostgresException>(() => RunShareAgainstMissingDatabase(stillListed: true));
 
     private static void AssertRefused(Outcome outcome)
     {

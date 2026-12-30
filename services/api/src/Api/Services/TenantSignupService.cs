@@ -240,7 +240,8 @@ public sealed class TenantSignupService : ITenantSignupService
                     tenantConnectionString,
                     tenantId,
                     adminEmail,
-                    organizationName,
+                    // Their own name; the organization name only when signup gave none.
+                    PersonName(request.FirstName, request.LastName) ?? organizationName,
                     request.Password,
                     User.RoleAdmin,
                     request.LoginType,
@@ -566,6 +567,12 @@ public sealed class TenantSignupService : ITenantSignupService
         var optionsBuilder = new DbContextOptionsBuilder<UsersDbContext>();
         optionsBuilder.UseNpgsql(connectionString, npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", UsersDbContext.SchemaName));
         return new UsersDbContext(optionsBuilder.Options, new StaticTenantProvider(tenantId));
+    }
+
+    private static string? PersonName(string? firstName, string? lastName)
+    {
+        var name = $"{firstName?.Trim()} {lastName?.Trim()}".Trim();
+        return name.Length == 0 ? null : name;
     }
 
     private static async Task<Guid?> CreateTenantUserAsync(

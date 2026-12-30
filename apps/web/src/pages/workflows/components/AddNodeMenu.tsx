@@ -542,7 +542,7 @@ const AddNodeMenu = () => {
       description: 'Trigger manually by user',
       icon: 'lucide:user',
       iconColor: '#ec4899',
-      label: 'Manual User',
+      label: 'Human task',
       toolType: NODE_TOOL_TYPE.MANUAL_USER,
       type: 'highlight',
     },

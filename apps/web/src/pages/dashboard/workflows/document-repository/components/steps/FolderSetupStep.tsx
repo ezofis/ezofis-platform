@@ -75,7 +75,7 @@ const FolderSetupStep = () => {
 
   const canGenerate = Boolean(prompt.trim()) && !isGenerating
   // Say a name is taken here, not after the last setup step.
-  const { data: takenNames = NO_NAMES } = useQuery({
+  const { data: takenNames = NO_NAMES, isFetched: areNamesLoaded } = useQuery({
     queryKey: ['dms-setup', 'folder-names'],
     staleTime: 0,
     queryFn: async () => {
@@ -187,11 +187,16 @@ const FolderSetupStep = () => {
   // folder up from it, so they only check it and continue.
   useEffect(() => {
     if (prefilled.current || !profile || !personal.length) return
+    if (!areNamesLoaded) return
     prefilled.current = true
     if (prompt.trim() || folderName.trim()) return
-    void handleGenerate(personal[0].prompt, true)
+    // Never pick an idea named like a folder that already exists.
+    const first = personal.find(
+      (p) => !takenNames.includes(p.label.toLowerCase()),
+    )
+    if (first) void handleGenerate(first.prompt, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, personal])
+  }, [profile, personal, areNamesLoaded])
 
   const handleSuggestionClick = (
     suggestion: (typeof commonFolderSuggestions)[number],

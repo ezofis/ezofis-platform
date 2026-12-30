@@ -19,7 +19,7 @@ from app.agent_builder.store.draft_repo import DraftRepository, etag_of
 from app.agent_builder.store.repo import AgentBuilderRepository, NotFoundError, _j, _row, _rows
 
 SLUG_MAX = 80
-COPY_SUFFIX = " (this workflow)"
+COPY_SUFFIX = " - Copy {n}"  # "AP Invoice - Copy 1": one number per workflow that has a copy of the shared agent
 
 
 def _canon(raw: dict[str, Any]) -> dict[str, Any]:
@@ -68,6 +68,17 @@ class WorkflowCopyRepository:
         """Ids of every agent that is a workflow copy (any state). Pickers list shared agents only; a copy is reached through its workflow."""
         recs = await self._pool.fetch("SELECT copy_agent_id FROM agents.agent_workflow_copy WHERE tenant_id = $1", self.tenant_id)
         return {str(r["copy_agent_id"]) for r in recs}
+
+    async def base_agent_ids(self) -> dict[str, str]:
+        """``{copy agent id: base agent id}`` for every workflow copy (any state)."""
+        recs = await self._pool.fetch(
+            "SELECT copy_agent_id, base_agent_id FROM agents.agent_workflow_copy WHERE tenant_id = $1 ORDER BY created_at", self.tenant_id)
+        return {str(r["copy_agent_id"]): str(r["base_agent_id"]) for r in recs}
+
+    async def base_agent_id(self, copy_agent_id: str) -> Optional[str]:
+        """The shared agent behind a workflow copy; None when the agent is not a copy."""
+        link = await self._link_for(copy_agent_id, by="copy_agent_id")
+        return str(link["base_agent_id"]) if link else None
 
     async def archive_for_workflow(self, workflow_id: str, *, actor: str, actor_role: str, reason: str) -> int:
         """Archive every live copy made for ``workflow_id`` (the workflow was deleted). Returns how many."""
@@ -134,7 +145,9 @@ class WorkflowCopyRepository:
             slug = f"{slug}-{uuid.uuid4().hex[:4]}"
         raw = {k: v for k, v in src_version["definition"].items() if k != "version"}
         raw["agent"] = slug
-        raw["name"] = f"{base['name']}{COPY_SUFFIX}"[:120]
+        made = await self._pool.fetchval(
+            "SELECT count(*) FROM agents.agent_workflow_copy WHERE tenant_id = $1 AND base_agent_id = $2::uuid", self.tenant_id, base_agent_id)
+        raw["name"] = f"{base['name']}{COPY_SUFFIX.format(n=int(made or 0) + 1)}"[:120]
         definition_from_dict(raw)  # a definition that no longer loads is refused before anything is stored
 
         version = await self._repo.import_definition(raw, created_by=actor, publish=False, note="Own copy for this workflow")

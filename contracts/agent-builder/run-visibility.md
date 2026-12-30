@@ -5,6 +5,9 @@ An **Admin** (role claim `TenantAdmin` / `Admin` / `Administrator` on the token 
 the raw trace (`model_calls`, `tool_calls`, `validator_results`, `repairs`, and `detail=full` request/response). Their responses are unchanged
 (`run-envelope.schema.json`, `responses.schema.json#/$defs/runRecord`), plus the additive fields below.
 
+`model_ref` is the model **selected** when the run started. `model_params.models_used` (`model`, `fallback`, `calls`) says which models answered, and
+`model_params.models_skipped` (`model`, `error`, `calls`) why others did not: error type and HTTP status only. Runs stored before this was added have no reasons.
+
 Everyone else gets the same endpoints with those fields **removed by the API** (not hidden by the browser):
 
 | Endpoint | Restricted shape |

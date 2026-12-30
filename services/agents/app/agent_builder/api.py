@@ -105,6 +105,7 @@ def build_runner(request: Request, repo: Any) -> Any:
     override = getattr(request.app.state, "agent_builder_runner_factory", None)
     if override is not None:
         return override(request, repo)
+    from app.agent_builder.agent_models import model_key_lookup
     from app.agent_builder.byo import service as byo_service
     from app.agent_builder.byo.crypto import SecretBox, SecretKeyUnavailable
     from app.agent_builder.runner import AgentRunner, TenantDefaultResolver
@@ -125,7 +126,8 @@ def build_runner(request: Request, repo: Any) -> Any:
     if factory is None:
         factory = cel_validator_factory()
         st.agent_builder_validator_factory = factory
-    resolver = TenantDefaultResolver(getattr(st, "catalog_store", None), byo_provider=provider)
+    catalog = getattr(st, "catalog_store", None)
+    resolver = TenantDefaultResolver(catalog, byo_provider=provider, agent_model_key=model_key_lookup(catalog, repo) if catalog is not None else None)
     charger = None
     if get_settings().agent_builder_charge_credits and getattr(st, "ezofis_client", None) is not None:
         from app.agent_builder.credits import ezofis_credit_charger
@@ -444,6 +446,8 @@ def build_trace(steps: list[dict[str, Any]], detail: str, final_status: Optional
                     "fell_back": resp.get("fell_back"), "forced_final": req.get("forced_final"), "dropped_params": resp.get("dropped_params")}
             if req.get("stats"):
                 info["stats"] = req["stats"]  # request size numbers: input_chars, input_tokens_estimate, n_messages, tools, max_output_tokens, reasoning_effort
+            if resp.get("skipped"):  # models that failed before the one that answered
+                info["skipped"] = resp["skipped"]
             if resp.get("status") == "failed":  # a call that failed for good: which models were tried, how, how often
                 info.update({"status": "failed", "failure_kind": resp.get("kind"), "tried": resp.get("tried")})
             row.update(info)

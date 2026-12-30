@@ -109,12 +109,22 @@ const readableAgentStatus = (value: string) =>
       `${prefix}${status[0]}${status.slice(1).toLowerCase().replace(/_/g, ' ')}`,
   )
 
+/** "reference_number" or "comments:" as the API names them -> words. */
+const readableKeys = (value: string) =>
+  value.replace(
+    /(^|[,;]\s+)([a-z]+(?:_[a-z]+)+|comments)(?=\s*:|$)/g,
+    (_match, before: string, key: string) =>
+      `${before}${key[0].toUpperCase()}${key.slice(1).replace(/_/g, ' ')}`,
+  )
+
 /**
  * A match inside a form comes as raw, often cut-off JSON: show its values, with
  * the name only where it is a real one.
  */
 export const readableSnippet = (value: string, field = ''): string => {
-  if (!isFormMatch(value, field)) return readableAgentStatus(value)
+  if (!isFormMatch(value, field)) {
+    return readableKeys(readableAgentStatus(value))
+  }
   const body = value.replace(/^\s*form_?data\s*:\s*/i, '').trim()
   if (!body.startsWith('{') && !body.startsWith('[')) return body
   return Array.from(body.matchAll(JSON_PAIR))
@@ -308,7 +318,7 @@ export function normalizeGlobalSearchHit(raw: unknown): GlobalSearchHit | null {
   )
   const matchedField = isFormMatch('', rawMatchedField)
     ? 'Form'
-    : rawMatchedField
+    : readableKeys(rawMatchedField)
   const matchSource =
     pickString(
       hit.matchSource,

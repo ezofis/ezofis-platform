@@ -14,6 +14,7 @@ import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
+import AgentRunModelRows from '@/components/common/AgentRunModelRows'
 import {
   chipForRun,
   formatDuration,
@@ -395,14 +396,10 @@ export default function AgentTestView({
                       data-testid='run-technical'
                     >
                       <dt className='col-span-2 font-semibold'>{t`Technical details (administrators only)`}</dt>
-                      {technical.model_ref ? (
-                        <>
-                          <dt>{t`Model`}</dt>
-                          <dd className='break-all'>
-                            {String(technical.model_ref)}
-                          </dd>
-                        </>
-                      ) : null}
+                      <AgentRunModelRows
+                        params={technical.model_params}
+                        selected={technical.model_ref as string | undefined}
+                      />
                       {technical.usage ? (
                         <>
                           <dt>{t`Tokens`}</dt>

@@ -51,6 +51,15 @@ routes:
   - route: POST /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/starter-agents/install
     include: false
     reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/agent-models
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PUT /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/agent-models/{agentSlug}
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PUT /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/allowed-models
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
   - route: POST /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/bundles/{bundle}/install
     include: false
     reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
