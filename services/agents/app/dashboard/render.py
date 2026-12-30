@@ -1387,11 +1387,14 @@ function resetAllFilters() {{
   toast('All filters reset.');
 }}
 
+const CURRENCY = '(?:(?:USD|CAD|EUR|GBP|INR|AUD|AED|SGD|JPY|CHF|NZD|ZAR|SAR|CNY|HKD|MYR)\\\\b|Rs\\\\.?|US\\\\$|CA\\\\$|[$€£₹¥])';
+const NUMBER_TEXT = new RegExp(`^(\\\\()?\\\\s*(-)?\\\\s*(?:${{CURRENCY}}\\\\s*)?(-)?(\\\\d+(?:\\\\.\\\\d+)?|\\\\.\\\\d+)\\\\s*(?:${{CURRENCY}}|%|days?|hrs?|hours?)?\\\\s*\\\\)?$`, 'i');
+
 function numberOf(v) {{
   if (typeof v === 'number') return v;
-  const text = String(v == null ? '' : v).replace(/[^0-9.-]/g, '');
-  const n = Number(text);
-  return text !== '' && isFinite(n) ? n : null;
+  const m = String(v == null ? '' : v).trim().replace(/,/g, '').match(NUMBER_TEXT);
+  if (!m) return null;
+  return (m[1] || m[2] || m[3]) ? -Number(m[4]) : Number(m[4]);
 }}
 
 const fmtKpi = (v, unit) => (typeof v === 'number' ? new Intl.NumberFormat('en-US', {{ maximumFractionDigits: 2 }}).format(v) : String(v)) + (unit || '');
@@ -1412,6 +1415,7 @@ function calculateKPI(k, idx, rows) {{
   const values = column ? matching.map(r => numberOf(getRowVal(r, column))).filter(v => v !== null) : [];
   const needsValues = ['avg', 'min', 'max'].includes(agg);
   const slot = KPI_VALUES[k.id];
+  if (slot && slot.unmeasured) return {{ val: '—', matching }};
   if (needsValues && !values.length) return {{ val: '—', matching }};
   if (rows.length === ITEMS.length && slot && slot.value != null) return {{ val: fmtKpi(slot.value, slot.unit), matching }};
 

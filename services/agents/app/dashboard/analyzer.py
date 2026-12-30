@@ -152,6 +152,52 @@ def infer_aggregation(label: str, explicit: str | None = None) -> str:
     return "count"
 
 
+def _bullets_under(msg: str, heading: str) -> list[str]:
+    """Bullet lines under one "## <heading>" of a markdown brief, up to the next heading."""
+    found: list[str] = []
+    inside = False
+    for line in (msg or "").splitlines():
+        if re.match(r"\s*#{1,6}\s", line):
+            inside = bool(re.match(rf"\s*##\s+{heading}\b", line, re.I))
+            continue
+        bullet = re.match(r"\s*(?:[-*•]|\d+[.)])\s+(.+)", line) if inside else None
+        if not bullet:
+            continue
+        text = _clean_text(re.sub(r"[*_`]+", "", bullet.group(1))).strip(" .:,")
+        if len(text) >= 3 and not re.match(r"(?:if|when|do not|don't|use|no)\b", text, re.I):
+            found.append(text)
+    return found
+
+
+def _has_brief_headings(msg: str) -> bool:
+    return bool(re.search(r"^\s*##\s+KPI", msg or "", re.I | re.M))
+
+
+def _charts_from_bullets(bullets: list[str]) -> list[dict[str, Any]]:
+    charts: list[dict[str, Any]] = []
+    kinds = (
+        ("donut", r"donut|doughnut|breakdown|distribution|share|mix|split"),
+        ("pie", r"pie"),
+        ("line", r"line|trend|over time|timeline"),
+        ("area", r"area"),
+        ("column", r"column|month"),
+        ("bar", r"bar|ranking|ranked|top"),
+    )
+    for text in bullets:
+        if re.search(r"\btable\b", text, re.I):
+            continue  # tables are read separately
+        kind = next((k for k, words in kinds if re.search(rf"\b(?:{words})\b", text, re.I)), "bar")
+        title = re.sub(r"^(?:\w+\s+){0,2}(?:chart|line|graph)\s*:\s*", "", text, flags=re.I) or text
+        charts.append({
+            "title": _title_case(title[:60]),
+            "type": kind,
+            "aggregation": "count",
+            "grain": "month" if re.search(r"\bmonth|over time\b", text, re.I) else "none",
+            "requirement": f"Requested chart '{text}'",
+        })
+    return charts
+
+
 def analyze_prompt_heuristic(
     message: str,
     target: dict[str, Any],
@@ -218,6 +264,10 @@ def analyze_prompt_heuristic(
     kpis = _kpis_from_card_list(raw_msg)
     if not kpis:
         kpis = _kpis_from_sentence(raw_msg)
+    brief = _has_brief_headings(raw_msg)
+    if brief:
+        # The patterns above run past the next heading and turn headings and notes into cards.
+        kpis = _kpi_items(_bullets_under(raw_msg, "KPI"))
 
     sections = _sections_from_prompt(raw_msg)
     charts: list[dict[str, Any]] = []
@@ -233,6 +283,9 @@ def analyze_prompt_heuristic(
                 "columns": columns[:12] if columns else [],
                 "requirement": "Table requested in prompt",
             })
+
+    if brief:
+        charts = _charts_from_bullets(_bullets_under(raw_msg, "Charts"))
 
     filters = _filters_from_prompt(raw_msg)
 
