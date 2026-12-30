@@ -27,7 +27,7 @@ import PortalBrandBar from './PortalBrandBar'
 
 type PortalLoginProps = {
   portal: PortalConfig
-  /** The user id from the portal link; the server uses it to find the portal's saved settings. */
+  /** Only in links of older portals that share a number; otherwise the server finds the owner. */
   portalOwnerId?: string
   onAuthenticated: (user: PortalAuthUser) => void
 }
@@ -169,7 +169,7 @@ export default function PortalLogin({
       : new URLSearchParams(window.location.search)
   const masterIds = {
     portalId: portal.id,
-    portalOwnerId: portalOwnerId || urlParams.get('userId') || '',
+    portalOwnerId: portalOwnerId || urlParams.get('userId') || undefined,
     tenantId: portal.tenantId || urlParams.get('tenantId') || '',
   }
 

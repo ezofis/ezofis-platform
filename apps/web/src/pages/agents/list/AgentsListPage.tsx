@@ -42,6 +42,7 @@ import {
   formatReviewRate,
   sortAgents,
 } from './agentListModel'
+import useWorkflowCopiesOf, { type ListedCopy } from './useWorkflowCopiesOf'
 
 const STORAGE_KEY = 'agents-list-table'
 
@@ -107,22 +108,43 @@ const AgentsListPage = () => {
     [filtered, page, pageSize],
   )
 
-  // One row per agent. Keys match the column ids; `id` is the slug.
+  // Workflow copies are not in the list itself: each one is shown under its shared agent, named after its workflow.
+  const copiesOf = useWorkflowCopiesOf(pageRows.map((a) => a.slug))
+
+  // One row per agent, then its workflow copies. Keys match the column ids; `id` is the slug.
   const rows = useMemo(
     () =>
-      pageRows.map((a) => ({
-        _agent: a,
-        description: a.purpose,
-        id: a.slug,
-        lastRun: a.lastRunAt ?? '',
-        name: a.name,
-        owner: a.owner ?? '',
-        reviewRate: a.reviewRate ?? '',
-        status: statusLabels[agentDisplayStatus(a)],
-        version: a.latestVersion ?? '',
-      })),
+      pageRows.flatMap((a) => [
+        {
+          _agent: a,
+          _copy: null,
+          description: a.purpose,
+          id: a.slug,
+          lastRun: a.lastRunAt ?? '',
+          name: a.name,
+          owner: a.owner ?? '',
+          reviewRate: a.reviewRate ?? '',
+          status: statusLabels[agentDisplayStatus(a)],
+          version: a.latestVersion ?? '',
+        },
+        ...(copiesOf.get(a.slug) ?? []).map((c) => {
+          const workflow = c.workflowName
+          return {
+            _agent: a,
+            _copy: c,
+            description: '',
+            id: c.copy.copySlug,
+            lastRun: '',
+            name: workflow ? t`${workflow}'s version` : c.copy.copyName,
+            owner: a.owner ?? '',
+            reviewRate: '',
+            status: c.copy.copyLiveVersion ? t`Live` : t`Draft`,
+            version: c.copy.copyLiveVersion ?? '',
+          }
+        }),
+      ]),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pageRows, t],
+    [pageRows, copiesOf, t],
   )
 
   const open = (slug: string, tab: string) =>
@@ -137,6 +159,22 @@ const AgentsListPage = () => {
         exportValue: (row) => row.name,
         renderCell: (row) => {
           const a = row._agent
+          if (row._copy)
+            return (
+              <span
+                className='flex flex-wrap items-center gap-2 pl-4'
+                data-testid='agent-list-copy'
+              >
+                <span className='text-gray-9'>↳</span>
+                <span
+                  className='cursor-pointer font-medium hover:text-gray-13 hover:underline'
+                  onClick={() => open(row.id, 'overview')}
+                >
+                  {row.name}
+                </span>
+                <Badge color='blue' label={t`Workflow copy`} />
+              </span>
+            )
           return (
             <span className='flex flex-wrap items-center gap-2'>
               <span
@@ -160,8 +198,14 @@ const AgentsListPage = () => {
         exportValue: (row) => row.status,
         renderCell: (row) => (
           <Badge
-            color={displayStatusColor[agentDisplayStatus(row._agent)]}
             label={row.status}
+            color={
+              row._copy
+                ? row._copy.copy.copyLiveVersion
+                  ? 'green'
+                  : 'gray'
+                : displayStatusColor[agentDisplayStatus(row._agent)]
+            }
           />
         ),
       },
@@ -170,7 +214,14 @@ const AgentsListPage = () => {
         label: t`Version`,
         size: 120,
         exportValue: (row) => (row.version ? `v${row.version}` : ''),
-        renderCell: (row) => (row.version ? `v${row.version}` : '—'),
+        renderCell: (row) =>
+          row._copy ? (
+            <CopyVersion listed={row._copy} />
+          ) : row.version ? (
+            `v${row.version}`
+          ) : (
+            '—'
+          ),
       },
       present.description && {
         id: 'description',
@@ -185,7 +236,8 @@ const AgentsListPage = () => {
         id: 'reviewRate',
         label: t`Review rate`,
         size: 140,
-        exportValue: (row) => formatReviewRate(row._agent.reviewRate) ?? '',
+        exportValue: (row) =>
+          row._copy ? '' : (formatReviewRate(row._agent.reviewRate) ?? ''),
         renderCell: (row) => (
           <span
             title={t`Share of runs a person had to look at`}
@@ -193,7 +245,7 @@ const AgentsListPage = () => {
               row._agent.needsAttention && 'font-semibold text-red-11',
             )}
           >
-            {formatReviewRate(row._agent.reviewRate) ?? '—'}
+            {row._copy ? '—' : (formatReviewRate(row._agent.reviewRate) ?? '—')}
           </span>
         ),
       },
@@ -587,3 +639,19 @@ const AgentsListPage = () => {
 
 AgentsListPage.displayName = 'AgentsListPage'
 export default AgentsListPage
+
+/** A copy's version: its own live version, the shared version it is based on, and whether the shared agent has moved on. */
+function CopyVersion({ listed }: { listed: ListedCopy }) {
+  const { t } = useLingui()
+  const own = listed.copy.copyLiveVersion
+  const based = listed.copy.basedOnVersion
+  const latest = listed.copy.sharedLiveVersion
+  return (
+    <span className='flex flex-col text-12'>
+      <span>{own ? t`v${own} · from v${based}` : t`from v${based}`}</span>
+      {listed.copy.updateAvailable && latest ? (
+        <span className='text-orange-11'>{t`update available (v${latest})`}</span>
+      ) : null}
+    </span>
+  )
+}

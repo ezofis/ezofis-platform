@@ -435,6 +435,16 @@ def _pick_column(columns: list[str], text: str, *, role: Optional[str] = None) -
     return matches[0] if matches else None
 
 
+def _named_identifier(columns: list[str], phrase: str) -> Optional[str]:
+    """"employee" names the EmployeeID column, although ids are otherwise never grouped by."""
+    words = {word.rstrip("s") for word in _concept_tokens(phrase)}
+    for column in columns:
+        norm = _norm(column)
+        if norm not in SKIP_GROUP and norm.endswith("id") and norm[:-2].rstrip("s") in words:
+            return column
+    return None
+
+
 def _dimension_column(columns: list[str], title: str, dimension: str = "") -> Optional[str]:
     phrase = dimension if dimension and dimension != "category" else ""
     if not phrase:
@@ -448,6 +458,9 @@ def _dimension_column(columns: list[str], title: str, dimension: str = "") -> Op
         hit = _pick_column(columns, phrase, role="dimension") or resolve_column(columns, phrase)
         if hit and _column_role(hit) != "identifier":
             return hit
+        named = _named_identifier(columns, phrase)
+        if named:
+            return named
     if re.search(r"\bstatus\b", f"{title} {dimension}", re.I):
         return _pick_column(columns, "status", role="status") or _first_role(columns, "status")
     return _pick_column(columns, title, role="dimension")
@@ -567,7 +580,8 @@ def _bind_widget_columns(
                 kpi["data_field"] = value
         elif agg == "distinct":
             value = (
-                _pick_column(columns, label, role="dimension")
+                _named_identifier(columns, label)
+                or _pick_column(columns, label, role="dimension")
                 or _first_role(columns, "category")
                 or _first_role(columns, "identifier")
             )
@@ -584,8 +598,11 @@ def _bind_widget_columns(
         chart_type = str(chart.get("type") or "donut")
         grain = str(chart.get("grain") or "none")
         group = cols.get("group")
-        if not group or _column_role(group) == "identifier" or group not in columns:
+        named = _named_identifier(columns, title)
+        if not group or (_column_role(group) == "identifier" and group != named) or group not in columns or named:
             group = _preferred_group(title, chart_type, grain, columns, dimension=str(chart.get("dimension") or ""))
+        if named and grain == "none" and chart_type not in {"line", "area"}:
+            group = named  # "by employee" beats whatever column was guessed earlier
         if group:
             cols["group"] = group
             chart["dimension"] = group

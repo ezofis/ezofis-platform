@@ -13,6 +13,7 @@ import type {
 import {
   COLUMN_TYPE_OPTIONS,
   humanize,
+  isSourceOffered,
   suggestSourceField,
 } from './tableHelpers'
 
@@ -354,7 +355,7 @@ export const requestedSource = (
   table: ChatTable,
 ): DataTableSourceType | null => {
   const type = SOURCE_NAMES.find(([, name]) => name.test(message))?.[0]
-  if (!type) return null
+  if (!type || !isSourceOffered(type, table.source?.settings.type)) return null
   // Already connected: opens it again only to change it.
   if (table.source?.settings.type === type)
     return /\b(?:re)?connect|\b(?:link|sync)\b/i.test(message) ? type : null

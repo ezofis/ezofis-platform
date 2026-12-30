@@ -28,8 +28,8 @@ interface Props {
   chrome: PanelChrome
   node: Node
   workflowId: null | string
-  /** A watched mailbox was disconnected (its connector id). */
-  onMailboxDisconnected: (connectorId: string) => void
+  /** A watched mailbox was removed (its connector ids and address). */
+  onMailboxDisconnected: (connectorIds: string[], email: string) => void
   /** A mailbox from Integrations is now watched. */
   onMailboxWatched: (mailbox: IntegrationMailbox) => void
 }
@@ -208,7 +208,7 @@ function EmailModeRows({
             role='radio'
             type='button'
             className={cn(
-              'animate-in fade-in flex items-start gap-3 rounded-lg border-[1.5px] p-3 text-left transition-colors duration-150 active:scale-[0.99]',
+              'animate-in fade-in flex items-center gap-3 rounded-lg border-[1.5px] p-3 text-left transition-colors duration-150 active:scale-[0.99]',
               active
                 ? 'border-primary-9 bg-primary-1'
                 : 'border-gray-4 bg-surface hover:border-primary-6',
@@ -217,16 +217,19 @@ function EmailModeRows({
           >
             <span
               className={cn(
-                'mt-px flex size-4.5 shrink-0 items-center justify-center rounded-full border-2',
+                'flex size-4.5 shrink-0 items-center justify-center rounded-full border-2',
                 active ? 'border-primary-9' : 'border-gray-6',
               )}
             >
               {active && <span className='size-2 rounded-full bg-primary-9' />}
             </span>
             <span className='flex flex-col gap-0.5'>
-              <span className='flex items-center gap-2 text-13 font-semibold text-gray-13'>
+              {/* A fixed line height, so a row with the badge is as tall as one without. */}
+              <span className='flex h-5 items-center gap-2 text-13 font-semibold text-gray-13'>
                 {row.title}
-                {row.preview && <Badge color='gold' label={t`Preview`} />}
+                {row.preview && (
+                  <Badge className='h-5' color='gold' label={t`Preview`} />
+                )}
               </span>
               <span className='text-12 text-gray-10'>{row.desc}</span>
             </span>

@@ -35,6 +35,7 @@ import {
   BRANDING_STORAGE_KEYS,
   readBrandingSession,
 } from '@/lib/branding/session'
+import { isBuiltInDocumentApproval } from '@/pages/dashboard/workflows/document-approval/isBuiltInDocumentApproval'
 import authUserStore from '@/stores/authUserStore'
 import { formatDatetime } from '@/utils/dayjs'
 import { matchesCategoryFilterValue } from '@/utils/filterUtils'
@@ -49,6 +50,7 @@ import {
   type PortalBrandingSnapshot,
   type PortalConfig,
   type PortalLoginType,
+  publicLinkIds,
   savePortalConfig,
   toLandingPageMode,
   toWorkflowViewFormat,
@@ -469,7 +471,13 @@ export default function PortalConfiguration({
 
   const copyPortalUrl = useCallback(
     async (id: number | string) => {
-      const url = getPortalPublicUrl(id, portalJsonIds)
+      const ownerInLink = portals.find(
+        (portal) => String(portal.id) === String(id),
+      )?.ownerInLink
+      const url = getPortalPublicUrl(
+        id,
+        publicLinkIds(portalJsonIds, ownerInLink),
+      )
       try {
         await navigator.clipboard.writeText(url)
         showToast({ message: t`Portal URL copied`, variant: 'success' })
@@ -477,7 +485,7 @@ export default function PortalConfiguration({
         showToast({ message: t`Could not copy URL`, variant: 'error' })
       }
     },
-    [portalJsonIds, t],
+    [portalJsonIds, portals, t],
   )
 
   const portalColumns = useMemo(
@@ -608,7 +616,10 @@ export default function PortalConfiguration({
                   label={t`Open portal`}
                   onClick={() =>
                     window.open(
-                      getPortalPublicUrl(portal.id, portalJsonIds),
+                      getPortalPublicUrl(
+                        portal.id,
+                        publicLinkIds(portalJsonIds, portal.ownerInLink),
+                      ),
                       '_blank',
                       'noopener',
                     )
@@ -676,10 +687,13 @@ export default function PortalConfiguration({
         draftPortal={draftPortal}
         editingPortalId={editingPortalId}
         isSaving={isSaving}
-        publicUrlIds={portalJsonIds}
         previewPortalId={
           editingPortalId || draftPortal.id || nextPortalId(portals)
         }
+        publicUrlIds={publicLinkIds(
+          portalJsonIds,
+          portals.find((portal) => portal.id === editingPortalId)?.ownerInLink,
+        )}
         onBack={() => setActiveStep((step: number) => Math.max(step - 1, 0))}
         onBackToSettings={onBack}
         onCancel={() => setIsSetupOpen(false)}
@@ -928,7 +942,11 @@ function PortalSetup({
           }))
         }
 
-        if (!cancelled) setLoadedWorkflows(options)
+        // The built-in Document Approval process starts from Folders only
+        if (!cancelled)
+          setLoadedWorkflows(
+            options.filter((option) => !isBuiltInDocumentApproval(option)),
+          )
       } finally {
         if (!cancelled) setLoadingWorkflows(false)
       }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -40,67 +41,13 @@ public sealed class EmailIngestService : IEmailIngestService
     };
     private static readonly Guid SystemUserId = EmailIngestActorResolver.SystemUserId;
 
-    private readonly ITenantContext _tenantContext;
-    private readonly ITenantConnectionProvider _connectionProvider;
-    private readonly ICurrentUserProvider _currentUserProvider;
-    private readonly IConnectorService _connectorService;
-    private readonly IConnectorOAuthService _oauthService;
-    private readonly IMediator _mediator;
-    private readonly IWorkflowRepository _workflowRepository;
-    private readonly IEmailIngestNormalWorkflowStarter _normalWorkflowStarter;
-    private readonly IMjbUsMailWorkflowStarter _mjbWorkflowStarter;
-    private readonly EmailIngestActorResolver _actorResolver;
-    private readonly EmailIntakeEmlService _emailIntake;
-    private readonly JobExecutionContext _jobContext;
-    private readonly IOptions<EmailIngestOptions> _options;
-    private readonly ITenantLockCheck _lockCheck;
-    private readonly ILogger<EmailIngestService> _logger;
+    // Tables already ported at their final shape (ProviderMessageId varchar(450)) in
+    // scripts/postgres/Create-EmailIngest-Tables.sql, so unlike the SQL Server original
+    // there's no ALTER-widen-if-too-narrow branch needed here -- a fresh Postgres table
+    // never starts undersized.
+    private const string TableSetupSql = """
+            SELECT pg_advisory_xact_lock(hashtext('email-ingest-schema'));
 
-    public EmailIngestService(
-        ITenantContext tenantContext,
-        ITenantConnectionProvider connectionProvider,
-        ICurrentUserProvider currentUserProvider,
-        IConnectorService connectorService,
-        IConnectorOAuthService oauthService,
-        IMediator mediator,
-        IWorkflowRepository workflowRepository,
-        IEmailIngestNormalWorkflowStarter normalWorkflowStarter,
-        IMjbUsMailWorkflowStarter mjbWorkflowStarter,
-        EmailIngestActorResolver actorResolver,
-        EmailIntakeEmlService emailIntake,
-        JobExecutionContext jobContext,
-        IOptions<EmailIngestOptions> options,
-        ITenantLockCheck lockCheck,
-        ILogger<EmailIngestService> logger)
-    {
-        _lockCheck = lockCheck;
-        _emailIntake = emailIntake;
-        _tenantContext = tenantContext;
-        _connectionProvider = connectionProvider;
-        _currentUserProvider = currentUserProvider;
-        _connectorService = connectorService;
-        _oauthService = oauthService;
-        _mediator = mediator;
-        _workflowRepository = workflowRepository;
-        _normalWorkflowStarter = normalWorkflowStarter;
-        _mjbWorkflowStarter = mjbWorkflowStarter;
-        _actorResolver = actorResolver;
-        _jobContext = jobContext;
-        _options = options;
-        _logger = logger;
-    }
-
-    public async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
-    {
-        var cs = RequireConnectionString();
-        await using var connection = new NpgsqlConnection(cs);
-        await connection.OpenAsync(cancellationToken);
-
-        // Tables already ported at their final shape (ProviderMessageId varchar(450)) in
-        // scripts/postgres/Create-EmailIngest-Tables.sql, so unlike the SQL Server original
-        // there's no ALTER-widen-if-too-narrow branch needed here -- a fresh Postgres table
-        // never starts undersized.
-        const string sql = """
             CREATE SCHEMA IF NOT EXISTS dbo;
 
             CREATE TABLE IF NOT EXISTS dbo."EmailIngestMailbox" (
@@ -159,7 +106,10 @@ public sealed class EmailIngestService : IEmailIngestService
             CREATE INDEX IF NOT EXISTS "IX_connector_IsDeleted" ON dbo."connector" ("IsDeleted");
             CREATE INDEX IF NOT EXISTS "IX_connector_ProviderCode" ON dbo."connector" ("ProviderCode") WHERE "IsDeleted" = false;
             ALTER TABLE dbo."connector" ADD COLUMN IF NOT EXISTS "HanaDatabaseJson" text NULL;
+            """;
 
+    // Row updates only, so it stays on every call: a mailbox saved with a narrower list is topped up again.
+    private const string TopUpExtensionsSql = """
             -- Accept PNG/JPEG on existing mailboxes that still use the old PDF-only default.
             UPDATE dbo."EmailIngestMailbox"
             SET "AttachmentExtensions" = '.pdf,.tif,.tiff,.png,.jpg,.jpeg'
@@ -197,8 +147,100 @@ public sealed class EmailIngestService : IEmailIngestService
             WHERE "IsDeleted" = false
               AND "AttachmentExtensions" NOT ILIKE '%.jpeg%';
             """;
-        await using var cmd = new NpgsqlCommand(sql, connection) { CommandTimeout = 120 };
-        await cmd.ExecuteNonQueryAsync(cancellationToken);
+
+    private static readonly ConcurrentDictionary<string, byte> TablesReady = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> TableSetupGates = new(StringComparer.Ordinal);
+
+    private readonly ITenantContext _tenantContext;
+    private readonly ITenantConnectionProvider _connectionProvider;
+    private readonly ICurrentUserProvider _currentUserProvider;
+    private readonly IConnectorService _connectorService;
+    private readonly IConnectorOAuthService _oauthService;
+    private readonly IMediator _mediator;
+    private readonly IWorkflowRepository _workflowRepository;
+    private readonly IEmailIngestNormalWorkflowStarter _normalWorkflowStarter;
+    private readonly IMjbUsMailWorkflowStarter _mjbWorkflowStarter;
+    private readonly EmailIngestActorResolver _actorResolver;
+    private readonly EmailIntakeEmlService _emailIntake;
+    private readonly JobExecutionContext _jobContext;
+    private readonly IOptions<EmailIngestOptions> _options;
+    private readonly ITenantLockCheck _lockCheck;
+    private readonly ILogger<EmailIngestService> _logger;
+
+    public EmailIngestService(
+        ITenantContext tenantContext,
+        ITenantConnectionProvider connectionProvider,
+        ICurrentUserProvider currentUserProvider,
+        IConnectorService connectorService,
+        IConnectorOAuthService oauthService,
+        IMediator mediator,
+        IWorkflowRepository workflowRepository,
+        IEmailIngestNormalWorkflowStarter normalWorkflowStarter,
+        IMjbUsMailWorkflowStarter mjbWorkflowStarter,
+        EmailIngestActorResolver actorResolver,
+        EmailIntakeEmlService emailIntake,
+        JobExecutionContext jobContext,
+        IOptions<EmailIngestOptions> options,
+        ITenantLockCheck lockCheck,
+        ILogger<EmailIngestService> logger)
+    {
+        _lockCheck = lockCheck;
+        _emailIntake = emailIntake;
+        _tenantContext = tenantContext;
+        _connectionProvider = connectionProvider;
+        _currentUserProvider = currentUserProvider;
+        _connectorService = connectorService;
+        _oauthService = oauthService;
+        _mediator = mediator;
+        _workflowRepository = workflowRepository;
+        _normalWorkflowStarter = normalWorkflowStarter;
+        _mjbWorkflowStarter = mjbWorkflowStarter;
+        _actorResolver = actorResolver;
+        _jobContext = jobContext;
+        _options = options;
+        _logger = logger;
+    }
+
+    public async Task EnsureSchemaAsync(CancellationToken cancellationToken = default)
+    {
+        var cs = RequireConnectionString();
+        await using var connection = new NpgsqlConnection(cs);
+        await connection.OpenAsync(cancellationToken);
+
+        await EnsureTablesOnceAsync(cs, connection, cancellationToken);
+
+        await using var topUp = new NpgsqlCommand(TopUpExtensionsSql, connection) { CommandTimeout = 120 };
+        await topUp.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs the table setup once per database per process. Its DDL takes exclusive locks, so running it on every
+    /// request made concurrent requests deadlock (PostgreSQL 40P01). The advisory lock covers other API instances.
+    /// </summary>
+    private static async Task EnsureTablesOnceAsync(
+        string connectionString, NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        var target = new NpgsqlConnectionStringBuilder(connectionString);
+        var key = $"{target.Host}:{target.Port}/{target.Database}";
+        if (TablesReady.ContainsKey(key))
+            return;
+
+        var gate = TableSetupGates.GetOrAdd(key, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (TablesReady.ContainsKey(key))
+                return;
+
+            // One command is one transaction, so the lock is released when the setup commits.
+            await using var cmd = new NpgsqlCommand(TableSetupSql, connection) { CommandTimeout = 120 };
+            await cmd.ExecuteNonQueryAsync(cancellationToken);
+            TablesReady.TryAdd(key, 0);
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     public async Task<IReadOnlyList<EmailIngestMailboxDto>> ListMailboxesAsync(CancellationToken cancellationToken = default)

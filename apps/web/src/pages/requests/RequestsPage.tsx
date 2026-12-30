@@ -54,6 +54,7 @@ import {
   findRequestRow,
   loadOverviewWorkflow,
 } from './utils/requestOverviewLoader'
+import { requestTabLabel } from './utils/requestTabLabel'
 import {
   extractBlocks,
   isAccountsPayableWorkflow,
@@ -472,6 +473,9 @@ const RequestsPage = () => {
           : `custom-${tabConfig?.id ?? index}`,
     }))
   }, [rawWorkflowData, isAccountsPayable, t])
+  // Read by the deep-link effect, which must not restart when tabs change.
+  const requestTabsRef = useRef(requestTabs)
+  requestTabsRef.current = requestTabs
 
   const navigate = useNavigate()
 
@@ -1116,8 +1120,12 @@ const RequestsPage = () => {
         )
         closeRequest()
         // Tag the request with the list it is really in, not the open tab.
-        if (row.mailbox === 'completed') setRequestListTab('Closed')
-        else if (row.mailbox === 'sent') setRequestListTab('Sent')
+        const tabs = requestTabsRef.current
+        // The third tab is the finished list (Completed, or Processed for AP).
+        if (row.mailbox === 'completed')
+          setRequestListTab(tabs[2]?.label || 'Closed')
+        else if (row.mailbox === 'sent')
+          setRequestListTab(requestTabLabel(tabs, 'Sent'))
         openRequest(
           transformedRow,
           selectedWorkflow,
@@ -1196,7 +1204,7 @@ const RequestsPage = () => {
 
   const handleTabChange = (tab: string) => {
     setActiveTab(tab)
-    setRequestListTab(tab) // Sync to store
+    setRequestListTab(requestTabLabel(requestTabs, tab)) // Sync to store
     requestStore.getState().clearQuickFilters()
     setPage(1)
 
@@ -1205,11 +1213,6 @@ const RequestsPage = () => {
       void refreshInstanceCounts(String(workflowId))
     }
   }
-
-  // Sync initial tab
-  useEffect(() => {
-    setRequestListTab(activeTab)
-  }, [])
 
   // If the configured tab list changes (workflow switch, or its Request
   // Views setting changed) while a tab that's no longer in the list is

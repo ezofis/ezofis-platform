@@ -102,6 +102,15 @@ routes:
   - route: POST /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/starter-agents/install
     include: false
     reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: GET /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/agent-models
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PUT /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/agent-models/{agentSlug}
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
+  - route: PUT /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/allowed-models
+    include: false
+    reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
   - route: POST /api/admin/ai-gateway/tenants/{tenantId}/agent-builder/bundles/{bundle}/install
     include: false
     reason: EZOFIS staff only (PlatformStaff); no staff over MCP in the first release (decision 12)
@@ -467,6 +476,25 @@ routes:
   - route: POST /api/portal-auth/email-otp/verify
     include: false
     reason: Sign-in of portal visitors (decision 4)
+  # FormPublicLinkController (the shared form page; the owner's routes are in toolsets/forms.yaml)
+  - route: GET /api/form-link/public/{formId}
+    include: false
+    reason: Anonymous; used by people filling in a shared form (decision 4)
+  - route: POST /api/form-link/public/{formId}/sign-in/code
+    include: false
+    reason: Anonymous; used by people filling in a shared form (decision 4)
+  - route: POST /api/form-link/public/{formId}/sign-in/code/verify
+    include: false
+    reason: Anonymous; used by people filling in a shared form (decision 4)
+  - route: POST /api/form-link/public/{formId}/sign-in/social
+    include: false
+    reason: Anonymous; used by people filling in a shared form (decision 4)
+  - route: POST /api/form-link/public/{formId}/files
+    include: false
+    reason: Anonymous; used by people filling in a shared form (decision 4)
+  - route: POST /api/form-link/public/{formId}/entries
+    include: false
+    reason: Anonymous; used by people filling in a shared form (decision 4)
   # PortalLinkShareController
   - route: POST /api/portal-json/share-link
     include: false

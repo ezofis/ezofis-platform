@@ -68,6 +68,17 @@ async def test_the_last_forced_round_can_still_call_the_required_tool():
                                 params={"max_tool_rounds": 1})
     assert env["status"] == "succeeded"
     assert [t["function"]["name"] for t in fake.requests[1].tools] == ["submit_output", "calculate"]
+    assert "Call calculate first, then call submit_output" in fake.requests[1].messages[-1]["content"]
+
+
+async def test_no_tool_call_on_the_last_round_is_reminded_and_a_tool_call_is_then_required():
+    """The inkling run of 30 Dec: 20 rounds of searching, the required tool never called, then a reply without a tool call."""
+    bad = tool_turn(("calculate", {"expression": "1 +"}))
+    repo, fake, env = await run([bad, text_turn("search_table(...)"), tool_turn(CALC), submit(GOOD)], tools=["submit_output", "calculate"],
+                                required_tools=["calculate"], params={"max_tool_rounds": 1})
+    assert env["status"] == "succeeded" and env["output"] == GOOD
+    assert [r.tool_choice.mode for r in fake.requests] == ["auto", "auto", "required", "tool"]
+    assert "Call calculate first" in fake.requests[2].messages[-1]["content"]
 
 
 async def test_no_required_tools_means_nothing_changes():

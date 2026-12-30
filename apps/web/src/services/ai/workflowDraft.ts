@@ -7,10 +7,24 @@ const REFUSAL_LABEL = /reject|den(y|ied)|declin|cancel|return|not\s/i
 export const isAccountsPayablePrompt = (prompt: string) =>
   /\b(accounts payable|ap|invoices?)\b/i.test(prompt || '')
 
+/** The start a new workflow takes from its prompt: a file upload when it asks for one, else a form. */
+export const initiateTypeFromPrompt = (prompt: string) => {
+  const text = prompt || ''
+  const asksUpload =
+    /\bupload(s|ed|ing)?\b[^.]{0,40}\b(document|file|contract|attachment|pdf|scan)s?\b/i.test(
+      text,
+    ) || /\b(document|file|contract|pdf)s? upload/i.test(text)
+  if (!asksUpload)
+    return isAccountsPayablePrompt(text) ? 'DOCUMENT_FORM' : 'FORM'
+  return isAccountsPayablePrompt(text) || /\bform\b/i.test(text)
+    ? 'DOCUMENT_FORM'
+    : 'DOCUMENT'
+}
+
 export function blankWorkflowPayload(
   name: string,
   description: string,
-  initiateType: 'FORM' | 'DOCUMENT_FORM' = 'FORM',
+  initiateType: 'DOCUMENT' | 'DOCUMENT_FORM' | 'FORM' = 'FORM',
 ): any {
   return {
     settings: {

@@ -26,7 +26,7 @@ def test_repository_dropdown_and_enterprise_scoping():
         },
     }
 
-    html = render_dashboard_html(dashboard, message="RFQ Process")
+    html = render_dashboard_html(dashboard, message="RFQ Process", rows=[{"rfq_no": "RFQ-1", "status": "Won"}])
 
     # 1. Check repository name in dataset and header
     assert "RFQ Documents" in html

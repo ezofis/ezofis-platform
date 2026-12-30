@@ -249,14 +249,15 @@ def run_checks(targets: dict, repo: str | None) -> list[Finding]:
 # ----------------------------------------------------------------------------- PostHog errors (web, API, agents)
 
 POSTHOG_COLUMNS = ["env", "source", "error_type", "exception_types", "route", "frame", "release", "session",
-                   "correlation", "tenant", "issue_id", "ts"]
+                   "correlation", "tenant", "issue_id", "ts", "origin", "db_code"]
 
 
 def posthog_query(minutes: int) -> str:
     return (
         "SELECT properties.env, properties.source, properties.error_type, properties.$exception_types, "
         "properties.error_route, properties.error_frame, properties.release, properties.$session_id, "
-        "properties.correlation_id, properties.tenant_id, properties.$exception_issue_id, timestamp "
+        "properties.correlation_id, properties.tenant_id, properties.$exception_issue_id, timestamp, "
+        "properties.error_origin, properties.error_db_code "
         f"FROM events WHERE event = '$exception' AND timestamp > now() - INTERVAL {int(minutes)} MINUTE "
         "ORDER BY timestamp DESC LIMIT 2000"
     )
@@ -290,6 +291,20 @@ def posthog_diagnose(host: str, project_id: str, api_key: str, minutes: int) -> 
         return f"PostHog diagnose failed ({type(e).__name__})"
 
 
+def _place(row: dict) -> tuple[str, str, str, str]:
+    """(env, source, type, route) with the same defaults everywhere, so fingerprints agree."""
+    return row.get("env") or "unknown", row.get("source") or "unknown", _first_type(row), row.get("route") or "/"
+
+
+def _cause(row: dict) -> str:
+    """Database error code and throw location, when the service reports them. Not part of the fingerprint."""
+    code, origin = row.get("db_code"), row.get("origin")
+    return "; ".join(filter(None, [
+        f"database error {code}" if code else "",
+        f"thrown in {origin}" if origin and origin != row.get("frame") else "",
+    ]))
+
+
 def _first_type(row: dict) -> str:
     if row.get("error_type"):
         return str(row["error_type"])
@@ -320,10 +335,10 @@ def posthog_findings(rows: list[dict], entries: list[dict], thresholds: dict, pr
     """Group error events by (env, source, type, route, frame); one finding per group that passes its threshold."""
     groups: dict[tuple, list[dict]] = collections.defaultdict(list)
     for row in rows:
-        env = row.get("env") or "unknown"
-        if env not in ("prod", "nonprod"):
+        place = _place(row)
+        if place[0] not in ("prod", "nonprod"):
             continue  # unknown or local sources never raise an alert
-        key = (env, row.get("source") or "unknown", _first_type(row), row.get("route") or "/", row.get("frame") or "")
+        key = (*place, row.get("frame") or "")
         groups[key].append(row)
     out: list[Finding] = []
     for (env, source, etype, route, frame), items in groups.items():
@@ -338,6 +353,8 @@ def posthog_findings(rows: list[dict], entries: list[dict], thresholds: dict, pr
         issue = (f"{app_host}/project/{project_id}/error_tracking/{latest['issue_id']}" if latest.get("issue_id") else "")
         detail = (f"{len(items)} events, {len(sessions)} sessions, {len(tenants)} tenants; {source} {etype} at {route}"
                   f"{' (' + frame + ')' if frame else ''}; release {latest.get('release') or 'unknown'}")
+        if cause := _cause(latest):
+            detail += f"; {cause}"
         out.append(Finding(entry["code"], env, f"{source}:{etype}@{route}", detail,
                            {"source": "posthog", "replay": replay, "posthog_issue": issue,
                             "events": len(items), "sessions": len(sessions), "tenants": len(tenants),
@@ -362,6 +379,47 @@ def posthog_summary(rows: list[dict]) -> str:
     shown = ("env", "source", "error_type", "exception_types", "route", "frame", "release", "ts")
     newest = ", ".join(f"{c}={rows[0].get(c)!r}" for c in shown)
     return f"PostHog: {len(rows)} error events; filled fields: {filled}\n  newest: {newest}"
+
+
+POSTHOG_ACTIVE_LIMIT = 5000
+
+
+def posthog_active_query(hours: int) -> str:
+    """Every place that reported an error in the last `hours`, however few events: thresholds decide what opens an issue,
+    not what counts as quiet."""
+    return (
+        "SELECT properties.env, properties.source, properties.error_type, properties.$exception_types, properties.error_route "
+        f"FROM events WHERE event = '$exception' AND timestamp > now() - INTERVAL {int(hours)} HOUR "
+        f"GROUP BY 1, 2, 3, 4, 5 LIMIT {POSTHOG_ACTIVE_LIMIT}"
+    )
+
+
+def active_fingerprints(rows: list[dict], entries: list[dict]) -> set[str]:
+    out = set()
+    for row in rows:
+        env, source, etype, route = _place(row)
+        code = match_entry(entries, source, etype, route)["code"]
+        out.add(fingerprint(code, env, f"{source}:{etype}@{route}"))
+    return out
+
+
+def posthog_active(targets: dict, entries: list[dict]) -> set[str] | None:
+    """Fingerprints still erroring inside the quiet window. None means unknown, and then nothing is closed."""
+    key, project = os.environ.get("POSTHOG_PERSONAL_API_KEY"), os.environ.get("POSTHOG_PROJECT_ID")
+    cfg = targets.get("posthog", {})
+    hours = cfg.get("quiet_close_hours", 0)
+    if not (key and project and hours):
+        return None
+    try:
+        results = posthog_run(cfg.get("app_host", "https://us.posthog.com"), project, key, posthog_active_query(hours))
+    except Exception as e:
+        print(f"::warning::PostHog query failed ({type(e).__name__}); no quiet issues closed this run")
+        return None
+    # No errors at all for days more likely means reporting is broken than that everything is fixed.
+    if not results or len(results) >= POSTHOG_ACTIVE_LIMIT:
+        print(f"PostHog returned {len(results)} active places; no quiet issues closed this run")
+        return None
+    return active_fingerprints([dict(zip(("env", "source", "error_type", "exception_types", "route"), r)) for r in results], entries)
 
 
 def run_posthog(targets: dict, entries: list[dict]) -> list[Finding]:
@@ -408,9 +466,49 @@ def read_marker(body: str, key: str) -> str | None:
     return body[i + len(tag):j] if j > 0 else None
 
 
-def open_issues(repo: str) -> dict[str, dict]:
-    items = gh_json(["issue", "list", "--repo", repo, "--label", LABEL, "--state", "open", "--limit", "200", "--json", "number,body,title,url"]) or []
-    return {fp: it for it in items if (fp := read_marker(it["body"] or "", "fp"))}
+ISSUE_LIMIT = 5000  # gh pages through the list; high enough to mean "all of them"
+QUIET_MARK = "<!-- autoclose:quiet -->"  # only issues carrying this are closed for being quiet, unless close_unmarked is on
+
+
+def list_open_issues(repo: str, fields: str) -> list[dict]:
+    """All open error-watch issues, newest first."""
+    return gh_json(["issue", "list", "--repo", repo, "--label", LABEL, "--state", "open", "--limit", str(ISSUE_LIMIT), "--json", fields]) or []
+
+
+def by_fingerprint(items: list[dict]) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    for it in items:
+        if fp := read_marker(it["body"] or "", "fp"):
+            out.setdefault(fp, it)  # duplicates exist: keep the newest
+    return out
+
+
+def close_note(hours: int) -> str:
+    return f"This issue closes by itself after {hours} hours with no matching error in PostHog."
+
+
+def stale_issues(items: list[dict], current: set[str], active: set[str] | None, cfg: dict, now: dt.datetime) -> list[tuple[dict, str]]:
+    """(issue, closing comment) for every open issue that can be closed now."""
+    hours = cfg.get("quiet_close_hours", 0)
+    probes, quiet = [], []
+    for it in items:
+        body = it["body"] or ""
+        fp = read_marker(body, "fp")
+        if not fp or fp in current:
+            continue
+        source = read_marker(body, "source")
+        if source == "probe":
+            probes.append((it, f"Probe passes again at {now:%Y-%m-%d %H:%M} UTC. Closing."))
+        elif source == "posthog" and hours and active is not None and fp not in active:
+            if QUIET_MARK not in body and not cfg.get("close_unmarked", False):
+                continue
+            # An issue younger than the window, or alerted inside it, has not been quiet for long enough.
+            alerted = read_marker(body, "alerted")
+            if not alerted or now - _parse_ts(alerted) < dt.timedelta(hours=hours):
+                continue
+            quiet.append((it, f"No matching error in PostHog for {hours} hours (checked {now:%Y-%m-%d %H:%M} UTC). "
+                              "Closing; if it comes back, a new issue is opened."))
+    return probes + quiet[::-1][:cfg.get("max_quiet_closes", 25)]  # oldest first, a few per run
 
 
 def ensure_labels(repo: str) -> None:
@@ -423,7 +521,14 @@ def issue_title(entry: dict, f: Finding) -> str:
     return f"[{f.code}] {entry['title']} ({f.env})"
 
 
-def issue_body(entry: dict, f: Finding, now: dt.datetime) -> str:
+def issue_body(entry: dict, f: Finding, now: dt.datetime, quiet_hours: int = 0) -> str:
+    source = f.extra.get("source", "probe")
+    if source != "posthog":
+        closing, marks = "This issue closes by itself when the probe passes again.", []
+    elif quiet_hours:
+        closing, marks = close_note(quiet_hours), [QUIET_MARK]
+    else:
+        closing, marks = "A person closes this issue once it is fixed.", []
     return "\n".join([
         f"**{entry['title']}** in **{f.env}**",
         "",
@@ -439,8 +544,8 @@ def issue_body(entry: dict, f: Finding, now: dt.datetime) -> str:
         ("**Alert-first:** a person decides before anyone starts a fix." if entry["lane"] == "alert-first"
          else "Auto lane: a developer picks this up (later Claude, with review)."),
         "",
-        "This issue closes by itself when the probe passes again. Opened by `scripts/error-watch`.",
-        marker("fp", f.fingerprint), marker("source", f.extra.get("source", "probe")), marker("alerted", now.strftime("%Y-%m-%dT%H:%M:%SZ")),
+        f"{closing} Opened by `scripts/error-watch`.",
+        marker("fp", f.fingerprint), marker("source", source), marker("alerted", now.strftime("%Y-%m-%dT%H:%M:%SZ")), *marks,
     ])
 
 
@@ -578,23 +683,30 @@ def run(dry: bool) -> int:
     print(f"{len(findings)} problem(s) found")
     for f in findings:
         print(f"  {f.code} {f.env} {f.target}: {f.detail}")
+    cfg = targets.get("posthog", {})
+    quiet_hours = cfg.get("quiet_close_hours", 0)
+    current = {f.fingerprint for f in findings}
     if dry or not repo:
+        if repo:
+            items = list_open_issues(repo, "number,body")
+            would = stale_issues(items, current, posthog_active(targets, catalog["entries"]), cfg, now)
+            print(f"{len(items)} open issues; would close {len(would)}: {[it['number'] for it, _ in would]}")
         print("dry run: no issues, no email")
         return 0
 
     ensure_labels(repo)
-    opened = open_issues(repo)
+    items = list_open_issues(repo, "number,body,title,url")
+    opened = by_fingerprint(items)
     creds = gmail_creds()
     if not creds:
         print("Gmail secrets are not set: issues are updated, no email is sent")
-    current = {f.fingerprint for f in findings}
     queue: list[tuple] = []  # (entry, finding, issue url, issue number, recurring): sent as ONE email per recipient group below
 
     for f in findings:
         entry = entries[f.code]
         existing = opened.get(f.fingerprint)
         if existing is None:
-            out = gh(["issue", "create", "--repo", repo, "--title", issue_title(entry, f), "--body", issue_body(entry, f, now),
+            out = gh(["issue", "create", "--repo", repo, "--title", issue_title(entry, f), "--body", issue_body(entry, f, now, quiet_hours),
                       "--label", f"{LABEL},env: {f.env},lane: {entry['lane']}"]).strip()
             number = int(out.rsplit("/", 1)[-1])
             print(f"opened issue {number} for {f.code} {f.env}")
@@ -602,15 +714,21 @@ def run(dry: bool) -> int:
         elif realert_due(existing["body"] or "", routing["limits"]["realert_hours"], now):
             new_body = (existing["body"] or "").replace(f"<!-- alerted:{read_marker(existing['body'] or '', 'alerted')} -->",
                                                         marker("alerted", now.strftime("%Y-%m-%dT%H:%M:%SZ")))
+            if quiet_hours and f.extra.get("source") == "posthog" and QUIET_MARK not in new_body:
+                # An older issue that is failing again joins the automatic closing.
+                new_body = new_body.replace("This issue closes by itself when the probe passes again.", close_note(quiet_hours))
+                new_body += "\n" + QUIET_MARK
             gh(["issue", "edit", str(existing["number"]), "--repo", repo, "--body", new_body])
             gh(["issue", "comment", str(existing["number"]), "--repo", repo, "--body", f"Still failing at {now:%Y-%m-%d %H:%M} UTC. {f.detail}"])
             queue.append((entry, f, existing["url"], existing["number"], True))
 
-    for fp, issue in opened.items():
-        if fp not in current and read_marker(issue["body"] or "", "source") == "probe":
-            gh(["issue", "comment", str(issue["number"]), "--repo", repo, "--body", f"Probe passes again at {now:%Y-%m-%d %H:%M} UTC. Closing."])
+    for issue, comment in stale_issues(items, current, posthog_active(targets, catalog["entries"]), cfg, now):
+        try:
+            gh(["issue", "comment", str(issue["number"]), "--repo", repo, "--body", comment])
             gh(["issue", "close", str(issue["number"]), "--repo", repo])
             print(f"closed issue {issue['number']} (recovered)")
+        except RuntimeError as e:  # a failed close must not stop the alert emails
+            print(f"::warning::{e}")
     notify_grouped(queue, repo, routing, creds)
     return 0
 
@@ -780,7 +898,7 @@ def digest_error_lines(rows: list[dict], entries: list[dict], maintenance: list[
         source, route, etype = row.get("source") or "unknown", row.get("route") or "/", _first_type(row)
         code = match_entry(entries, source, etype, route)["code"]
         g = groups.setdefault((env, code), {"n": 0, "ts": [], "places": collections.Counter(), "maint": collections.Counter(),
-                                            "labels": {}, "frames": {}, "replay": "", "issue": "", "tenants": set(),
+                                            "labels": {}, "frames": {}, "causes": {}, "replay": "", "issue": "", "tenants": set(),
                                             "sessions": set(), "releases": collections.Counter(), "corr": []})
         g["n"] += 1
         if row.get("ts"):
@@ -789,6 +907,8 @@ def digest_error_lines(rows: list[dict], entries: list[dict], maintenance: list[
         g["places"][place] += 1
         if row.get("frame"):
             g["frames"].setdefault(place, row["frame"])
+        if cause := _cause(row):
+            g["causes"].setdefault(place, cause)
         label = maintenance_label(env, row.get("ts"), maintenance or [])
         if label:
             g["maint"][place] += 1
@@ -820,6 +940,8 @@ def digest_error_lines(rows: list[dict], entries: list[dict], maintenance: list[
             frame = f" [{g['frames'][place]}]" if place in g["frames"] else ""
             note = f"  ({g['maint'][place]} of {n} during planned maintenance: {g['labels'][place]})" if g["maint"][place] else ""
             lines.append(f"      {n} x {source} {etype} at {route}{frame}{note}")
+            if place in g["causes"]:
+                lines.append(f"          {g['causes'][place]}")
         if len(g["places"]) > len(top):
             lines.append(f"      and {len(g['places']) - len(top)} more place(s)")
         if g["tenants"]:
@@ -838,6 +960,22 @@ def digest_error_lines(rows: list[dict], entries: list[dict], maintenance: list[
     if other:
         lines.append(f"  ({other} events from local or unknown sources are ignored)")
     return lines or ["  none"]
+
+
+DIGEST_ISSUE_LINES = 50
+
+
+def digest_issue_lines(issues: list[dict]) -> list[str]:
+    """Total first, then prod before the rest (newest first within each), and say how many are left out."""
+    if not issues:
+        return ["  none"]
+    ordered = sorted(issues, key=lambda i: not i["title"].endswith("(prod)"))  # stable: keeps newest first
+    prod = sum(i["title"].endswith("(prod)") for i in issues)
+    lines = [f"  {len(issues)} open, {prod} of them prod."]
+    lines += [f"  #{i['number']} {i['title']}  {i['url']}" for i in ordered[:DIGEST_ISSUE_LINES]]
+    if len(issues) > DIGEST_ISSUE_LINES:
+        lines.append(f"  and {len(issues) - DIGEST_ISSUE_LINES} more not listed here")
+    return lines
 
 
 def render_digest(now: dt.datetime, health: dict, findings: list[Finding], rows: list[dict] | None, entries: list[dict],
@@ -862,7 +1000,7 @@ def render_digest(now: dt.datetime, health: dict, findings: list[Finding], rows:
         if len(rows) >= 2000:
             err_lines.append("  (2000 events is the most this digest reads; there may be more)")
     now_lines = [f"  {f.code} {f.env}: {f.detail}" for f in findings] or ["  All probes pass: web, API, agents, viewer, OCR."]
-    issue_lines = [f"  #{i['number']} {i['title']}  {i['url']}" for i in issues] or ["  none"]
+    issue_lines = digest_issue_lines(issues)
     body = f"""EZOFIS daily digest for {now:%A %d %B %Y}, covering the last {DIGEST_WINDOW_HOURS} hours.
 
 1. RIGHT NOW
@@ -902,8 +1040,7 @@ def run_digest(dry: bool, to: str | None) -> int:
             rows = fetch_posthog_rows(cfg.get("app_host", "https://us.posthog.com"), project, key, DIGEST_WINDOW_HOURS * 60)
         except Exception as e:  # the digest must still go out without PostHog
             print(f"::warning::PostHog query failed ({type(e).__name__}); digest sent without error counts")
-    issues = gh_json(["issue", "list", "--repo", repo, "--label", LABEL, "--state", "open", "--limit", "50",
-                      "--json", "number,title,url"]) or []
+    issues = list_open_issues(repo, "number,title,url")
     health = watcher_health(watcher_run_times(repo, now - dt.timedelta(hours=DIGEST_WINDOW_HOURS)), now)
     people = routing["people"]
     ph_base = f"{cfg.get('app_host', 'https://us.posthog.com')}/project/{project}" if (key and project and cfg) else ""

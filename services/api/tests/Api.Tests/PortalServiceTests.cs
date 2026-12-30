@@ -71,7 +71,7 @@ public sealed class PortalServiceTests
 
         Assert.Equal("draft", (string)created["portal"]!["state"]!);
         Assert.Equal("public", (string)created["portal"]!["audience"]!);
-        Assert.Equal($"https://web.example.com/portals/1?tenantId={Tenant}&userId={Me}", (string)created["url"]!);
+        Assert.Equal($"https://web.example.com/portals/1?tenantId={Tenant}", (string)created["url"]!);
         Assert.Null(await service.GetPublicAsync(Tenant, Me, 1, null, default));
         Assert.Null(await service.GetOwnerJsonAsync(Tenant, Me));
 
@@ -90,6 +90,28 @@ public sealed class PortalServiceTests
 
         await service.UnpublishAsync(Actor, id, Tag(published), default);
         Assert.Null(await service.GetPublicAsync(Tenant, Me, 1, null, default));
+    }
+
+    [Fact]
+    public async Task A_link_needs_no_owner_unless_two_owners_have_the_number()
+    {
+        var service = Service();
+        var id = Id(await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Open" }, default));
+        var url = (string)(await service.PreviewLinkAsync(Actor, id, default))["url"]!;
+        var token = url[(url.IndexOf("&preview=", StringComparison.Ordinal) + 9)..];
+
+        Assert.DoesNotContain("userId=", url);
+        Assert.NotNull(await service.GetPublicAsync(Tenant, null, 1, token, default));
+        Assert.Equal(Me, await service.FindOwnerAsync(Tenant, 1));
+
+        // A second owner's portal with the same number, as older data can have.
+        var other = Guid.NewGuid();
+        _store.Add(_store.Rows[0] with { PortalId = Guid.NewGuid(), OwnerUserId = other, Slug = "other" });
+
+        Assert.Null(await service.FindOwnerAsync(Tenant, 1));
+        Assert.Null(await service.GetPublicAsync(Tenant, null, 1, token, default));
+        Assert.NotNull(await service.GetPublicAsync(Tenant, Me, 1, token, default));
+        Assert.Contains($"userId={Me}", (string)(await service.PreviewLinkAsync(Actor, id, default))["url"]!);
     }
 
     [Fact]
@@ -259,12 +281,18 @@ public sealed class PortalServiceTests
             Task.FromResult<IReadOnlyList<PortalRow>>(Rows.Where(r => r.TenantId == tenantId && (ownerUserId == null || r.OwnerUserId == ownerUserId))
                 .OrderByDescending(r => r.Number).ToList());
 
+        public Task<IReadOnlyList<Guid>> OwnersOfNumberAsync(Guid tenantId, long number, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>(Rows.Where(r => r.TenantId == tenantId && r.Number == number).Select(r => r.OwnerUserId).ToList());
+
+        public Task<IReadOnlySet<long>> SharedNumbersAsync(Guid tenantId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlySet<long>>(Rows.Where(r => r.TenantId == tenantId).GroupBy(r => r.Number).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet());
+
         public Task<PortalRow?> GetAsync(Guid tenantId, Guid portalId, CancellationToken cancellationToken) =>
             Task.FromResult(Rows.FirstOrDefault(r => r.TenantId == tenantId && r.PortalId == portalId));
 
         public Task<PortalRow> InsertAsync(PortalRow row, Func<long, string> recordFor, CancellationToken cancellationToken)
         {
-            var number = Rows.Where(r => r.TenantId == row.TenantId && r.OwnerUserId == row.OwnerUserId).Select(r => r.Number).DefaultIfEmpty().Max() + 1;
+            var number = Rows.Where(r => r.TenantId == row.TenantId).Select(r => r.Number).DefaultIfEmpty().Max() + 1;
             var stored = row with { Number = number, Record = recordFor(number) };
             Rows.Add(stored);
             return Task.FromResult(stored);

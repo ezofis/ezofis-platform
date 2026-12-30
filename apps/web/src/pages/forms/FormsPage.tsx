@@ -6,6 +6,7 @@ import type { Column } from '@/components/base/data-table/types'
 import type { Form } from '@/types/form'
 import formApi from '@/api/form/form'
 import { getFormsListQueryOptions } from '@/api/form/queries'
+import { sharedFormIdsQueryOptions } from '@/api/v6/formLink'
 import {
   type SlaFormUsage,
   slaFormUsageQueryOptions,
@@ -47,7 +48,8 @@ import Table from './components/Table'
 import { getFormRowAccess } from './utils/formAccess'
 import { isSlaForm } from './utils/slaForm'
 
-// Extra forms keep their values on the request, like workflow forms: no entries page.
+// Extra forms keep their values on the request, like workflow forms: they have an
+// entries page only for what came through the form's shared link.
 const isWorkflowForm = (item: any) =>
   ['EXTRA', 'WORKFLOW'].includes(
     String(item?._json?.settings?.general?.type || item?.type || '')
@@ -200,6 +202,12 @@ const FormsPage = () => {
     getFormsListQueryOptions(page, pageSize, groupBy, filterBy),
   )
 
+  const { data: sharedFormIds } = useQuery(sharedFormIdsQueryOptions())
+  const sharedForms = useMemo(
+    () => new Set((sharedFormIds ?? []).map((id) => id.toLowerCase())),
+    [sharedFormIds],
+  )
+
   const { data: slaUsage = [] } = useQuery(slaFormUsageQueryOptions())
   const slaUsageByForm = useMemo(() => {
     const byForm = new Map<string, SlaFormUsage[]>()
@@ -340,7 +348,11 @@ const FormsPage = () => {
         showMenu: false,
         size: 149,
         renderCell: (row: any) => {
-          const hasEntries = !isFormDraft(row) && !isWorkflowForm(row)
+          const isShared = sharedForms.has(
+            String(row.uid || row.id).toLowerCase(),
+          )
+          const hasEntries =
+            !isFormDraft(row) && (!isWorkflowForm(row) || isShared)
           // Master forms: only the creator and Coordinators can edit or delete the form.
           const { canEditForm } = getFormRowAccess(row)
 
@@ -416,7 +428,7 @@ const FormsPage = () => {
         },
       },
     ],
-    [navigate, queryClient, setDeletingForm, slaUsageByForm, t],
+    [navigate, queryClient, setDeletingForm, sharedForms, slaUsageByForm, t],
   )
 
   const forms = useMemo(() => {

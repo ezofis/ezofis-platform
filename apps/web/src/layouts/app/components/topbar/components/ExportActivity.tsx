@@ -8,7 +8,7 @@ import useBackgroundExportStore, {
 import cn from '@/utils/cn'
 
 /**
- * Topbar pill for exports running in the background ("Exporting 1 file..."). Opens a list of the
+ * Topbar pill for exports running in the background ("Saving 1 file..."). Opens a list of the
  * files with their state; hidden when nothing is exporting or recently finished.
  */
 const ExportActivity = () => {
@@ -25,13 +25,13 @@ const ExportActivity = () => {
   const label =
     active > 0
       ? active === 1
-        ? t`Exporting 1 file...`
-        : t`Exporting ${active} files...`
+        ? t`Saving 1 file...`
+        : t`Saving ${active} files...`
       : failed > 0
         ? failed === 1
-          ? t`1 export failed`
-          : t`${failed} exports failed`
-        : t`Export complete`
+          ? t`1 file was not saved`
+          : t`${failed} files were not saved`
+        : t`Saved to folder`
 
   const pill = (
     <button
@@ -69,7 +69,7 @@ const ExportActivity = () => {
       onChange={setOpened}
     >
       <div className='flex items-center justify-between border-b border-gray-3 px-3 py-2'>
-        <span className='text-sm font-semibold text-gray-12'>{t`Exports`}</span>
+        <span className='text-sm font-semibold text-gray-12'>{t`Saving to folders`}</span>
         {exports.some(isFinished) ? (
           <button
             className='text-xs text-gray-11 hover:text-gray-12'
@@ -117,10 +117,10 @@ const ExportActivity = () => {
                 {item.status === 'queued'
                   ? t`Waiting...`
                   : item.status === 'exporting'
-                    ? t`Exporting to the folder...`
+                    ? t`Saving to the folder...`
                     : item.status === 'done'
-                      ? t`Exported`
-                      : item.error || t`Export failed`}
+                      ? t`Saved`
+                      : item.error || t`Not saved`}
               </p>
             </div>
           </li>

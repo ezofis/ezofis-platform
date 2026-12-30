@@ -27,6 +27,8 @@ import ReportShareButton from './ReportShareButton'
 import RowActionsMenu from './RowActionsMenu'
 import Table from './Table'
 
+const USER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
 type OwnershipScope = 'private' | 'shared' | ''
 
 const matchesOwnershipScope = (
@@ -137,7 +139,9 @@ const ReportsListView = ({
         items: paginatedReports.map((report) => {
           const nameOf = (value?: string) => {
             if (value === 'You') return viewerName
-            return (value && userNames.get(value.toLowerCase())) || value || ''
+            const name = value && userNames.get(value.toLowerCase())
+            // An id still waiting for the user list is left blank, not shown raw
+            return name || (USER_ID.test(value || '') ? '' : value || '')
           }
           return {
             ...report,

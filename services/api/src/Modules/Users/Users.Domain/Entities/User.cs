@@ -27,6 +27,15 @@ public sealed class User : Entity<Guid>, ITenantEntity
     /// <summary>Share or sign recipient. File and repository only; not a tenant user.</summary>
     public const string RoleExternalUser = "ExternalUser";
 
+    /// <summary>
+    /// An outside person (share or sign recipient), told apart by the users table alone: no role record is needed.
+    /// </summary>
+    public static bool IsExternalUserRole(string? role) =>
+        string.Equals(role?.Trim(), RoleExternalUser, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The only access an outside person has, whatever role records exist.</summary>
+    public static readonly IReadOnlyList<string> ExternalUserPermissionKeys = ["folder"];
+
     /// <summary>True for <see cref="RoleAdmin"/> and the old names merged into it (TenantAdmin, "Tenant Admin", Administrator).</summary>
     public static bool IsAdminRole(string? role)
     {

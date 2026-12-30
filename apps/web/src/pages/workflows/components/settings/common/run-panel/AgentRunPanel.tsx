@@ -2,8 +2,8 @@ import type { Node } from '@xyflow/react'
 import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
-import { describeRunLimits } from '@/api/v6/agentRunLimits'
 import type { StatusMap } from '@/pages/requests/components/request/components/agent-result/agentResultModel'
+import { describeRunLimits } from '@/api/v6/agentRunLimits'
 import {
   type AgentRunEnvelope,
   getAgentVersionSummaryById,
@@ -13,6 +13,7 @@ import InputSegmentedControl from '@/components/base/inputs/InputSegmentedContro
 import InputSelect from '@/components/base/inputs/InputSelect'
 import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
+import AgentRunModelRows from '@/components/common/AgentRunModelRows'
 import AgentResultView from '@/pages/requests/components/request/components/agent-result/AgentResultView'
 import { useAgentBuilderStatus } from '../../../../hooks/useAgentBuilder'
 import useAgentRunPanel from '../../../../hooks/useAgentRunPanel'
@@ -235,12 +236,10 @@ export default function AgentRunPanel({ node }: { node: Node }) {
               data-testid='run-technical'
             >
               <dt className='col-span-2 font-semibold'>{t`Technical details (administrators only)`}</dt>
-              {technical.model_ref ? (
-                <>
-                  <dt>{t`Model`}</dt>
-                  <dd className='break-all'>{String(technical.model_ref)}</dd>
-                </>
-              ) : null}
+              <AgentRunModelRows
+                params={technical.model_params}
+                selected={technical.model_ref as string | undefined}
+              />
               {technical.agent_version ? (
                 <>
                   <dt>{t`Version`}</dt>

@@ -290,6 +290,12 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
                 title = "AP Agent";
                 description = $"Review: {tx.Review}";
             }
+            else if (IsRejectedReview(tx.Review))
+            {
+                // Before "Verified": a rejection on a verify stage is still a rejection.
+                title = $"Rejected — {stageDisplay}";
+                description = $"Review: {tx.Review}";
+            }
             else if (IsVerifiedStage(tx))
             {
                 title = "Verified";
@@ -412,6 +418,8 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
 
         if (!string.IsNullOrWhiteSpace(tx.Review))
         {
+            if (IsRejectedReview(tx.Review))
+                return "rejected";
             if (IsVerifiedStage(tx) || stage.Contains("verify", StringComparison.Ordinal))
                 return "verified";
             if (IsApprovedReview(tx.Review) || stage.Contains("approv", StringComparison.Ordinal))
@@ -441,6 +449,9 @@ public sealed class WorkflowInstanceHistoryService : IWorkflowInstanceHistorySer
         return stage.Contains("verify", StringComparison.OrdinalIgnoreCase)
             || stage.Contains("verifier", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool IsRejectedReview(string review) =>
+        review.Trim().StartsWith("Reject", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsApprovedReview(string review) =>
         review.Contains("approve", StringComparison.OrdinalIgnoreCase)

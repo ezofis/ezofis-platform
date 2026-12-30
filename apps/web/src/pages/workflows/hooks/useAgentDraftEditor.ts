@@ -159,6 +159,33 @@ export default function useAgentDraftEditor(slug: string) {
     return last
   }, [base, fail, problems.length, refresh, server, slug, work])
 
+  /** Saves the edits into another agent (this workflow's new copy) instead of this one. True when it worked. */
+  const saveInto = useCallback(
+    async (target: string) => {
+      if (!work || problems.length > 0) return false
+      setSave({ kind: 'saving' })
+      try {
+        const draft = await agentDraftApi.getDraft(target)
+        let etag = draft.etag
+        for (const section of changedSections(work, toContent(draft))) {
+          const step = await agentDraftApi.saveSection(
+            target,
+            section,
+            sectionValue(section, work),
+            etag,
+          )
+          etag = step.etag || etag
+        }
+      } catch (error) {
+        fail(error)
+        return false
+      }
+      setSave({ kind: 'idle' })
+      return true
+    },
+    [fail, problems.length, work],
+  )
+
   const rollbackTo = useCallback(
     async (version: number) => {
       if (!server) return null
@@ -193,6 +220,7 @@ export default function useAgentDraftEditor(slug: string) {
     reload,
     rollbackTo,
     save,
+    saveInto,
     saveNow,
     server,
     retry: () => void query.refetch(),

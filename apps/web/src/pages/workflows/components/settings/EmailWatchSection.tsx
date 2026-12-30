@@ -45,7 +45,7 @@ interface Props {
   /** The node already has an EZOFIS mailbox set (for example from the AP setup), even if it is not linked yet. */
   hasDirectConnection?: boolean
   /** An EZOFIS mailbox was disconnected (its connector id). */
-  onMailboxDisconnected?: (connectorId: string) => void
+  onMailboxDisconnected?: (connectorIds: string[], email: string) => void
 }
 
 /**

@@ -239,6 +239,7 @@ const Header = () => {
           variant='subtle'
           onClick={() => {
             useFormStore.getState().setSidebarOpen(false)
+            useFormStore.getState().setShareOpen(false)
             const { close, isOpen, open } = useAskAIStore.getState()
             if (isOpen) close()
             else open()
@@ -247,6 +248,23 @@ const Header = () => {
           <AiBrandIcon className='size-4' variant='outline-purple' />
           <span className='font-semibold'>Ask AI</span>
         </Button>
+
+        {!isNewForm && (
+          <Button
+            className='cursor-pointer font-medium'
+            color='gray'
+            icon='lucide:share-2'
+            label='Share'
+            size='sm'
+            variant='ghost'
+            onClick={() => {
+              const { isShareOpen, setShareOpen } = useFormStore.getState()
+              const isShown = isShareOpen && !useAskAIStore.getState().isOpen
+              useAskAIStore.getState().close()
+              setShareOpen(!isShown)
+            }}
+          />
+        )}
 
         <Button
           className='cursor-pointer font-medium'

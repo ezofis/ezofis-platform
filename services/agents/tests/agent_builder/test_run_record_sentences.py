@@ -64,6 +64,8 @@ CASES = [
     (validator(False, [ERR, dict(ERR, id="RT-010")]), "Check failed: shipping not allowed (rule RT-009) and 1 more"),
     (repair(1), "Asked the agent to fix its answer (repair 1 of 2)"),
     (model(forced=True), "Last round: the agent had to submit its answer"),
+    ({"seq": 1, "kind": "model_call", "request": {"forced_final": True, "forced_by": "repeated_calls"}, "response": {"tool_calls": []}},
+     "The agent kept repeating the same calls, so it had to submit what it had"),
     (model(failed=True), "The model did not answer; trying again"),
     (model(), "Thought about the next step"),
 ]

@@ -1,3 +1,4 @@
+import type { EffectiveModel, ModelChoice } from './agentModel'
 import { axiosV6 } from '../axios'
 
 export type GatewayBox = {
@@ -278,6 +279,60 @@ export const installAgentBuilderStarters = async (
     await axiosV6.post<StarterInstallResult>(
       `${tenantBase}/${seg(id)}/agent-builder/starter-agents/install`,
       {},
+    )
+  ).data
+
+// ---- Agent Builder: one model per agent (contracts/agent-builder/agent-model-api.md, section 4) ----
+
+export type AgentModelsView = {
+  agents: StaffAgentModel[]
+  /** What the customer's admins may choose from; empty = only staff change models. */
+  allowed_model_ids: string[]
+  default: EffectiveModel
+  models: ModelChoice[]
+  /** The customer's own model (Settings). When set, every agent uses it. */
+  own_model: null | string
+}
+
+export type StaffAgentModel = {
+  chosen: ModelChoice | null
+  copy_of: null | string
+  effective: EffectiveModel
+  name: string
+  slug: string
+  status: string
+}
+
+const agentBuilderBase = (id: string) =>
+  `${tenantBase}/${seg(id)}/agent-builder`
+
+export const getAgentBuilderModels = async (
+  id: string,
+): Promise<AgentModelsView> =>
+  (await axiosV6.get<AgentModelsView>(`${agentBuilderBase(id)}/agent-models`))
+    .data
+
+/** `null` puts the agent back on the default. */
+export const setAgentBuilderModel = async (
+  id: string,
+  agentSlug: string,
+  modelId: null | string,
+): Promise<AgentModelsView> =>
+  (
+    await axiosV6.put<AgentModelsView>(
+      `${agentBuilderBase(id)}/agent-models/${seg(agentSlug)}`,
+      { model_id: modelId },
+    )
+  ).data
+
+export const setAgentBuilderAllowedModels = async (
+  id: string,
+  modelIds: string[],
+): Promise<AgentModelsView> =>
+  (
+    await axiosV6.put<AgentModelsView>(
+      `${agentBuilderBase(id)}/allowed-models`,
+      { model_ids: modelIds },
     )
   ).data
 

@@ -1249,20 +1249,6 @@ export default function ManageUser({ onBack }: ManageUserProps) {
         },
       }),
 
-      userColumnHelper.accessor('lastLogin', {
-        enableSorting: false,
-        header: t`Last Login`,
-        id: 'lastLogin',
-        meta: settingsHeaderMeta.start,
-        minSize: 40,
-        size: 145,
-        cell: ({ getValue }) => {
-          const raw = String(getValue() || '').trim()
-          if (!raw || raw === '—') return <span />
-          return <span>{formatDatetime(raw, 'datetime')}</span>
-        },
-      }),
-
       userColumnHelper.accessor('created', {
         enableSorting: false,
         header: t`Created`,

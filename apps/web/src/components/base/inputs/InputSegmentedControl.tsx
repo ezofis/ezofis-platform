@@ -5,6 +5,8 @@ import cn from '@/utils/cn'
 interface Option {
   id: number | string
   name: string
+  /** Optional number shown after the name in its own badge: green from 1, grey at 0. */
+  count?: number
   /** Optional icon shown before the name. */
   icon?: string
 }
@@ -105,6 +107,18 @@ export default function InputSegmentedControl({
                 <Icon className='size-3.5 shrink-0' name={option.icon} />
               ) : null}
               {option.name}
+              {option.count !== undefined && (
+                <span
+                  className={cn(
+                    'flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 text-11 font-bold',
+                    option.count > 0
+                      ? 'bg-green-9 text-white'
+                      : 'bg-gray-4 text-gray-11',
+                  )}
+                >
+                  {option.count}
+                </span>
+              )}
             </button>
           )
         })}

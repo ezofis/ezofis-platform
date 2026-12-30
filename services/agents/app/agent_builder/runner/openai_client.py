@@ -25,6 +25,7 @@ from dataclasses import replace
 from typing import Any, Awaitable, Callable, Optional
 
 from app.agent_builder.runner import openai_responses as responses_api
+from app.agent_builder.runner import openrouter
 
 from app.agent_builder.runner.model import (
     ModelClient,
@@ -137,11 +138,12 @@ class OpenAIChatClient:
         self._rate_limit_backoff = rate_limit_backoff_s
         self._sleep = sleep
         self._no_cache_key: set[str] = set()  # models whose provider rejected prompt_cache_key: it is not sent to them again
+        self._logged_fallbacks: set[tuple[str, ...]] = set()  # one log line per kind of fallback, not one per round
 
     def _kwargs(self, cfg: ModelConfig, req: ModelRequest) -> tuple[dict[str, Any], list[str]]:
         caps = capabilities_for(cfg.model, cfg.is_reasoning_model)
         dropped: list[str] = []
-        kw: dict[str, Any] = {"model": _deployment(cfg.model), "messages": req.messages}
+        kw: dict[str, Any] = {"model": _deployment(cfg.model), "messages": openrouter.chat_messages(req.messages, cfg)}
         if req.tools:
             if not caps.tools:
                 raise ModelError(f"model {cfg.model!r} does not support native tool calling", kind="no_tool_support")
@@ -163,14 +165,14 @@ class OpenAIChatClient:
                 dropped.append("seed (not supported by this model)")
         if req.max_tokens is not None:
             kw["max_completion_tokens" if caps.reasoning else "max_tokens"] = req.max_tokens
-        if req.reasoning_effort and caps.reasoning:  # chat style: only when asked for explicitly (older models reject it with tools)
+        if req.reasoning_effort and caps.reasoning and not openrouter.is_openrouter(cfg):  # chat style: only when asked for explicitly (older models reject it with tools)
             kw["reasoning_effort"] = req.reasoning_effort
         if req.cache_key:
             kw["prompt_cache_key"] = req.cache_key
         # Settings a model needs on every call (Qwen 3.5: thinking off, else answers run long and time out), as LLMAdapter sends.
         from app.llm.private_models import default_extra_body
 
-        extra = default_extra_body(cfg.model)
+        extra = {**(default_extra_body(cfg.model) or {}), **openrouter.reasoning_body(cfg, req)}
         if extra:
             kw["extra_body"] = extra
         return kw, dropped
@@ -254,9 +256,13 @@ class OpenAIChatClient:
                     break  # next model
                 ms = int((time.monotonic() - t0) * 1000)
                 if style == "responses":
-                    return responses_api.parse(raw, cfg.model, dropped, ms, attempts, fell_back=idx > 0, waits=waits)
-                resp = self._to_response(raw, cfg, dropped, ms, attempts, fell_back=idx > 0)
-                resp.retry_waits_s = list(waits)
+                    resp = responses_api.parse(raw, cfg.model, dropped, ms, attempts, fell_back=idx > 0, waits=waits)
+                else:
+                    resp = self._to_response(raw, cfg, dropped, ms, attempts, fell_back=idx > 0)
+                    resp.retry_waits_s = list(waits)
+                resp.reasoning_effort = _sent_effort(kwargs)
+                resp.skipped = tried[:-1]  # the last entry is the model that answered
+                self._log_fallback(entry["model"], resp.skipped)
                 return resp
         trail = "; ".join(f"{t['model']}: {t['error'] or 'failed'}" + (f" x{t['attempts']}" if t["attempts"] > 1 else "") for t in tried)
         missing = any("DeploymentNotFound" in str(t["error"]) for t in tried)
@@ -267,6 +273,14 @@ class OpenAIChatClient:
         # The trail names every model tried (not just the last error), so a fallback's 404 cannot hide the primary's real failure.
         raise ModelError(f"model call failed after {attempts} attempt(s): {trail}. Last error: {detail}"[:500],
                          kind="model_deployment_missing" if missing else "model_error", retryable=retryable, tried=tried) from None
+
+    def _log_fallback(self, used: str, skipped: list[dict[str, Any]]) -> None:
+        """Another model answered: say which one failed and how (error type and status only, never the provider's text)."""
+        key = (used, *(f"{t['model']}: {t['error']}" for t in skipped))
+        if not skipped or key in self._logged_fallbacks:
+            return
+        self._logged_fallbacks.add(key)
+        logger.warning("agent_builder_model_fell_back", extra={"model": skipped[0]["model"], "model_used": used, "skipped": skipped})
 
     @staticmethod
     def _to_response(raw: Any, cfg: ModelConfig, dropped: list[str], ms: int, attempts: int, *, fell_back: bool) -> ModelResponse:
@@ -284,7 +298,15 @@ class OpenAIChatClient:
             model=cfg.model, finish_reason=getattr(choice, "finish_reason", None), dropped_params=dropped,
             latency_ms=ms, attempts=attempts, fell_back=fell_back,
             system_fingerprint=getattr(raw, "system_fingerprint", None),
+            reasoning_tokens=int(getattr(getattr(u, "completion_tokens_details", None), "reasoning_tokens", 0) or 0),
+            reasoning=openrouter.kept_reasoning(m, cfg),
         )
+
+
+def _sent_effort(kwargs: dict[str, Any]) -> Optional[str]:
+    """The reasoning effort in a request as it was sent (Responses API, OpenRouter or plain chat), else None."""
+    body = kwargs.get("reasoning") or (kwargs.get("extra_body") or {}).get("reasoning") or {}
+    return body.get("effort") or kwargs.get("reasoning_effort")
 
 
 class OpenAIResponsesClient(OpenAIChatClient):

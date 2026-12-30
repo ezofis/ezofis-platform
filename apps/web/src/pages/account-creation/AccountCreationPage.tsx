@@ -168,6 +168,12 @@ const AccountCreationPage = () => {
 
   // Create account is clickable only once every required field is filled and the terms are accepted.
   const canSubmit = !validateForm() && (!requiresConsent || acceptedTerms)
+  // A disabled button must say what it is waiting for.
+  const missing =
+    validateForm() ??
+    (requiresConsent && !acceptedTerms
+      ? t`Agree to the Terms and Conditions and Privacy Policy to create your account.`
+      : null)
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -308,6 +314,10 @@ const AccountCreationPage = () => {
         suffixIcon='lucide:arrow-right'
         type='submit'
       />
+
+      {!canSubmit && !error && (
+        <p className='-mt-3 text-center text-12 text-gray-10'>{missing}</p>
+      )}
     </motion.form>
   )
 }

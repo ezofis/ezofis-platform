@@ -6,6 +6,7 @@ import { formatDatetime } from '@/utils/dayjs'
 import { formatReviewRate } from '../../list/agentListModel'
 import { useAgentDetail } from '../AgentDetailContext'
 import useAgentPublish from '../useAgentPublish'
+import AgentModel from './AgentModel'
 import AgentType from './AgentType'
 import FollowUpLimit from './FollowUpLimit'
 import ManageAgent from './ManageAgent'
@@ -13,6 +14,10 @@ import ReadingLimit from './ReadingLimit'
 import { overviewHeading, overviewSection, overviewText } from './sectionStyle'
 import SeeHowItWorks from './SeeHowItWorks'
 import StarterUpdate from './StarterUpdate'
+import WorkflowCopies from './WorkflowCopies'
+
+// Hidden until customers' own models can be picked: the list only has ours.
+const SHOW_MODEL_PICKER = false
 
 /** First tab: what the agent is and where it stands, next to the "See how it works" panel. */
 export default function OverviewTab() {
@@ -160,11 +165,14 @@ export default function OverviewTab() {
           </div>
         </section>
 
+        <WorkflowCopies slug={slug} />
+
         {can('edit') ? <StarterUpdate /> : null}
 
         {can('edit') ? <AgentType /> : null}
         {can('edit') ? <FollowUpLimit /> : null}
         {can('edit') ? <ReadingLimit /> : null}
+        {SHOW_MODEL_PICKER ? <AgentModel /> : null}
 
         <ManageAgent
           can={can}

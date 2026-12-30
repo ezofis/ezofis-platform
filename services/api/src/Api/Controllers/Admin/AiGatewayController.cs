@@ -269,6 +269,29 @@ public sealed class AiGatewayController : ControllerBase
         return Reply(reply);
     }
 
+    /// <summary>Every Agent Builder agent of the customer with the model it runs on, the models an agent can use, and the ones the customer's admins may choose from.</summary>
+    [HttpGet("tenants/{tenantId}/agent-builder/agent-models")]
+    public async Task<IActionResult> AgentModels(string tenantId, CancellationToken cancellationToken)
+    {
+        if (SafeSegment(tenantId) is not { } id) return BadSegment();
+        if (AgentBuilderOff(id)) return NotFound(new { error = "agent_builder_disabled" });
+        return Reply(await _client.SendAsync(HttpMethod.Get, $"tenants/{id}/agent-builder/agent-models", null, cancellationToken));
+    }
+
+    /// <summary>Set the model of one Agent Builder agent: <c>{model_id}</c>, null = back to the model of all Agent Builder agents.</summary>
+    [HttpPut("tenants/{tenantId}/agent-builder/agent-models/{agentSlug}")]
+    public async Task<IActionResult> SetAgentBuilderAgentModel(string tenantId, string agentSlug, [FromBody] JsonElement body, CancellationToken cancellationToken) =>
+        SafeSegment(tenantId) is { } id && AgentBuilderOff(id)
+            ? NotFound(new { error = "agent_builder_disabled" })
+            : await Write("tenants/{0}/agent-builder/agent-models/{1}", "the model of an Agent Builder agent", body, cancellationToken, tenantId, agentSlug);
+
+    /// <summary>Set which models the customer's admins may choose from: <c>{model_ids: [..]}</c>. An empty list means only staff can change an agent's model.</summary>
+    [HttpPut("tenants/{tenantId}/agent-builder/allowed-models")]
+    public async Task<IActionResult> SetAllowedAgentModels(string tenantId, [FromBody] JsonElement body, CancellationToken cancellationToken) =>
+        SafeSegment(tenantId) is { } id && AgentBuilderOff(id)
+            ? NotFound(new { error = "agent_builder_disabled" })
+            : await Write("tenants/{0}/agent-builder/allowed-models", "the models the customer's admins may choose", body, cancellationToken, tenantId);
+
     /// <summary>
     /// Install an agent bundle for the customer: the agent, its tables and rule documents (from the agents service) and the number series it uses (here).
     /// Body <c>{"apply": false, "overwriteTenantEdits": false, "highestNumbers": {"NAME": 123}}</c>. A dry run (the default) changes nothing and says what

@@ -4,12 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 
 const mocks = vi.hoisted(() => ({
+  copies: vi.fn(),
   module: {
     isLoading: false,
     visible: true,
     can: (_: string) => true,
   } as { isLoading: boolean; visible: boolean; can: (a: string) => boolean },
   overview: vi.fn(),
+  workflows: vi.fn(),
 }))
 
 // Icons load over the network after the test ends; the repo mocks them in tests.
@@ -21,6 +23,12 @@ vi.mock('@/pages/settings/hooks/useSettingsOriginBreadcrumbs', () => ({
 vi.mock('../useAgentsModule', () => ({ default: () => mocks.module }))
 vi.mock('@/api/v6/agentLifecycle', () => ({
   getAgentsOverview: mocks.overview,
+}))
+vi.mock('@/api/v6/agentCopies', () => ({
+  agentCopiesApi: { list: mocks.copies },
+}))
+vi.mock('@/api/v6/workflows', () => ({
+  workflowsApiV6: { getWorkflows: mocks.workflows },
 }))
 
 import type { AgentOverviewItem } from '@/api/v6/agentLifecycle'
@@ -65,6 +73,8 @@ describe('AgentsListPage', () => {
       can: () => true,
     }
     mocks.overview.mockReset()
+    mocks.copies.mockReset().mockResolvedValue([])
+    mocks.workflows.mockReset().mockResolvedValue({ data: { items: [] } })
     localStorage.clear()
     useAgentGuide.setState({ open: false, slug: null, step: 0 })
   })
@@ -74,6 +84,41 @@ describe('AgentsListPage', () => {
     expect(await screen.findByText('Quote estimator')).toBeTruthy()
     expect(screen.getByText('Needs attention')).toBeTruthy()
     expect(screen.queryByText('Old invoice reader')).toBeNull()
+  })
+  it("shows a workflow's own copy under its shared agent, named after the workflow", async () => {
+    const WF = '33333333-3333-4333-8333-333333333333'
+    mocks.overview.mockResolvedValue(
+      sample.map((a) => (a.slug === 'q' ? { ...a, latestVersion: 6 } : a)),
+    )
+    mocks.copies.mockImplementation(async (slug: string) =>
+      slug === 'q'
+        ? [
+            {
+              basedOnVersion: 5,
+              baseName: 'Quote estimator',
+              baseSlug: 'q',
+              copyLiveVersion: 1,
+              copyName: 'Quote estimator (this workflow)',
+              copySlug: 'q--33333333',
+              sharedLiveVersion: 6,
+              state: 'active',
+              updateAvailable: true,
+              workflowId: WF,
+            },
+          ]
+        : [],
+    )
+    mocks.workflows.mockResolvedValue({
+      data: { items: [{ id: WF, name: 'Accounts Payable' }] },
+    })
+    renderPage()
+    const row = await screen.findByTestId('agent-list-copy')
+    await waitFor(() =>
+      expect(row.textContent).toContain("Accounts Payable's version"),
+    )
+    expect(row.textContent).toContain('Workflow copy')
+    expect(screen.getByText('v1 · from v5')).toBeTruthy()
+    expect(screen.getByText('update available (v6)')).toBeTruthy()
   })
   it('shows the empty state', async () => {
     mocks.overview.mockResolvedValue([])

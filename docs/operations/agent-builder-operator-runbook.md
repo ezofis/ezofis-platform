@@ -19,6 +19,8 @@ Category **Agent Builder** with actions view / create / edit / delete / approve 
 ## Set up a tenant (Staff console)
 Open `<site>/staff` (EZOFIS platform staff only) > **Tenants and models** > choose the customer.
 - In the **Inference points** table, select the row *Agent Builder agents* (`agent-builder`) and set its model, fallback and 2nd fallback as for any other inference point ("Comes from": Set for this point / Customer default / System default).
+- That row is the default for **all** Agent Builder agents of the customer. In the **Agent Builder models** card, give one agent its own model, or put it back on the default. The change applies from the next run; run the agent's evaluation again after it.
+- In the same card, **Models the customer's admins may choose** opens models for the customer. None are open until you tick some, and then only staff can change models. The customer's admins change the model on the agent's **Overview** tab. Rules: `contracts/agent-builder/agent-model-api.md`.
 - In the **Agent Builder setup** card: **Install starter agents** (Document Preparation published; FTL Qualify stays a draft with issues until its files are imported) and **Import FTL rule books and price book** (choose the rule book, written overrides and price book `.xlsx`; with all three FTL Qualify is published). Both are safe to repeat. Needs `AgentBuilder__Enabled` on for that customer.
 
 ## Create an Agent step

@@ -52,8 +52,9 @@ public sealed class RoleRepository : IRoleRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<RoleListItem>> ListAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<RoleListItem>> ListAsync(string? hiddenEmail = null, CancellationToken cancellationToken = default)
     {
+        var hidden = string.IsNullOrWhiteSpace(hiddenEmail) ? null : hiddenEmail.Trim().ToLower();
         return await _context.Roles
             .AsNoTracking()
             .OrderBy(r => r.Name)
@@ -61,7 +62,8 @@ public sealed class RoleRepository : IRoleRepository
                 r.Id,
                 r.Name,
                 r.Description,
-                r.UserRoles.Count,
+                // Only people the user lists show: not deleted, not the hidden account.
+                r.UserRoles.Count(ur => _context.Users.Any(u => u.Id == ur.UserId && (hidden == null || u.Email.ToLower() != hidden))),
                 r.Permissions.Count))
             .ToListAsync(cancellationToken);
     }
@@ -71,6 +73,10 @@ public sealed class RoleRepository : IRoleRepository
         string? userRoleName,
         CancellationToken cancellationToken = default)
     {
+        // Never empty for an outside person: the web app shows every menu to a session with no permissions.
+        if (User.IsExternalUserRole(userRoleName))
+            return User.ExternalUserPermissionKeys;
+
         var keysFromAssignments = _context.UserRoles
             .AsNoTracking()
             .Where(ur => ur.UserId == userId)

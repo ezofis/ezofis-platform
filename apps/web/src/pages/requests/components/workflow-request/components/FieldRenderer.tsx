@@ -36,9 +36,9 @@ import {
   getFileIconClasses,
 } from '@/pages/requests/components/request/components/sections/attachment/Attachments'
 import authUserStore from '@/stores/authUserStore'
-import { isAdminRole } from '@/utils/sessionPermissions'
 import cn from '@/utils/cn'
 import { getCurrentFormUser } from '@/utils/currentFormUser'
+import { isAdminRole } from '@/utils/sessionPermissions'
 import {
   applyGroupedChange,
   groupedMultiSelect,
@@ -2308,7 +2308,7 @@ const FieldRendererBase = ({
               isLoading={isUploading || Boolean(isPreparing)}
               multiple={allowMultipleFiles && Boolean(onAddAttachments)}
               loadingText={
-                preparePhase === 'uploading'
+                preparePhase === 'uploading' || onRequestUpload
                   ? t`Uploading the document…`
                   : t`Extracting data from the document…`
               }

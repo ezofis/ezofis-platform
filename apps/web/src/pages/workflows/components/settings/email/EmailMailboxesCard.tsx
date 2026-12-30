@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import {
   connectEmailIntakeMailbox,
@@ -9,8 +9,8 @@ import {
   listEmailIntakeMailboxes,
 } from '@/api/v6/emailIntake'
 import Button from '@/components/base/button/Button'
-import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
+import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputText from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
 import { startMailIntakeSignIn } from '@/pages/workflows/utils/mailIntakeSignIn'
@@ -33,12 +33,10 @@ interface Connection {
   name?: string
 }
 
-type NewProvider = 'imap' | Provider
-
 interface Props {
   workflowId: null | string
-  /** A mailbox was disconnected here (its connector id), so the node can drop it too. */
-  onDisconnected?: (connectorId: string) => void
+  /** A mailbox was removed here (its connector ids and address), so the node can drop it too. */
+  onDisconnected?: (connectorIds: string[], email: string) => void
   /** A mailbox from Integrations is now watched, so the node can use it when it has none yet. */
   onWatched?: (mailbox: IntegrationMailbox) => void
 }
@@ -53,10 +51,6 @@ const providerName = (provider: Provider) =>
 
 const emailKey = (email?: null | string) => (email || '').trim().toLowerCase()
 
-/** Set once a workflow got (or was offered) its mailbox automatically, so a mailbox the user removes stays removed. */
-const autoLinkKey = (workflowId: string) =>
-  `email-intake:auto-linked:${workflowId}`
-
 /** "2 min ago", "3 hours ago", in the reader's language. */
 const timeAgo = (iso: string, locale?: string) => {
   const seconds = Math.round((Date.parse(iso) - Date.now()) / 1000)
@@ -70,9 +64,9 @@ const timeAgo = (iso: string, locale?: string) => {
 }
 
 /**
- * "Mailboxes to watch" on the Gmail / Outlook step: every mailbox whose new emails start a request in this workflow,
- * one row per address. "Add mailbox" opens an inline box to watch a mailbox already connected in Integrations, or to
- * sign in to a new one.
+ * "Mailboxes to watch" on the Gmail / Outlook step: one searchable list, one row per address. Mailboxes whose new
+ * emails start a request in this workflow come first (with Remove), then those connected in Integrations (with Watch).
+ * A new mailbox is signed in from the buttons under the list.
  */
 export default function EmailMailboxesCard({
   workflowId,
@@ -81,19 +75,11 @@ export default function EmailMailboxesCard({
 }: Props) {
   const { i18n, t } = useLingui()
   const queryClient = useQueryClient()
-  const [adding, setAdding] = useState(false)
+  const [search, setSearch] = useState('')
+  const [onlyWatching, setOnlyWatching] = useState(false)
   const [signingIn, setSigningIn] = useState<null | Provider>(null)
-  const [newProvider, setNewProvider] = useState<NewProvider | null>(null)
-  const [newAddress, setNewAddress] = useState('')
-  // The step-by-step connect guide (same popup as before), opened by "Sign in with ..." and by "Try again".
+  // The step-by-step connect guide, opened by "Connect new" and by "Try again".
   const [guideProvider, setGuideProvider] = useState<null | Provider>(null)
-  const newProviderName =
-    newProvider && newProvider !== 'imap' ? providerName(newProvider) : ''
-  const closeAdd = () => {
-    setAdding(false)
-    setNewProvider(null)
-    setNewAddress('')
-  }
   const savedId = workflowId && workflowId !== 'new' ? workflowId : null
   const queryKey = ['email-intake', 'mailboxes', String(savedId)]
 
@@ -104,19 +90,13 @@ export default function EmailMailboxesCard({
     staleTime: 30 * 1000,
     queryFn: () => listEmailIntakeMailboxes(String(savedId)),
   })
-  // Also loaded when the workflow has no mailbox yet, to link the account's only connected mailbox by itself.
-  const noMailboxYet =
-    Boolean(savedId) &&
-    !isLoading &&
-    mailboxes.length === 0 &&
-    !localStorage.getItem(autoLinkKey(String(savedId)))
-  const { data: gmailConnections, isSuccess: gmailLoaded } = useQuery({
+  const { data: gmailConnections } = useQuery({
     ...getConnectionQueryOptions('gmail'),
-    enabled: adding || noMailboxYet,
+    enabled: Boolean(savedId),
   })
-  const { data: outlookConnections, isSuccess: outlookLoaded } = useQuery({
+  const { data: outlookConnections } = useQuery({
     ...getConnectionQueryOptions('outlook'),
-    enabled: adding || noMailboxYet,
+    enabled: Boolean(savedId),
   })
 
   const refresh = () => queryClient.invalidateQueries({ queryKey })
@@ -128,6 +108,14 @@ export default function EmailMailboxesCard({
     })
 
   // One row per address: the same account can be linked more than once.
+  const linksOf = (mailbox: EmailIntakeMailbox) => {
+    const key = emailKey(mailbox.externalAccountEmail)
+    return key
+      ? mailboxes.filter(
+          (other) => emailKey(other.externalAccountEmail) === key,
+        )
+      : [mailbox]
+  }
   const watched = mailboxes.filter(
     (mailbox, index, list) =>
       !mailbox.externalAccountEmail ||
@@ -165,39 +153,23 @@ export default function EmailMailboxesCard({
     onError,
     onSuccess: (_data, mailbox) => {
       onWatched?.(mailbox)
-      closeAdd()
       void refresh()
     },
   })
 
-  // No mailbox on this workflow yet and exactly one mailbox connected in Integrations (e.g. from the AP setup):
-  // watch it right away, so it shows under the step without "Add mailbox". With several, the user picks one.
-  const autoTried = useRef(false)
-  useEffect(() => {
-    if (!noMailboxYet || !gmailLoaded || !outlookLoaded || autoTried.current)
-      return
-    autoTried.current = true
-    localStorage.setItem(autoLinkKey(String(savedId)), '1')
-    if (fromIntegrations.length !== 1) return
-    const only = fromIntegrations[0]
-    const address = only.email
-    watch.mutate(only, {
-      onSuccess: () =>
-        showToast({
-          message: t`Watching ${address}, already connected in Integrations.`,
-          variant: 'success',
-        }),
-    })
-  }, [noMailboxYet, gmailLoaded, outlookLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
-
+  // A row stands for an address, so removing it removes every link of that address in this workflow.
   const disconnect = useMutation({
     mutationFn: (mailbox: EmailIntakeMailbox) =>
-      disconnectEmailIntakeMailbox(mailbox.id),
+      Promise.all(
+        linksOf(mailbox).map((link) => disconnectEmailIntakeMailbox(link.id)),
+      ),
     onError,
-    onSuccess: (_data, mailbox) => {
-      if (mailbox.connectorId) onDisconnected?.(String(mailbox.connectorId))
-      void refresh()
-    },
+    onSettled: () => void refresh(),
+    onSuccess: (_data, mailbox) =>
+      onDisconnected?.(
+        linksOf(mailbox).map((link) => String(link.connectorId)),
+        mailbox.externalAccountEmail || '',
+      ),
   })
 
   const signIn = async (provider: Provider) => {
@@ -229,40 +201,54 @@ export default function EmailMailboxesCard({
     if (mailbox.lastError?.startsWith('New-mail alerts are off'))
       return {
         dot: 'bg-orange-9',
+        label: t`Alerts off`,
         text: t`Alerts off · connect again`,
         tone: 'text-orange-11',
       }
     if (mailbox.lastError)
-      return { dot: 'bg-red-9', text: t`Needs attention`, tone: 'text-red-11' }
+      return {
+        dot: 'bg-red-9',
+        label: t`Needs attention`,
+        text: t`Needs attention`,
+        tone: 'text-red-11',
+      }
     if (!mailbox.isEnabled)
-      return { dot: 'bg-gray-8', text: t`Paused`, tone: 'text-gray-10' }
+      return {
+        dot: 'bg-gray-8',
+        label: t`Paused`,
+        text: t`Paused`,
+        tone: 'text-gray-10',
+      }
     const ago = mailbox.lastPolledAtUtc
       ? timeAgo(mailbox.lastPolledAtUtc, i18n.locale)
       : ''
     const checked = ago ? t`checked ${ago}` : t`not checked yet`
     return {
       dot: 'bg-green-9',
+      label: t`Watching`,
       text: t`Connected · ${checked}`,
       tone: 'text-green-11',
     }
   }
 
+  const term = emailKey(search)
+  const shownWatched = watched.filter((mailbox) =>
+    emailKey(mailbox.externalAccountEmail).includes(term),
+  )
+  const shownAvailable = onlyWatching
+    ? []
+    : fromIntegrations.filter((mailbox) =>
+        emailKey(mailbox.email).includes(term),
+      )
+  const filters = [
+    { id: 'all', name: t`All` },
+    { count: watched.length, id: 'watching', name: t`Watching` },
+  ]
+
   return (
     <PanelCard
-      description={t`Every new email in these mailboxes can start a request. Add as many as you need.`}
+      description={t`Every new email in a watched mailbox can start a request.`}
       title={t`Mailboxes to watch`}
-      action={
-        savedId && !adding ? (
-          <button
-            className='flex h-8 shrink-0 items-center gap-1 rounded-lg border border-primary-4 bg-primary-1 px-2.5 text-12 font-semibold text-primary-9 transition-colors duration-150 hover:bg-primary-2 active:scale-[0.98]'
-            type='button'
-            onClick={() => setAdding(true)}
-          >
-            <Icon className='size-4' name='lucide:plus' />
-            {t`Add mailbox`}
-          </button>
-        ) : undefined
-      }
     >
       {!savedId ? (
         <p className='text-13 text-gray-10'>
@@ -270,87 +256,70 @@ export default function EmailMailboxesCard({
         </p>
       ) : isLoading ? (
         <p className='text-13 text-gray-10'>{t`Loading mailboxes...`}</p>
-      ) : watched.length === 0 && !adding ? (
-        <p className='text-13 text-gray-10'>
-          {t`No mailbox yet. Add one so new emails start requests.`}
-        </p>
-      ) : null}
-
-      {watched.map((mailbox) => {
-        const provider: Provider = isOutlookCode(mailbox.connectorProviderCode)
-          ? 'outlook'
-          : 'gmail'
-        const state = status(mailbox)
-        return (
-          <div
-            className='animate-in fade-in flex items-center gap-3 rounded-xl border border-gray-3 bg-surface px-3 py-2.5 transition-colors duration-150 hover:border-gray-5'
-            key={mailbox.id}
-            title={mailbox.lastError || undefined}
-          >
-            <MailboxAvatar provider={provider} />
-            <div className='flex min-w-0 flex-1 flex-col'>
-              <span className='truncate text-14 font-semibold text-gray-13'>
-                {mailbox.externalAccountEmail || t`Mailbox`}
-              </span>
-              <span className='flex items-center gap-1.5 text-12'>
-                <span className={cn('size-1.5 rounded-full', state.dot)} />
-                <span className='text-gray-10'>{providerName(provider)}</span>
-                <span className='text-gray-8'>·</span>
-                <span className={state.tone}>{state.text}</span>
-              </span>
-            </div>
-            <IconButton
-              ariaLabel={t`Stop watching`}
-              color='red'
-              icon='lucide:x'
-              tooltip={t`Stop watching`}
-              variant='ghost'
-              loading={
-                disconnect.isPending && disconnect.variables?.id === mailbox.id
-              }
-              onClick={() => disconnect.mutate(mailbox)}
+      ) : (
+        <div className='overflow-hidden rounded-xl border border-gray-3'>
+          <div className='flex flex-wrap items-center gap-2 px-3 py-2'>
+            <InputText
+              aria-label={t`Search mailboxes`}
+              className='min-w-40 flex-1'
+              leftSection={<Icon className='size-4' name='lucide:search' />}
+              placeholder={t`Search mailboxes`}
+              value={search}
+              clearable
+              onChange={setSearch}
             />
-          </div>
-        )
-      })}
-
-      {adding && savedId && (
-        <div className='animate-in fade-in slide-in-from-top-1 flex flex-col gap-3 rounded-xl border-[1.5px] border-primary-9 bg-primary-1/40 p-3.5 duration-200'>
-          <div className='flex items-center justify-between'>
-            <span className='text-14 font-semibold text-gray-13'>
-              {t`Add a mailbox`}
-            </span>
-            <IconButton
-              ariaLabel={t`Close`}
-              color='gray'
-              icon='lucide:x'
-              variant='ghost'
-              onClick={closeAdd}
+            <InputSegmentedControl
+              className='w-52 shrink-0 [&_button]:whitespace-nowrap'
+              options={filters}
+              value={filters[onlyWatching ? 1 : 0]}
+              onChange={(option) => setOnlyWatching(option.id === 'watching')}
             />
           </div>
 
-          <span className='text-11 font-bold tracking-wider text-gray-10 uppercase'>
-            {t`Already connected in integrations`}
-          </span>
-          {fromIntegrations.length === 0 ? (
-            <p className='text-13 text-gray-10'>
-              {t`Every connected mailbox is already being watched.`}
-            </p>
-          ) : (
-            fromIntegrations.map((mailbox) => (
-              <div
-                className='flex items-center gap-3 rounded-xl border border-gray-3 bg-surface px-3 py-2.5'
+          <div className='max-h-55 overflow-y-auto'>
+            {shownWatched.map((mailbox) => {
+              const provider: Provider = isOutlookCode(
+                mailbox.connectorProviderCode,
+              )
+                ? 'outlook'
+                : 'gmail'
+              const state = status(mailbox)
+              return (
+                <MailboxRow
+                  email={mailbox.externalAccountEmail || t`Mailbox`}
+                  key={mailbox.id}
+                  provider={provider}
+                  title={mailbox.lastError || state.text}
+                >
+                  <span
+                    className={cn(
+                      'flex shrink-0 items-center gap-1.5 text-12',
+                      state.tone,
+                    )}
+                  >
+                    <span className={cn('size-1.5 rounded-full', state.dot)} />
+                    {state.label}
+                  </span>
+                  <Button
+                    color='red'
+                    label={t`Remove`}
+                    size='sm'
+                    variant='outline'
+                    loading={
+                      disconnect.isPending &&
+                      disconnect.variables?.id === mailbox.id
+                    }
+                    onClick={() => disconnect.mutate(mailbox)}
+                  />
+                </MailboxRow>
+              )
+            })}
+            {shownAvailable.map((mailbox) => (
+              <MailboxRow
+                email={mailbox.email}
                 key={mailbox.connectorId}
+                provider={mailbox.provider}
               >
-                <MailboxAvatar provider={mailbox.provider} />
-                <div className='flex min-w-0 flex-1 flex-col'>
-                  <span className='truncate text-14 font-semibold text-gray-13'>
-                    {mailbox.email}
-                  </span>
-                  <span className='text-12 text-gray-10'>
-                    {providerName(mailbox.provider)}
-                  </span>
-                </div>
                 <Button
                   label={t`Watch`}
                   size='sm'
@@ -360,80 +329,31 @@ export default function EmailMailboxesCard({
                   }
                   onClick={() => watch.mutate(mailbox)}
                 />
-              </div>
-            ))
-          )}
+              </MailboxRow>
+            ))}
+            {shownWatched.length + shownAvailable.length === 0 && (
+              <p className='border-t border-gray-3 px-3 py-3 text-13 text-gray-10'>
+                {term
+                  ? t`No mailbox matches.`
+                  : t`No mailbox yet. Connect one so new emails start requests.`}
+              </p>
+            )}
+          </div>
 
-          <span className='mt-1 text-11 font-bold tracking-wider text-gray-10 uppercase'>
-            {t`Or connect a new mailbox`}
-          </span>
-          <div
-            aria-label={t`Email provider`}
-            className='grid grid-cols-3 gap-1.5'
-            role='radiogroup'
-          >
-            {(['gmail', 'outlook', 'imap'] as NewProvider[]).map((id) => (
-              <button
-                aria-checked={newProvider === id}
+          <div className='flex flex-wrap items-center gap-2 border-t border-gray-3 bg-gray-1 px-3 py-2'>
+            <span className='text-12 text-gray-10'>{t`Connect new:`}</span>
+            {(['gmail', 'outlook'] as Provider[]).map((id) => (
+              <Button
+                color='gray'
+                icon={providerIcon(id)}
                 key={id}
-                role='radio'
-                type='button'
-                className={cn(
-                  'h-10 rounded-lg border-[1.5px] text-12 font-semibold text-gray-13 transition-colors duration-150 active:scale-[0.98]',
-                  newProvider === id
-                    ? 'border-primary-9 bg-primary-1'
-                    : 'border-gray-4 bg-surface hover:border-primary-6',
-                )}
-                onClick={() => setNewProvider(id)}
-              >
-                {id === 'imap' ? t`Other (IMAP)` : providerName(id)}
-              </button>
+                label={providerName(id)}
+                size='sm'
+                variant='outline'
+                onClick={() => setGuideProvider(id)}
+              />
             ))}
           </div>
-          {newProvider && (
-            <div className='animate-in fade-in flex flex-col gap-2.5 duration-150'>
-              {newProvider === 'imap' ? (
-                <p className='text-12 text-gray-10'>
-                  {t`IMAP mailboxes are coming soon. Use Gmail or Microsoft 365 for now.`}
-                </p>
-              ) : (
-                <>
-                  <InputText
-                    label={t`Email address`}
-                    placeholder={t`name@your-domain.com`}
-                    value={newAddress}
-                    onChange={setNewAddress}
-                  />
-                  <span className='text-12 text-gray-10'>
-                    {t`The mailbox is also saved in Integrations, so other workflows can use it.`}
-                  </span>
-                </>
-              )}
-              <div className='flex justify-end gap-2'>
-                <Button
-                  label={t`Cancel`}
-                  size='sm'
-                  variant='outline'
-                  onClick={closeAdd}
-                />
-                <Button
-                  loading={signingIn !== null}
-                  size='sm'
-                  disabled={
-                    newProvider === 'imap' || newAddress.trim().length < 4
-                  }
-                  label={
-                    newProvider === 'imap'
-                      ? t`Connect & watch`
-                      : t`Sign in with ${newProviderName}`
-                  }
-                  onClick={() =>
-                    newProvider !== 'imap' && setGuideProvider(newProvider)
-                  }
-                />
-              </div>
-            </div>
-          )}
         </div>
       )}
       {guideProvider && savedId ? (
@@ -452,28 +372,50 @@ export default function EmailMailboxesCard({
           }}
         />
       ) : null}
-      {watch.isPending && (
-        <span className='flex items-center gap-1.5 text-12 text-gray-10'>
-          <Icon className='size-3.5 animate-spin' name='lucide:loader-2' />
-          {t`Linking the mailbox...`}
-        </span>
-      )}
     </PanelCard>
   )
 }
 
-/** Mailbox avatar: GM for Gmail, MS for Microsoft 365. */
+/** The provider's own icon, the same ones the canvas steps use. */
+const providerIcon = (provider: Provider) =>
+  provider === 'outlook'
+    ? 'vscode-icons:file-type-outlook'
+    : 'logos:google-gmail'
+
 function MailboxAvatar({ provider }: { provider: Provider }) {
   return (
     <span
-      className={cn(
-        'flex size-9 shrink-0 items-center justify-center rounded-full text-12 font-semibold',
-        provider === 'outlook'
-          ? 'bg-blue-2 text-blue-11'
-          : 'bg-red-2 text-red-11',
-      )}
+      aria-label={providerName(provider)}
+      className='flex size-6.5 shrink-0 items-center justify-center'
+      role='img'
     >
-      {provider === 'outlook' ? 'MS' : 'GM'}
+      <Icon className='size-4.5' name={providerIcon(provider)} />
     </span>
+  )
+}
+
+/** One slim mailbox row: provider icon, address, then its state and action. */
+function MailboxRow({
+  children,
+  email,
+  provider,
+  title,
+}: {
+  children: ReactNode
+  email: string
+  provider: Provider
+  title?: string
+}) {
+  return (
+    <div
+      className='animate-in fade-in flex h-11 items-center gap-2.5 border-t border-gray-3 px-3 transition-colors duration-150 hover:bg-gray-1'
+      title={title}
+    >
+      <MailboxAvatar provider={provider} />
+      <span className='min-w-0 flex-1 truncate text-13 font-semibold text-gray-13'>
+        {email}
+      </span>
+      {children}
+    </div>
   )
 }

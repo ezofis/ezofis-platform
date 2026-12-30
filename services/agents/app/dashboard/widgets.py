@@ -467,14 +467,20 @@ def parse_amount(value: Any) -> Optional[float]:
         return None
     if isinstance(value, (int, float)):
         return float(value)
-    text = str(value).strip().replace(",", "")
-    text = re.sub(r"[^0-9.\-]", "", text)
-    if not text or text in {".", "-", "-."}:
-        return None
-    try:
-        return float(text)
-    except ValueError:
-        return None
+    match = _NUMBER_TEXT.match(str(value).strip().replace(",", ""))
+    if not match:
+        return None  # "EMP-100", "PO 7781": text that only contains digits
+    number = float(match.group("number"))
+    negative = match.group("minus") or match.group("minus2") or match.group("open")
+    return -number if negative else number
+
+
+_CURRENCY = r"(?:(?:USD|CAD|EUR|GBP|INR|AUD|AED|SGD|JPY|CHF|NZD|ZAR|SAR|CNY|HKD|MYR)\b|Rs\.?|US\$|CA\$|[$€£₹¥])"
+_NUMBER_TEXT = re.compile(
+    rf"^(?P<open>\()?\s*(?P<minus>-)?\s*(?:{_CURRENCY}\s*)?(?P<minus2>-)?(?P<number>\d+(?:\.\d+)?|\.\d+)"
+    rf"\s*(?:{_CURRENCY}|%|days?|hrs?|hours?)?\s*\)?$",
+    re.I,
+)
 
 
 _DATE_FORMATS = (
@@ -979,6 +985,8 @@ def attach_kpi_trends(
         slot = kpi_data.get(widget_id)
         if not isinstance(slot, dict):
             continue
+        if slot.get("unmeasured"):
+            continue
         current = _hydrate_kpi_spec(this_rows, item, today)
         previous = _hydrate_kpi_spec(prev_rows, item, today)
         try:
@@ -1039,8 +1047,25 @@ def _rows_for_kpi(rows: list[Any], item: dict[str, Any], cols: dict[str, str]) -
     return rows
 
 
+_NOT_A_COUNT = re.compile(r"\b(share|percent|percentage|ratio|rate|other|most|least|average|avg|per)\b|%", re.I)
+
+
 def _hydrate_kpi_spec(rows: list[Any], item: dict[str, Any], today: date) -> dict[str, Any]:
     cols = _spec_cols(item)
+    if (
+        str(item.get("agg") or item.get("aggregation") or "count").lower() in ("count", "distinct")
+        and not cols.get("equals")
+        and not item.get("where")
+        and _NOT_A_COUNT.search(str(item.get("label") or item.get("title") or ""))
+    ):
+        return {"value": None, "unmeasured": True}  # counting every row would be a wrong answer
+    if (
+        cols.get("equals")
+        and rows
+        and str(item.get("agg") or "count").lower() in ("count", "distinct")
+        and not any(str(_row_get(row, cols.get("status") or "status") or "").strip() for row in rows)
+    ):
+        return {"value": None, "unmeasured": True}  # "active" or "approved" cannot be told with no status
     rows = _rows_for_kpi(rows, item, cols)
     agg = str(item.get("agg") or item.get("aggregation") or "count").lower()
     value_col = (
@@ -1056,6 +1081,8 @@ def _hydrate_kpi_spec(rows: list[Any], item: dict[str, Any], today: date) -> dic
     )
     match_col = _role_column(rows, cols, "match", MATCH_ALIASES)
     paid_col = _role_column(rows, cols, "paid", PAID_ALIASES)
+    if agg in {"sum", "avg", "min", "max"} and str(value_col or "").lower() in {"id", "tenant_id", "repository_id"}:
+        return {"value": None, "unmeasured": True}  # arithmetic on record ids means nothing
     if agg == "sum":
         vals = [v for v in (_amount_at(row, value_col) for row in rows) if v is not None]
         if not vals and not value_col:
@@ -1064,15 +1091,16 @@ def _hydrate_kpi_spec(rows: list[Any], item: dict[str, Any], today: date) -> dic
         return {"value": round(total, 2)}
     if agg == "avg":
         vals = [v for v in (_amount_at(row, value_col) for row in rows) if v is not None]
-        avg = (sum(vals) / len(vals)) if vals else 0.0
-        return {"value": round(avg, 2)}
+        return {"value": round(sum(vals) / len(vals), 2) if vals else None}
     if agg == "min":
         vals = [v for v in (_amount_at(row, value_col) for row in rows) if v is not None]
-        return {"value": round(min(vals), 2) if vals else 0.0}
+        return {"value": round(min(vals), 2) if vals else None}
     if agg == "max":
         vals = [v for v in (_amount_at(row, value_col) for row in rows) if v is not None]
-        return {"value": round(max(vals), 2) if vals else 0.0}
+        return {"value": round(max(vals), 2) if vals else None}
     if agg == "distinct":
+        if not value_col:
+            return {"value": None, "unmeasured": True}
         names = {str(_row_get(row, value_col) or "").strip() for row in rows}
         names.discard("")
         return {"value": len(names)}

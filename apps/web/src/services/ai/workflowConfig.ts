@@ -34,7 +34,11 @@ export function buildLocalWorkflowConfig(promptText: string): any {
   // Only an AP prompt starts from the AP setup.
   const basePayload = isAp
     ? JSON.parse(JSON.stringify(apSetupPayloads.workflowPayload))
-    : blankWorkflowPayload(meta.name, meta.description)
+    : blankWorkflowPayload(
+        meta.name,
+        meta.description,
+        initiateTypeFromPrompt(promptText),
+      )
 
   basePayload.name = meta.name
   basePayload.description = meta.description
@@ -481,6 +485,7 @@ import apSetupPayloads from '@/pages/dashboard/workflows/accounts-payable/consta
 import {
   addApprovalActions,
   blankWorkflowPayload,
+  initiateTypeFromPrompt,
   isAccountsPayablePrompt,
 } from './workflowDraft'
 
@@ -836,7 +841,7 @@ Respond ONLY with JSON shape: { "name": string, "description": string, "blocks":
       const basePayload = blankWorkflowPayload(
         wfName,
         wfDesc,
-        isAccountsPayablePrompt(promptText) ? 'DOCUMENT_FORM' : 'FORM',
+        initiateTypeFromPrompt(promptText),
       )
 
       const linked = ensureStartAndEndNodes(

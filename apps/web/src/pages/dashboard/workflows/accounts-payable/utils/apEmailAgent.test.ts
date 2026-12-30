@@ -108,7 +108,7 @@ describe('applyEmailAgentSettings', () => {
     expect(start.settings).toMatchObject({
       initiateBy: ['USER'],
       initiateMode: 'MANUAL',
-      label: 'Manual User',
+      label: 'Human task',
       toolType: 'manual_user',
     })
     expect(start.settings).not.toHaveProperty('mailInitiate')

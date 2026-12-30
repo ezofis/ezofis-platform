@@ -39,7 +39,7 @@ public sealed class PortalLinkShareTests
         Assert.All(mailer.Sent, m =>
         {
             Assert.Equal("Submit your request on Customer RFQ", m.Subject);
-            Assert.Contains($"https://web.example.com/portals/1?tenantId={Tenant}&amp;userId={Me}", m.HtmlBody);
+            Assert.Contains($"https://web.example.com/portals/1?tenantId={Tenant}", m.HtmlBody);
             Assert.DoesNotContain("<a href=\"https://evil.example.com\">", m.HtmlBody);
         });
     }
@@ -144,6 +144,9 @@ public sealed class PortalLinkShareTests
     {
         public Task<string?> GetOwnerJsonAsync(Guid tenantId, Guid ownerUserId, CancellationToken cancellationToken = default) =>
             Task.FromResult(tenantId == Tenant && ownerUserId == Me ? Portals : null);
+
+        public Task<Guid?> FindOwnerAsync(Guid tenantId, long number, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Guid?>(tenantId == Tenant ? Me : null);
 
         public Task<IReadOnlyList<string>> GetTenantJsonAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<string>>([]);

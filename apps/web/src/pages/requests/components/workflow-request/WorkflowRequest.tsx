@@ -254,7 +254,11 @@ const WorkflowRequest = ({
   const [entryMode, setEntryMode] = useState<'form' | 'upload'>('upload')
   const isUsingFormEntry = offersFormEntry && entryMode === 'form'
   const portalLinks = useWorkflowPortalLinks(workflow?.id, offersFormEntry)
-  const isDocumentForm = initiateType === 'DOCUMENTFORM' && !isUsingFormEntry
+  // A document-only workflow has no form, and starts from the same upload page
+  const isDocumentForm =
+    (initiateType === 'DOCUMENTFORM' ||
+      (initiateType === 'DOCUMENT' && !resolvedFormId)) &&
+    !isUsingFormEntry
   // Attachments / Comments header shortcuts: only for form-initiated workflows
   const isFormInitiated = initiateType === 'FORM' || isUsingFormEntry
 
@@ -744,6 +748,15 @@ const WorkflowRequest = ({
       return
     }
 
+    // The required fields are not on the upload page: they show after a file is added
+    if (isUploadStep && missingMandatoryFieldIds.size > 0) {
+      showToast({
+        message: t`Upload a document first. This request has required fields to fill.`,
+        variant: 'info',
+      })
+      return
+    }
+
     if (connectedForms.enabled) {
       const check = connectedForms.check()
       if (check.kind === 'pick') {
@@ -1214,6 +1227,10 @@ const WorkflowRequest = ({
                 >
                   {isUploadStep ? (
                     <DocumentFormUpload
+                      documentOptional={
+                        !isStartAttachmentRequired(workflow) &&
+                        missingMandatoryFieldIds.size === 0
+                      }
                       formName={String(form?.name || '').trim()}
                       portalLinks={portalLinks}
                       workflow={workflow}
@@ -1234,6 +1251,8 @@ const WorkflowRequest = ({
                       }
                     />
                   ) : isDocumentForm &&
+                    // The folder's mandatory fields are typed on the screen below.
+                    !needsManualUpload &&
                     (uploadedFiles.length > 0 ||
                       createdInstanceId ||
                       isStartingAgentWorkflow) ? (

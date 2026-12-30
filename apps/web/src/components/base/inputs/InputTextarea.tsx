@@ -69,7 +69,9 @@ const InputTextarea = forwardRef<HTMLTextAreaElement, Props>(
       }
 
       if (maxLength) {
-        return `${length}/${maxLength}`
+        // A saved value counts too, not only what was typed here.
+        const shown = value != null ? String(value).length : length
+        return `${shown}/${maxLength}`
       }
       return description
     }

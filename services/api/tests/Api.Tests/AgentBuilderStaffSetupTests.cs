@@ -96,6 +96,40 @@ public class AgentBuilderStaffSetupTests
         Assert.Equal($"tenants/{Tenant}/agent-builder/starter-agents/install", sent.Path);
     }
 
+    private static System.Text.Json.JsonElement Body(string text) => System.Text.Json.JsonDocument.Parse(text).RootElement.Clone();
+
+    [Fact]
+    public async Task AgentModels_AreReadAndSet_ForTheChosenCustomer()
+    {
+        var client = new Client();
+        var controller = Controller(client);
+        Assert.Equal(200, Status(await controller.AgentModels(Tenant.ToString(), default)));
+        Assert.Equal(200, Status(await controller.SetAgentBuilderAgentModel(Tenant.ToString(), "ap-invoice", Body("{\"model_id\":null}"), default)));
+        Assert.Equal(200, Status(await controller.SetAllowedAgentModels(Tenant.ToString(), Body("{\"model_ids\":[]}"), default)));
+        Assert.Equal(new (HttpMethod, string, string?)[]
+        {
+            (HttpMethod.Get, $"tenants/{Tenant}/agent-builder/agent-models", null),
+            (HttpMethod.Put, $"tenants/{Tenant}/agent-builder/agent-models/ap-invoice", "{\"model_id\":null}"),
+            (HttpMethod.Put, $"tenants/{Tenant}/agent-builder/allowed-models", "{\"model_ids\":[]}"),
+        }, client.Json);
+    }
+
+    [Fact]
+    public async Task AgentModels_BadInputOrFlagOff_SendsNothing()
+    {
+        var client = new Client();
+        var on = Controller(client);
+        Assert.Equal(400, Status(await on.AgentModels("a/b", default)));
+        Assert.Equal(400, Status(await on.SetAgentBuilderAgentModel("a/b", "ap-invoice", Body("{}"), default)));
+        Assert.Equal(400, Status(await on.SetAgentBuilderAgentModel(Tenant.ToString(), "../x", Body("{}"), default)));
+        Assert.Equal(400, Status(await on.SetAllowedAgentModels(Tenant.ToString(), Body("[]"), default)));
+        var off = Controller(client, new AgentBuilderOptions { Enabled = false });
+        Assert.Equal(404, Status(await off.AgentModels(Tenant.ToString(), default)));
+        Assert.Equal(404, Status(await off.SetAgentBuilderAgentModel(Tenant.ToString(), "ap-invoice", Body("{}"), default)));
+        Assert.Equal(404, Status(await off.SetAllowedAgentModels(Tenant.ToString(), Body("{}"), default)));
+        Assert.Empty(client.Json);
+    }
+
     [Theory]
     [InlineData("../etc")]
     [InlineData("a b")]

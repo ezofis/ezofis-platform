@@ -21,6 +21,7 @@ import authUserStore from '../stores/authUserStore'
 import { getBaseUrl } from '../utils/origin'
 import { rememberReturnTo } from '../utils/returnTo'
 import { addServerErrorHint } from './serverErrorHint'
+import { isTenantUnavailable } from './tenantUnavailable'
 
 // Dynamic Base URL Resolution based on environment and hostname
 export const getApiBaseUrl = (): string => {
@@ -171,9 +172,15 @@ const handleResponseError = (error: AxiosError) => {
     showSandboxLocked()
   }
 
-  if (error.response?.status === 401) {
+  // A deleted or deactivated workspace can't be used again: end the session like an expired one.
+  if (
+    error.response?.status === 401 ||
+    isTenantUnavailable(error.response?.status, error.response?.data)
+  ) {
     const pathname =
       globalThis.window === undefined ? '' : window.location.pathname
+    // A shared form's page has no EZOFIS sign-in: leave the one this browser may have alone.
+    if (pathname.startsWith('/f/')) return Promise.reject(error)
     const portalId = getPortalIdFromPathname(pathname)
     if (portalId) {
       usePortalSessionStore.getState().clearSession(portalId)

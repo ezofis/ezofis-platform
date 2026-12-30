@@ -31,7 +31,8 @@ contracts.py  the seam between runner/tools and the validator engine (Validator,
      rule-book ids. A **failed or errored** validator of severity `error` blocks; `warn` is recorded only.
    * Blocking results go back to the model as `{id (rule id), path, message}` for a **repair round**
      (`on_failure.max_repairs`). Still failing -> status `review` (outcome from `on_failure`), never a guessed output.
-     A token-budget overrun also ends as `review`.
+     A token-budget overrun also ends as `review`. Before that happens the runner stops the searching: when one more tool round could use up
+     the tokens the final answer needs, only `submit_output` is offered and the model is told to submit what it has, without guessing.
    * When validation passes, `CelValidator.finalize` fills the schema's `computed` fields (platform-computed, never by the
      model) and that output is what is stored.
 5. The envelope (status, outcome, output, warnings, review info, usage) is rebuilt from the stored run.
@@ -313,6 +314,8 @@ required_tools: [derive_variant]     # optional, default []
 - Each name must be in the agent's `tools` (not `submit_output`); checked when the definition loads and at publish.
 - `submit_output` is refused until every listed tool has returned a result (not an error) at least once in the run. The tool result says which tools are missing and what to do; the trace shows a step with `request.event = "required_tools"` (`missing`, `called`). The system prompt tells the model about the gate.
 - A refusal is NOT a repair round (the repair budget is for bad outputs). It is bounded instead: after `2 + len(required_tools)` refusals the run ends in `review` with reason `required_tools_missing`. On the last forced round the missing tools are still offered together with `submit_output`.
+- When all tool rounds are used, the model is told once that searching is over and what it still has to call (the missing required tools, then `submit_output`). If it answers without a tool call it gets one reminder, with a tool call required; a second reply without one ends the run as `failed` (`no_output`).
+- A call that repeats an earlier one exactly is answered from memory, and the model is told so (`repeated_call` in the result). After 3 tool rounds in a row with nothing but repeats it is offered only `submit_output` and the missing required tools. If that answer is refused by the checks, all tools come back for the correction. Only read-only tools count (`PURE_TOOLS` in `runner/engine.py`).
 
 ## Object arguments sent as JSON text
 
@@ -445,3 +448,10 @@ agents without tables or rule books only. Staff routes in `staff_setup.py`; cont
 
 A released agent is open to the client like its own agents: it can be listed, run, used in workflows, read and changed. A later release
 that finds the client's changes keeps them and waits as a draft (`tenant_edited`). Tests: `test_releases_unit.py` (no database), `test_releases_pg.py`.
+
+## Thinking (reasoning) of OpenRouter models
+
+For a model whose API base is `openrouter.ai` (`runner/openrouter.py`), every call sends a thinking level: the agent's `model.params.reasoning_effort`,
+else the "Thinking level" of the catalog model (console, Models), else `low`. Without one OpenRouter uses the model's own default, which is `high` for some
+models: slow, and long enough to be cut off. The model's reasoning is sent back with its tool calls in the next round, only to the same model, so it
+does not start over each time. It counts as input tokens and is never stored with the run; the trace shows `reasoning_effort` and `reasoning_tokens`.

@@ -29,17 +29,20 @@ public sealed class DeleteRoleCommandHandler : IRequestHandler<DeleteRoleCommand
         if (role == null)
             return new DeleteRoleCommandResult(Found: false);
 
-        if (Role.IsReservedName(role.Name))
+        if (Role.IsDefaultName(role.Name))
             return new DeleteRoleCommandResult(
                 Found: true,
-                Error: "Built-in roles (admin, tenantuser) cannot be deleted.",
+                Error: "The Admin and Business User roles cannot be deleted.",
                 StatusCode: 400);
 
         // Unassign all users from this role (hard-delete users.UserRoles rows).
         role.ReplaceUsers([]);
 
         // Remove this role name from comma-separated users.Users.Role (empty when none remain).
-        var affectedUsers = await _userRepository.RemoveRoleNameFromUsersAsync(role.Name, cancellationToken);
+        // An ExternalUser record left from earlier versions goes, but the name stays on the users: it is what marks them as outside.
+        var affectedUsers = User.IsExternalUserRole(role.Name)
+            ? []
+            : await _userRepository.RemoveRoleNameFromUsersAsync(role.Name, cancellationToken);
 
         role.SoftDelete();
 
