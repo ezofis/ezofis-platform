@@ -1062,6 +1062,13 @@ def _column_named(rows: list[Any], noun: str) -> Optional[str]:
 
 
 _FILE_KIND_COLUMNS = ("filetype", "fileformat", "contenttype", "mimetype", "extension", "format")
+# The words a card uses for a file format, and what that format's type or extension contains.
+_FILE_FORMATS = {
+    "pdf": ("pdf",),
+    "image": ("image", "png", "jpg", "jpeg", "gif", "tif", "bmp", "webp"),
+    "word": ("word", "doc"),
+    "excel": ("excel", "spreadsheet", "xls", "csv"),
+}
 
 
 def _kind_column(rows: list[Any], noun: str) -> Optional[str]:
@@ -1100,9 +1107,18 @@ def _derived_kpi(rows: list[Any], item: dict[str, Any], today: date) -> Optional
         r"^number of ((?:[a-z]+ )?(?:type|format))s$", label
     )
     most = re.search(r"^top ([a-z ]+?) by (?:[a-z]+ )?(?:volume|count)$", label)
-    if not (share or per or edge or month or kinds or most):
+    of_format = re.search(
+        r"^(?:number of )?(non[- ]?)?(pdf|image|word|excel) (?:documents?|files?)(?: count)?$", label
+    )
+    if not (share or per or edge or month or kinds or most or of_format):
         return None
-    if kinds:
+    if of_format:
+        kind, column = "format", _kind_column(rows, "file type")
+        derived = {
+            "kind": kind, "column": column,
+            "parts": list(_FILE_FORMATS[of_format.group(2)]), "negate": bool(of_format.group(1)),
+        }
+    elif kinds:
         kind, column = "kinds", _kind_column(rows, kinds.group(1))
         derived = {"kind": kind, "column": column}
     elif most:
@@ -1130,6 +1146,9 @@ def _derived_kpi(rows: list[Any], item: dict[str, Any], today: date) -> Optional
     values = [value for value in values if value]
     if not values:
         return unmeasured
+    if of_format:
+        matching = sum(1 for value in values if any(part in value.lower() for part in derived["parts"]))
+        return {"value": len(values) - matching if derived["negate"] else matching, "derived": derived}
     if kinds:
         return {"value": len({value.lower() for value in values}), "derived": derived}
     if most:

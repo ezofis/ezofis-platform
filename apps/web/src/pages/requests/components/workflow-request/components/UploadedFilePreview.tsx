@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import fileApi from '@/api/file/file'
 import Icon from '@/components/base/icon/Icon'
 import DocumentPreviewViewer from '@/components/common/document-preview/DocumentPreviewViewer'
 import {
@@ -45,6 +46,31 @@ const isImageFile = (file?: File, fileName?: string): boolean => {
 // change/unmount. rawFile stays populated on attachments/field values even
 // after staging (stagePendingFiles spreads the existing entry rather than
 // clearing it), so this keeps working before and after upload completes.
+const useStagedFileUrl = (fileId?: string) => {
+  const [result, setResult] = useState<{ id: string; url: string }>({
+    id: '',
+    url: '',
+  })
+
+  useEffect(() => {
+    if (!fileId) return
+    let cancelled = false
+    let url = ''
+    void fileApi.viewStagedV6(fileId).then((blob) => {
+      if (cancelled) return
+      url = blob ? URL.createObjectURL(blob) : ''
+      setResult({ id: fileId, url })
+    })
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [fileId])
+
+  const done = Boolean(fileId) && result.id === fileId
+  return { done, url: done ? result.url : '' }
+}
+
 const UploadedFilePreview = ({
   activeHighlightTerm,
   activeKey,
@@ -63,11 +89,17 @@ const UploadedFilePreview = ({
     setLocalUrl(getSharedObjectUrl(activeFile.rawFile))
   }, [activeFile?.rawFile])
 
+  // A stored file is still a temporary upload until the request is created;
+  // after that it is read from its folder.
+  const storedId =
+    activeFile && !activeFile.rawFile ? activeFile.fileId : undefined
+  const staged = useStagedFileUrl(storedId)
+
   const stored =
-    activeFile && !activeFile.rawFile && activeFile.fileId
+    activeFile && storedId && staged.done && !staged.url
       ? {
           fileName: activeFile.fileName,
-          itemId: activeFile.fileId,
+          itemId: storedId,
           repositoryId: activeFile.repositoryId,
         }
       : null
@@ -75,7 +107,9 @@ const UploadedFilePreview = ({
     stored as Parameters<typeof useAttachmentPreviewUrl>[0],
     activeFile?.repositoryId,
   )
-  const previewUrl = localUrl || storedUrl || null
+  const previewUrl = localUrl || staged.url || storedUrl || null
+  const isFetching =
+    Boolean(storedId) && (!staged.done || (Boolean(stored) && isLoading))
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
@@ -117,7 +151,7 @@ const UploadedFilePreview = ({
           focusRequestId={focusRequestId}
           highlightTerms={activeHighlightTerm ? [activeHighlightTerm] : []}
           isImage={isImageFile(activeFile?.rawFile, activeFile?.fileName)}
-          isLoading={Boolean(stored) && isLoading}
+          isLoading={isFetching}
           isPdf={isPdfFile(activeFile?.rawFile, activeFile?.fileName)}
         />
       </div>
