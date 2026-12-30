@@ -9,6 +9,8 @@ import { getReprocessStageOptions, type ReprocessSettings } from './reprocess'
 export interface StepIssueContext {
   /** Workflow settings › Folder is set. Unknown (undefined) counts nothing. */
   hasFolder?: boolean
+  /** A Gmail / Outlook step watches a mailbox. Unknown (still loading, or not saved yet) counts nothing. */
+  hasMailbox?: boolean
 }
 
 /** What kind of step a node is, as the canvas names it under the step's name. */
@@ -98,7 +100,9 @@ export function countStepIssues(
     toolType === NODE_TOOL_TYPE.GMAIL ||
     toolType === NODE_TOOL_TYPE.OUTLOOK
   ) {
-    return outgoing.length === 0 ? 1 : 0
+    return (
+      (outgoing.length === 0 ? 1 : 0) + (context.hasMailbox === false ? 1 : 0)
+    )
   }
 
   if (toolType === NODE_TOOL_TYPE.AGENT) {

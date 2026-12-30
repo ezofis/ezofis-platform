@@ -578,6 +578,10 @@ export const importWorkflow = (
         // Map condition-specific settings for legacy import
         conditions: block.settings?.conditions,
         connection: connectorId ? String(connectorId) : undefined,
+        // Gmail / Outlook step: kept so a removed mailbox isn't picked again when the workflow is reopened.
+        ...(block.settings?.connectionDefaulted && {
+          connectionDefaulted: true,
+        }),
         connectorId: connectorId,
         // Generic Agent node settings, kept exactly as saved.
         ...(toolType === NODE_TOOL_TYPE.AGENT &&

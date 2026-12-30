@@ -1,4 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
+import { useQuery } from '@tanstack/react-query'
 import {
   Handle,
   type NodeProps,
@@ -8,6 +9,7 @@ import {
   useStore,
 } from '@xyflow/react'
 import { memo } from 'react'
+import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import useWorkflowStore from '../../stores/useWorkflowStore'
@@ -22,11 +24,23 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
   const isDeletable = !isTrigger && !isEndNode
   const { t } = useLingui()
   const hasFolder = useWorkflowStore((state) => isFilledValue(state.folder))
+  // A Gmail / Outlook step with no mailbox starts no request, so it is highlighted. Same list as its panel.
+  const workflowId = useWorkflowStore((state) => state.workflowId)
+  const { data: mailboxes } = useQuery({
+    enabled: getStepKind(data) === 'email' && Boolean(workflowId),
+    queryKey: ['email-intake', 'mailboxes', String(workflowId)],
+    staleTime: 30 * 1000,
+    queryFn: () => listEmailIntakeMailboxes(String(workflowId)),
+  })
+  const hasMailbox = mailboxes ? mailboxes.length > 0 : undefined
   // Recounted only when this step's count changes, so other steps don't re-render.
   const fixCount = useStore((state) => {
     const self = state.nodeLookup.get(id)
     return self
-      ? countStepIssues(self, state.nodes, state.edges, { hasFolder })
+      ? countStepIssues(self, state.nodes, state.edges, {
+          hasFolder,
+          hasMailbox,
+        })
       : 0
   })
   const kindLabels = useStepKindLabels()
