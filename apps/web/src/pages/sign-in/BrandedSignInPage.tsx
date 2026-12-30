@@ -59,8 +59,6 @@ const BrandedSignInPage = ({ encryptedName }: BrandedSignInPageProps) => {
         return
       }
 
-      persistSignInEntryPath(`/${encryptedName}`)
-
       const { data, error } = await getBrandingByEncryptedName(encryptedName)
       if (cancelled) return
 
@@ -68,6 +66,10 @@ const BrandedSignInPage = ({ encryptedName }: BrandedSignInPageProps) => {
         setStatus('error')
         return
       }
+
+      // Any unknown one-word address lands on this page, so remember the path
+      // only once it turns out to be a real branded sign-in link.
+      persistSignInEntryPath(`/${encryptedName}`)
 
       const resolved = resolveBrandingFromResponse(data)
       const parsed = resolved.json
