@@ -60,6 +60,9 @@ NUDGE = "You have not finished. Use your tools if you need more information, oth
 LIMIT_NOTE = ("The token limit of this run is almost reached, so you cannot search any more. Call submit_output now with what you have found. "
               "Do not guess: mark anything you could not confirm as open or missing, the way your instructions say. "
               "If submit_output is refused because a required tool was not used, call that tool first.")
+LAST_ROUND_NOTE = ("All tool rounds of this run are used, so you cannot search any more. {step} Do not guess: mark anything you could not confirm "
+                   "as open or missing, the way your instructions say.")
+LAST_ROUND_REMINDER = "You did not call a tool, and only a tool call counts now. {step}"
 # Share of a token limit that may be kept free for one correction after the final answer (see _near_token_limit).
 CORRECTION_SHARE = 0.2
 
@@ -430,6 +433,7 @@ class AgentRunner:
         cap = (p.max_tool_rounds + max_repairs + 3 + max_gate_rejects) * 2
         owes_reading = False  # the last answer was refused for pages not read: one more reading turn, even with the rounds used up
         near_limit = False  # one more tool round could use up the tokens the final answer needs: only submit_output from here on
+        told_last_round = reminded = False  # rounds used up: the model is told once, and reminded once when it then calls no tool
         last_call = {"in": 0, "out": 0, "cached": 0}  # the previous model call of this loop: what the next one costs at least
 
         while True:
@@ -458,6 +462,13 @@ class AgentRunner:
                 tools, choice = registry.specs(["submit_output"]), ToolChoice("tool", "submit_output")
             else:
                 tools, choice = registry.specs(), ToolChoice("auto")
+            if forced and not near_limit:
+                offered = [t["function"]["name"] for t in tools]
+                if not told_last_round:  # taking the tools away is not enough: without a word the model tries to go on searching
+                    told_last_round = True
+                    messages.append({"role": "user", "content": LAST_ROUND_NOTE.format(step=_last_step(offered))})
+                if reminded and choice.mode == "auto":
+                    choice = ToolChoice("required")
             req = ModelRequest(messages=messages, tools=tools, tool_choice=choice, temperature=p.temperature, seed=p.seed,
                                max_tokens=p.max_tokens, timeout_s=p.timeout_s, reasoning_effort=p.reasoning_effort, cache_key=cache_key)
             added_from, prev_len = prev_len, len(messages)
@@ -497,7 +508,11 @@ class AgentRunner:
 
             if not resp.tool_calls:
                 if forced and not near_limit:  # near the limit the run goes on until the token limit itself ends it as a review, as before
-                    raise RunFailure("no_output", "the model did not call submit_output on the final forced round")
+                    if reminded:
+                        raise RunFailure("no_output", "the model did not call submit_output on the final forced round, also after a reminder")
+                    reminded = True
+                    messages.append({"role": "user", "content": LAST_ROUND_REMINDER.format(step=_last_step(offered))})
+                    continue
                 tool_rounds += 1
                 messages.append({"role": "user", "content": NUDGE})
                 continue
@@ -737,6 +752,14 @@ def _budget_exceeded(p: Any, usage: dict[str, int]) -> Optional[str]:
     if weighted >= p.token_budget:
         return f"token budget {p.token_budget} used up before an output was accepted ({nums})"
     return None
+
+
+def _last_step(offered: list[str]) -> str:
+    """What the model still has to do on the last round, from the tools it is offered there."""
+    first = [n for n in offered if n != "submit_output"]
+    if not first:
+        return "Call submit_output now with what you have found."
+    return f"Call {' and '.join(first)} first, then call submit_output with what you have found."
 
 
 def _near_token_limit(p: Any, usage: dict[str, int], last_call: dict[str, int]) -> bool:
