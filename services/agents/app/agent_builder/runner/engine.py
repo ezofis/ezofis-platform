@@ -63,6 +63,12 @@ LIMIT_NOTE = ("The token limit of this run is almost reached, so you cannot sear
 LAST_ROUND_NOTE = ("All tool rounds of this run are used, so you cannot search any more. {step} Do not guess: mark anything you could not confirm "
                    "as open or missing, the way your instructions say.")
 LAST_ROUND_REMINDER = "You did not call a tool, and only a tool call counts now. {step}"
+REPEAT_NOTE = ("You already made this exact call in this run and this is the same answer. Do not make it again: use what you have, "
+               "look for something else, or call submit_output.")
+REPEAT_STOP_NOTE = ("Your last tool calls only repeated earlier ones, so searching is over for now. {step} Do not guess: mark anything you could not "
+                    "confirm as open or missing, the way your instructions say.")
+# Tool rounds in a row that only repeat earlier calls before the agent has to submit.
+MAX_REPEAT_ROUNDS = 3
 # Share of a token limit that may be kept free for one correction after the final answer (see _near_token_limit).
 CORRECTION_SHARE = 0.2
 
@@ -434,6 +440,8 @@ class AgentRunner:
         owes_reading = False  # the last answer was refused for pages not read: one more reading turn, even with the rounds used up
         near_limit = False  # one more tool round could use up the tokens the final answer needs: only submit_output from here on
         told_last_round = reminded = False  # rounds used up: the model is told once, and reminded once when it then calls no tool
+        repeat_rounds = 0  # tool rounds in a row that only repeated earlier calls
+        told_repeating = False
         last_call = {"in": 0, "out": 0, "cached": 0}  # the previous model call of this loop: what the next one costs at least
 
         while True:
@@ -450,7 +458,8 @@ class AgentRunner:
                 near_limit = True
                 messages.append({"role": "user", "content": LIMIT_NOTE})
                 logger.info("agent_builder_submit_before_token_limit", extra={"run_id": run_id, "agent": definition.agent, "tool_rounds": tool_rounds})
-            forced = rounds_used_up or near_limit
+            repeating = repeat_rounds >= MAX_REPEAT_ROUNDS and not rounds_used_up and not near_limit
+            forced = rounds_used_up or near_limit or repeating
             missing_req = [t for t in definition.required_tools if t not in ctx.called_tools]
             if ctx.po_lookup_owed and "po_master" not in ctx.searched_sources and "find_record" not in missing_req:
                 missing_req.append("find_record")
@@ -462,8 +471,12 @@ class AgentRunner:
                 tools, choice = registry.specs(["submit_output"]), ToolChoice("tool", "submit_output")
             else:
                 tools, choice = registry.specs(), ToolChoice("auto")
-            if forced and not near_limit:
-                offered = [t["function"]["name"] for t in tools]
+            offered = [t["function"]["name"] for t in tools]
+            if repeating and not told_repeating:
+                told_repeating = True
+                messages.append({"role": "user", "content": REPEAT_STOP_NOTE.format(step=_last_step(offered))})
+                logger.info("agent_builder_submit_after_repeats", extra={"run_id": run_id, "agent": definition.agent, "tool_rounds": tool_rounds})
+            if rounds_used_up and not near_limit:
                 if not told_last_round:  # taking the tools away is not enough: without a word the model tries to go on searching
                     told_last_round = True
                     messages.append({"role": "user", "content": LAST_ROUND_NOTE.format(step=_last_step(offered))})
@@ -496,7 +509,8 @@ class AgentRunner:
             await self.repo.add_run_step(
                 run_id, kind="model_call", tokens_in=resp.usage.prompt_tokens, tokens_out=resp.usage.completion_tokens, ms=ms,
                 request={"messages_added": messages[sent:], "n_messages": len(messages), "tools": [t["function"]["name"] for t in tools],
-                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced, **({"forced_by": "token_limit"} if near_limit else {}), "stats": request_stats(req, added_from),
+                         "tool_choice": choice.mode + (f":{choice.name}" if choice.name else ""), "forced_final": forced,
+                         **({"forced_by": "token_limit"} if near_limit else {"forced_by": "repeated_calls"} if repeating else {}), "stats": request_stats(req, added_from),
                          "params": {"temperature": p.temperature, "seed": p.seed, "max_tokens": p.max_tokens, "timeout_s": p.timeout_s, "reasoning_effort": p.reasoning_effort}},
                 response={"content": resp.content, "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in resp.tool_calls],
                           "finish_reason": resp.finish_reason, "model": resp.model, "dropped_params": resp.dropped_params,
@@ -507,7 +521,7 @@ class AgentRunner:
             sent = len(messages)
 
             if not resp.tool_calls:
-                if forced and not near_limit:  # near the limit the run goes on until the token limit itself ends it as a review, as before
+                if rounds_used_up and not near_limit:  # near the limit the run goes on until the token limit itself ends it as a review, as before
                     if reminded:
                         raise RunFailure("no_output", "the model did not call submit_output on the final forced round, also after a reminder")
                     reminded = True
@@ -518,6 +532,7 @@ class AgentRunner:
                 continue
 
             used_tool = False
+            only_repeats = True
             for tc in resp.tool_calls:
                 dup_hit = False
                 if forced and tc.name != "submit_output" and tc.name not in missing_req and not (owes_reading and tc.name == "read_document"):
@@ -532,6 +547,7 @@ class AgentRunner:
                         result = await registry.execute(tc.name, tc.arguments, ctx, timeout_cap_s=self._tool_timeout)
                         if dup_key is not None and result.ok:
                             dup_cache[dup_key] = result.content
+                only_repeats = only_repeats and dup_hit
                 await self.repo.add_run_step(
                     run_id, kind="tool_call", ms=result.ms,
                     request={"name": tc.name, "arguments": _safe_json(tc.arguments), **registry.describe(tc.name)},
@@ -547,7 +563,7 @@ class AgentRunner:
                             stats["validator_errors" if issue.get("severity") != "warn" else "validator_warnings"] += 1
                     await self.repo.add_run_step(run_id, kind=ev["kind"], request=ev.get("request"), response=ev["response"])
                 ctx.events.clear()
-                messages.append({"role": "tool", "tool_call_id": tc.id, "content": compact_json(result.content, default=str)})
+                messages.append({"role": "tool", "tool_call_id": tc.id, "content": compact_json({"repeated_call": REPEAT_NOTE, **result.content} if dup_hit else result.content, default=str)})
 
                 if tc.name == "submit_output":
                     if ctx.accepted_output is not None:
@@ -560,6 +576,7 @@ class AgentRunner:
                         continue
                     repairs += 1
                     stats["repairs"] += 1
+                    repeat_rounds, told_repeating = 0, False  # a refused answer may need a new search: the tools come back
                     last_errors = result.content.get("errors") or [{"id": "tool_error", "message": result.error or "submit_output failed"}]
                     owes_reading = any("read_document" in str(e.get("message", "")) for e in last_errors)
                     await self.repo.add_run_step(run_id, kind="repair", request={"round": repairs, "max_repairs": max_repairs,
@@ -570,6 +587,8 @@ class AgentRunner:
                     used_tool = True
             if used_tool:
                 tool_rounds += 1
+                if not repeating:
+                    repeat_rounds = repeat_rounds + 1 if only_repeats else 0
                 if forced:
                     owes_reading = False
 

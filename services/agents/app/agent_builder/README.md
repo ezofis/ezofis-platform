@@ -315,6 +315,7 @@ required_tools: [derive_variant]     # optional, default []
 - `submit_output` is refused until every listed tool has returned a result (not an error) at least once in the run. The tool result says which tools are missing and what to do; the trace shows a step with `request.event = "required_tools"` (`missing`, `called`). The system prompt tells the model about the gate.
 - A refusal is NOT a repair round (the repair budget is for bad outputs). It is bounded instead: after `2 + len(required_tools)` refusals the run ends in `review` with reason `required_tools_missing`. On the last forced round the missing tools are still offered together with `submit_output`.
 - When all tool rounds are used, the model is told once that searching is over and what it still has to call (the missing required tools, then `submit_output`). If it answers without a tool call it gets one reminder, with a tool call required; a second reply without one ends the run as `failed` (`no_output`).
+- A call that repeats an earlier one exactly is answered from memory, and the model is told so (`repeated_call` in the result). After 3 tool rounds in a row with nothing but repeats it is offered only `submit_output` and the missing required tools. If that answer is refused by the checks, all tools come back for the correction. Only read-only tools count (`PURE_TOOLS` in `runner/engine.py`).
 
 ## Object arguments sent as JSON text
 

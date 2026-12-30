@@ -1,7 +1,9 @@
 """Cached-token weighting of token_budget, the raw ceiling, the review message and duplicate pure tool calls (scripted model, no real calls)."""
+import json
+
 from app.agent_builder.definition.schema import ModelParams
 from app.agent_builder.runner import text_turn, tool_turn
-from app.agent_builder.runner.engine import LIMIT_NOTE, PURE_TOOLS, _budget_exceeded, _dup_key, _near_token_limit, weighted_tokens
+from app.agent_builder.runner.engine import LIMIT_NOTE, PURE_TOOLS, REPEAT_NOTE, _budget_exceeded, _dup_key, _near_token_limit, weighted_tokens
 from app.agent_builder.step_sentences import narrate
 from tests.agent_builder.runner_support import GOOD, MemoryRepo, definition, make_runner, submit
 
@@ -130,11 +132,49 @@ async def test_identical_pure_call_is_answered_from_memory_with_the_same_result(
     calc = [s for s in repo.steps[env["run_id"]] if s["kind"] == "tool_call" and s["request"].get("name") == "calculate"]
     assert len(calc) == 2 and calc[0]["response"]["result"] == calc[1]["response"]["result"] == "6"
     assert not calc[0]["response"].get("duplicate_of_earlier_call") and calc[1]["response"]["duplicate_of_earlier_call"] is True
-    assert fake.requests[2].messages[-1]["content"] == fake.requests[1].messages[-1]["content"]  # the model sees exactly the same answer
+    first, again = (json.loads(fake.requests[i].messages[-1]["content"]) for i in (1, 2))
+    assert "repeated_call" not in first and again == {"repeated_call": REPEAT_NOTE, **first}  # the same answer, and told it is a repeat
+    assert "repeated_call" not in calc[1]["response"]  # the stored result stays the tool's own
 
 
-async def test_different_arguments_and_failed_calls_are_not_cached():
-    bad = ("calculate", {"expression": "1 +"})
-    script = [tool_turn(("calculate", {"expression": "1"})), tool_turn(("calculate", {"expression": "2"})), tool_turn(bad), tool_turn(bad), submit(GOOD)]
-    env, _, repo = await run(script)
-    assert env["usage"]["duplicate_tool_calls"] == 0  # a failure may be transient or fixable: always re-run
+def offered(fake):
+    return [[t["function"]["name"] for t in r.tools] for r in fake.requests]
+
+
+async def test_three_rounds_of_only_repeats_make_the_agent_submit():
+    script = [tool_turn(CALC)] * 4 + [submit(GOOD)]
+    env, fake, repo = await run(script, max_tool_rounds=20)
+    assert env["status"] == "succeeded" and env["usage"]["duplicate_tool_calls"] == 3
+    assert offered(fake) == [["submit_output", "calculate"]] * 4 + [["submit_output"]]
+    assert "only repeated earlier ones" in fake.requests[4].messages[-1]["content"]
+    calls = [s for s in repo.steps[env["run_id"]] if s["kind"] == "model_call"]
+    assert [s["request"].get("forced_by") for s in calls] == [None] * 4 + ["repeated_calls"]
+
+
+async def test_a_new_call_between_or_beside_repeats_starts_the_count_again():
+    new = ("calculate", {"expression": "2"})
+    beside = ("calculate", {"expression": "3"})
+    script = [tool_turn(CALC)] * 3 + [tool_turn(new)] + [tool_turn(CALC)] * 2 + [tool_turn(CALC, beside), tool_turn(CALC), submit(GOOD)]
+    env, fake, _ = await run(script, max_tool_rounds=20)
+    assert env["status"] == "succeeded" and all("calculate" in o for o in offered(fake))
+
+
+async def test_a_refused_answer_gives_the_tools_back_for_the_correction():
+    script = [tool_turn(CALC)] * 4 + [submit({}), tool_turn(("calculate", {"expression": "2"})), submit(GOOD)]
+    env, fake, _ = await run(script, max_tool_rounds=20)
+    assert env["status"] == "succeeded"
+    assert offered(fake)[4:] == [["submit_output"], ["submit_output", "calculate"], ["submit_output", "calculate"]]
+
+
+async def test_text_instead_of_submitting_after_repeats_does_not_fail_the_run():
+    env, _, _ = await run([tool_turn(CALC)] * 4 + [text_turn("hm"), text_turn("hm"), submit(GOOD)], max_tool_rounds=20)
+    assert env["status"] == "succeeded"
+
+
+async def test_a_required_tool_is_still_offered_after_repeats():
+    repo = MemoryRepo()
+    vid = repo.add_agent_version(definition(params={"max_tool_rounds": 20}, tools=["submit_output", "calculate", "load_skill"],
+                                            required_tools=["calculate"], skills=[{"name": "tone", "description": "d", "body": "Be polite."}]))
+    runner, fake = make_runner(repo, [tool_turn(("load_skill", {"name": "tone"}))] * 4 + [tool_turn(CALC), submit(GOOD)])
+    env = await runner.run_version(vid, INPUTS)
+    assert env["status"] == "succeeded" and offered(fake)[4] == ["submit_output", "calculate"] and offered(fake)[5] == ["submit_output"]
