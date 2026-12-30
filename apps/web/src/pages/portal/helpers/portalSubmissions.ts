@@ -2,10 +2,7 @@ import type { PortalWorkflowLink } from '@/pages/settings/helpers/portalConfigSt
 import { axiosV6 } from '@/api/axios'
 
 export type PortalSubmissionStatus =
-  | 'Action Required'
-  | 'Approved'
-  | 'Pending'
-  | 'Rejected'
+  'Action Required' | 'Approved' | 'Pending' | 'Rejected'
 
 export const PORTAL_STATUS_TONE: Record<PortalSubmissionStatus, string> = {
   'Action Required': 'bg-orange-3 text-orange-11',
@@ -110,7 +107,7 @@ const formatAmount = (raw: string) => {
   })}`
 }
 
-const classifyStatus = (
+export const classifyStatus = (
   item: Record<string, unknown>,
   fields: Record<string, unknown>,
   source: PortalSubmissionSource,
@@ -137,15 +134,9 @@ const classifyStatus = (
   ) {
     return 'Rejected'
   }
-  if (
-    raw.includes('approv') ||
-    raw.includes('matched') ||
-    raw.includes('complete') ||
-    raw.includes('paid') ||
-    raw.includes('closed')
-  ) {
-    return 'Approved'
-  }
+  // Only a finished request is approved: a stage named "Approver" or a matched
+  // purchase order says nothing about a request that is still waiting.
+  if (source === 'completed') return 'Approved'
   if (
     raw.includes('action') ||
     raw.includes('required') ||
@@ -157,7 +148,6 @@ const classifyStatus = (
   ) {
     return 'Action Required'
   }
-  if (source === 'completed') return 'Approved'
   if (source === 'inbox') return 'Action Required'
   return 'Pending'
 }

@@ -714,7 +714,7 @@ async def _user_login_security(ctx: _Ctx) -> tuple[sql.Composable, list[str]]:
            FROM l FULL JOIN e ON e.email = l.email
            ORDER BY c5 DESC, c1 DESC, c0 LIMIT {limit}"""
     ).format(login=login.format(**args), events=events.format(failed_login=failed_login, **args), limit=sql.Literal(ctx.limit))
-    return q, []
+    return q, ["Sign-ins are recorded in your live workspace, so a sandbox shows none."]
 
 
 _DOC_COLS = (Col("Document"), Col("Repository"), Col("Updated On", "date", "value"), Col("Activity"),

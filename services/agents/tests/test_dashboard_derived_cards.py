@@ -32,3 +32,14 @@ def test_average_per_employee_and_share_by_file_type():
 def test_blank_when_the_column_is_missing():
     assert _value("Average documents per vendor")["unmeasured"] is True
     assert _value("Oldest document date", [{"EmployeeID": "EMP-1"}])["unmeasured"] is True
+
+
+def test_format_count_counts_different_formats_not_documents():
+    assert _value("Document format count")["value"] == 2
+    assert _value("Number of file types", ROWS[:2])["value"] == 1
+    assert _value("Document format count", [{"EmployeeID": "EMP-1"}])["unmeasured"] is True
+
+
+def test_top_employee_by_volume_names_the_employee_or_the_tie():
+    assert _value("Top employee by document volume")["value"] == "EMP-1 (2)"
+    assert _value("Top employee by document volume", ROWS[1:])["value"] == "2 tied (1)"

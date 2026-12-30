@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react'
 import Icon from '@/components/base/icon/Icon'
 import DocumentPreviewViewer from '@/components/common/document-preview/DocumentPreviewViewer'
-import { getSharedObjectUrl } from '@/pages/requests/utils/sharedObjectUrl'
 import {
   getFileIcon,
   getFileIconClasses,
 } from '@/pages/requests/components/request/components/sections/attachment/Attachments'
+import { useAttachmentPreviewUrl } from '@/pages/requests/hooks/useAttachmentPreviewUrl'
+import { getSharedObjectUrl } from '@/pages/requests/utils/sharedObjectUrl'
 import { getFileExtension } from '../utils/fieldRendering'
 
 export interface PreviewableFile {
   fileName: string
   key: string
+  // A file already stored (a reopened draft): fetched to preview it
+  fileId?: string
   rawFile?: File
+  repositoryId?: number | string
 }
 
 interface Props {
@@ -49,15 +53,29 @@ const UploadedFilePreview = ({
   onSelectKey,
 }: Props) => {
   const activeFile = files.find((f) => f.key === activeKey) ?? files[0]
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  const [localUrl, setLocalUrl] = useState<string | null>(null)
 
   useEffect(() => {
     if (!activeFile?.rawFile) {
-      setPreviewUrl(null)
+      setLocalUrl(null)
       return
     }
-    setPreviewUrl(getSharedObjectUrl(activeFile.rawFile))
+    setLocalUrl(getSharedObjectUrl(activeFile.rawFile))
   }, [activeFile?.rawFile])
+
+  const stored =
+    activeFile && !activeFile.rawFile && activeFile.fileId
+      ? {
+          fileName: activeFile.fileName,
+          itemId: activeFile.fileId,
+          repositoryId: activeFile.repositoryId,
+        }
+      : null
+  const { isLoading, previewUrl: storedUrl } = useAttachmentPreviewUrl(
+    stored as Parameters<typeof useAttachmentPreviewUrl>[0],
+    activeFile?.repositoryId,
+  )
+  const previewUrl = localUrl || storedUrl || null
 
   return (
     <div className='flex h-full min-h-0 flex-col gap-2.5'>
@@ -99,6 +117,7 @@ const UploadedFilePreview = ({
           focusRequestId={focusRequestId}
           highlightTerms={activeHighlightTerm ? [activeHighlightTerm] : []}
           isImage={isImageFile(activeFile?.rawFile, activeFile?.fileName)}
+          isLoading={Boolean(stored) && isLoading}
           isPdf={isPdfFile(activeFile?.rawFile, activeFile?.fileName)}
         />
       </div>

@@ -350,6 +350,8 @@ export const useWorkflowForm = (
         fileName: a.fileName,
         key: `attachment:${a.localId}`,
         rawFile: a.rawFile,
+        fileId: a.fileId,
+        repositoryId: (a as any).repositoryId || repositoryId,
       }))
     const fromFields = panels.flatMap((panel: any) =>
       (panel.fields || [])
@@ -365,10 +367,12 @@ export const useWorkflowForm = (
           fileName: formModel[field.id].fileName,
           key: `field:${field.id}`,
           rawFile: formModel[field.id].rawFile,
+          fileId: formModel[field.id].fileId,
+          repositoryId: formModel[field.id].repositoryId || repositoryId,
         })),
     )
     return [...fromAttachments, ...fromFields]
-  }, [attachments, panels, formModel])
+  }, [attachments, panels, formModel, repositoryId])
 
   const hasUploadedFile = uploadedFiles.length > 0
   const pendingUploadFileName =
@@ -431,7 +435,7 @@ export const useWorkflowForm = (
         return Boolean(value?.rawFile && !value?.fileId && !value?.ocrChecked)
       }),
     )
-  }, [attachments, panels, formModel])
+  }, [attachments, panels, formModel, repositoryId])
 
   // True once OCR has finished but couldn't fill every repo-mandatory field
   // on its own — staging is then blocked until the user fills the rest and
