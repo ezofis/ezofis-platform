@@ -1,4 +1,5 @@
 import type { Node } from '@xyflow/react'
+import { useLingui } from '@lingui/react/macro'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNodes, useReactFlow } from '@xyflow/react'
 import { useEffect, useMemo, useState } from 'react'
@@ -6,6 +7,7 @@ import type { Option } from '@/types/option'
 import connectorApi from '@/api/connector'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import emailIngestApi from '@/api/emailIngest'
+import { getWorkflowQueryOptions } from '@/api/workflow/queries'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputSelect from '@/components/base/inputs/InputSelect'
@@ -14,6 +16,8 @@ import InputSwitch from '@/components/base/inputs/InputSwitch'
 import Input from '@/components/base/inputs/InputText'
 import showToast from '@/components/base/toast/showToast'
 import useWorkflowStore from '@/pages/workflows/stores/useWorkflowStore'
+import { clearNodeMailbox } from '@/pages/workflows/utils/clearNodeMailbox'
+import { forgetSavedMailbox } from '@/pages/workflows/utils/forgetSavedMailbox'
 import { linkWorkflowMailbox } from '@/pages/workflows/utils/linkWorkflowMailbox'
 import {
   getNodeToolType,
@@ -51,6 +55,7 @@ export default function EmailSettingsPanel({
   const { setNodes } = useReactFlow()
   const liveNodes = useNodes()
   const queryClient = useQueryClient()
+  const { t } = useLingui()
 
   // Find matching node in the live nodes array to ensure reactivity
   const currentNode =
@@ -816,27 +821,57 @@ export default function EmailSettingsPanel({
     </>
   )
 
+  // The removal is immediate, so the saved workflow drops the mailbox now, saved by the user or not.
+  const forgetMailboxInSavedWorkflow = async (
+    id: string,
+    connectorIds: string[],
+  ) => {
+    try {
+      if (!(await forgetSavedMailbox(id, connectorIds))) return
+      // Not refetched now: that would reload the canvas over unsaved edits.
+      await queryClient.invalidateQueries({
+        queryKey: getWorkflowQueryOptions(id).queryKey,
+        refetchType: 'none',
+      })
+    } catch (error) {
+      console.warn('Could not save the mailbox removal:', error)
+      showToast({
+        message: t`The mailbox was removed. Save the workflow so it stays removed.`,
+        variant: 'error',
+      })
+    }
+  }
+
   /** Disconnected means disconnected: drop it from the node too, so Save and reopening don't link it again. */
-  const dropMailboxFromNode = (connectorId: string) => {
+  const dropMailboxFromNode = (connectorIds: string[], email: string) => {
     const current = String(nodeData.connectorId || nodeData.connection || '')
-    if (current !== connectorId) return
+    // The step may hold another connection (sign-in) of the same address.
+    const sameAddress =
+      Boolean(email) &&
+      Array.isArray(apiConnections) &&
+      (
+        apiConnections as {
+          email?: string
+          externalAccountEmail?: string
+          id?: number | string | null
+        }[]
+      ).some(
+        (item) =>
+          String(item.id) === current &&
+          (item.externalAccountEmail || item.email || '').toLowerCase() ===
+            email.toLowerCase(),
+      )
+    // A step on another mailbox keeps it.
+    const stepKept = current && !connectorIds.includes(current) && !sameAddress
+    if (workflowId && String(workflowId) !== 'new') {
+      const removed =
+        sameAddress && current ? [...connectorIds, current] : connectorIds
+      void forgetMailboxInSavedWorkflow(String(workflowId), removed)
+    }
+    if (stepKept) return
     setNodes((nodes) =>
       nodes.map((n) =>
-        n.id === currentNode?.id
-          ? {
-              ...n,
-              data: {
-                ...n.data,
-                account: '',
-                connection: '',
-                connectionDefaulted: true,
-                connectionLabel: '',
-                connectorId: '',
-                externalAccountEmail: '',
-                intakeLinked: '',
-              },
-            }
-          : n,
+        n.id === currentNode?.id ? { ...n, data: clearNodeMailbox(n.data) } : n,
       ),
     )
   }

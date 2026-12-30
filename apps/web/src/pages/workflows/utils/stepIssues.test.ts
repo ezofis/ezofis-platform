@@ -25,6 +25,16 @@ describe('countStepIssues', () => {
     expect(countStepIssues(task, [task], [{ id: 'e', source: 'a' }])).toBe(0)
   })
 
+  it('flags an email step that watches no mailbox', () => {
+    const mail = node('m', { toolType: 'outlook' })
+    const routes = [{ id: 'e', source: 'm' }]
+    const count = (hasMailbox?: boolean) =>
+      countStepIssues(mail, [mail], routes, { hasMailbox })
+    expect(count(false)).toBe(1)
+    expect(count(true)).toBe(0)
+    expect(count(undefined)).toBe(0)
+  })
+
   it('flags an email step with nothing after it', () => {
     const mail = node('m', { toolType: 'gmail' })
     expect(countStepIssues(mail, [mail], [])).toBe(1)
