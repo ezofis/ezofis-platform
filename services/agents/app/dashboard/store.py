@@ -9,6 +9,7 @@ import logging
 import re
 from typing import Any, Optional
 
+from app.dashboard import requests_source
 from app.dashboard.ids import guid_prefix, normalize_guid
 from app.data_import.ident import quote_ident
 
@@ -119,6 +120,7 @@ class DashboardStore:
 
         form_id = None
         workflow_name = None
+        found_workflow_id = None
         try:
             if not repository_id and workflow_id:
                 try:
@@ -134,6 +136,7 @@ class DashboardStore:
                     )
                     if wf is not None:
                         mapping = dict(wf)
+                        found_workflow_id = _as_str(_row_get(mapping, "id", "Id")) or None
                         repository_id = _as_str(_row_get(mapping, "repository_id", "RepositoryId")) or None
                         form_id = _as_str(_row_get(mapping, "form_id", "FormId")) or None
                         workflow_name = _as_str(_row_get(mapping, "name", "Name")) or None
@@ -194,6 +197,21 @@ class DashboardStore:
                     "qualified_table": f"repository.{clean_tbl}",
                 }
 
+            # A workflow with no folder (Document Approval): the dashboard is about its requests.
+            if not raw_repo and found_workflow_id:
+                table = requests_source.TABLE_PREFIX + requests_source.table_suffix(found_workflow_id)
+                return {
+                    "tenant_id": tenant_id,
+                    "repository_id": None,
+                    "repository_name": None,
+                    "workflow_id": found_workflow_id,
+                    "workflow_name": workflow_name,
+                    "form_id": form_id,
+                    "schema": requests_source.REQUESTS_SCHEMA,
+                    "table": table,
+                    "qualified_table": f"{requests_source.REQUESTS_SCHEMA}.{table}",
+                }
+
             raise ValueError("payload.repository_id was not found in this tenant.")
         except ValueError:
             raise
@@ -204,6 +222,8 @@ class DashboardStore:
             ) from exc
 
     async def list_columns(self, *, tenant_id: str, schema: str, table: str) -> list[str]:
+        if requests_source.is_requests_target(schema, table):
+            return list(requests_source.COLUMNS)
         try:
             pool = await self._connect(tenant_id)
         except Exception as exc:
@@ -246,6 +266,18 @@ class DashboardStore:
 
         clean_schema = str(schema or "repository").strip().lower()
         clean_table = str(table or "").strip().lower()
+
+        if requests_source.is_requests_target(clean_schema, clean_table):
+            try:
+                rows = await requests_source.fetch_requests(
+                    pool,
+                    tenant_id=normalize_guid(tenant_id) or tenant_id,
+                    suffix=requests_source.table_suffix(clean_table.removeprefix(requests_source.TABLE_PREFIX)),
+                )
+            except Exception as exc:
+                logger.warning("dashboard_requests_failed: %s", exc)
+                raise DashboardStoreUnavailableError("Dashboard could not read the workflow's requests.") from exc
+            return rows[:cap] if cap is not None else rows
 
         # Discover actual table columns from information_schema
         table_cols = await self.list_columns(tenant_id=tenant_id, schema=clean_schema, table=clean_table)
