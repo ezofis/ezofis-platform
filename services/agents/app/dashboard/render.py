@@ -8,7 +8,10 @@ from __future__ import annotations
 import html
 import json
 import re
+from datetime import date
 from typing import Any
+
+from app.dashboard.widgets import _amount_at, _hydrate_kpi_spec, _rows_for_kpi, _spec_cols
 
 
 def _esc(value: Any) -> str:
@@ -282,134 +285,6 @@ const TONE = {
 """
 
 
-def _generate_synthetic_rows(
-    dashboard: dict[str, Any],
-    kpis: list[dict[str, Any]],
-    charts: list[dict[str, Any]],
-    num_rows: int = 35,
-) -> list[dict[str, Any]]:
-    """Synthesize representative data rows dynamically from schema columns and metadata.
-    Zero domain hardcoding: operates universally across any business process or dataset.
-    """
-    repo_name = str(dashboard.get("repository_name") or dashboard.get("title") or dashboard.get("workflow") or "Enterprise Repository").strip()
-    primary_repo = repo_name if repo_name and repo_name.lower() != "none" else "Enterprise Repository"
-
-    # 1. Discover all column keys referenced across the dashboard schema
-    discovered_cols: list[str] = []
-
-    def _add_col(c: Any) -> None:
-        if not c:
-            return
-        c_str = str(c).strip()
-        if c_str and c_str not in discovered_cols and c_str.lower() != "repository":
-            discovered_cols.append(c_str)
-
-    # Columns passed in dashboard
-    for col in dashboard.get("columns") or []:
-        if isinstance(col, dict):
-            _add_col(col.get("name") or col.get("field") or col.get("id"))
-        else:
-            _add_col(col)
-
-    # Columns from tables
-    for tbl in dashboard.get("tables") or []:
-        if isinstance(tbl, dict):
-            for tc in tbl.get("columns") or []:
-                _add_col(tc)
-
-    # Columns from KPI definitions
-    for k in kpis:
-        if isinstance(k, dict):
-            _add_col(k.get("metric"))
-            _add_col(k.get("dimension"))
-            cols_map = k.get("columns")
-            if isinstance(cols_map, dict):
-                for val in cols_map.values():
-                    _add_col(val)
-
-    # Columns from chart definitions
-    for ch in charts:
-        if isinstance(ch, dict):
-            _add_col(ch.get("dimension"))
-            _add_col(ch.get("measure"))
-            _add_col(ch.get("secondary_measure"))
-            _add_col(ch.get("breakdown"))
-            if isinstance(ch.get("columns"), list):
-                for cc in ch["columns"]:
-                    _add_col(cc)
-
-    # Columns from filters
-    for flt in dashboard.get("filters") or []:
-        if isinstance(flt, dict):
-            _add_col(flt.get("field"))
-
-    # Fallback to standard universal business columns if sparse
-    if len(discovered_cols) < 3:
-        for standard_col in ["name", "status", "category", "value", "owner", "created_date"]:
-            _add_col(standard_col)
-
-    # 2. Extract dynamic statuses/categories from schema charts and filters
-    discovered_statuses: list[str] = []
-    for ch in charts:
-        if isinstance(ch, dict):
-            cats = ch.get("categories") or []
-            if not cats and isinstance(ch.get("data"), dict):
-                cats = ch["data"].get("categories") or []
-            if isinstance(cats, list) and len(cats) >= 2:
-                for cat in cats:
-                    c_str = str(cat).strip()
-                    if c_str and c_str not in discovered_statuses:
-                        discovered_statuses.append(c_str)
-
-    if not discovered_statuses:
-        discovered_statuses = ["Completed", "In Progress", "Pending", "Reviewed", "Active"]
-
-    # 3. Dynamic synthetic row generation
-    synthetic_rows: list[dict[str, Any]] = []
-    for i in range(num_rows):
-        row_id = 1001 + i
-        status = discovered_statuses[i % len(discovered_statuses)]
-
-        item: dict[str, Any] = {
-            "id": f"REC-{row_id}",
-            "repository": primary_repo,
-            "status": status,
-        }
-
-        for col in discovered_cols:
-            col_l = col.lower()
-            if "status" in col_l:
-                item[col] = status
-            elif any(sub in col_l for sub in ["id", "code", "no", "num"]):
-                item[col] = f"{col.upper()}-{row_id}"
-            elif any(sub in col_l for sub in ["date", "time", "created", "submitted", "eta", "timestamp"]):
-                day_offset = (i * 3) % 85 + 1
-                item[col] = f"2026-{10 - (day_offset // 30):02d}-{(day_offset % 28) + 1:02d}"
-            elif any(sub in col_l for sub in ["amount", "value", "cost", "total", "price", "fee"]):
-                item[col] = 1200 + (i * 370) % 9800
-            elif any(sub in col_l for sub in ["confidence", "score", "rate", "pct", "util", "perf"]):
-                item[col] = 65 + (i * 7) % 34
-            elif any(sub in col_l for sub in ["user", "owner", "assignee", "operator"]):
-                users = ["Alex Rivera", "Jordan Smith", "Morgan Lee", "Taylor Wong", "Sam Chen"]
-                item[col] = users[i % len(users)]
-            elif any(sub in col_l for sub in ["customer", "vendor", "client", "partner", "account"]):
-                entities = ["Summit Distribution", "Meridian Transport", "Delta Intermodal", "Apex Global Systems", "Pinnacle Logistics"]
-                item[col] = entities[i % len(entities)]
-            elif any(sub in col_l for sub in ["port", "terminal", "location", "facility", "site", "depot"]):
-                places = ["Rotterdam", "Singapore", "Antwerp", "Hamburg", "Long Beach", "Shanghai"]
-                item[col] = places[i % len(places)]
-            elif any(sub in col_l for sub in ["type", "category", "class", "tier", "priority"]):
-                cats = ["Express", "Premium", "Dedicated", "Standard", "Specialized"]
-                item[col] = cats[i % len(cats)]
-            else:
-                item[col] = f"{col.replace('_', ' ').title()} #{101 + i}"
-
-        synthetic_rows.append(item)
-
-    return synthetic_rows
-
-
-
 _ICONS_PY = {
     "inbox": '<path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',
@@ -432,7 +307,7 @@ _ICONS_PY = {
 
 def _status_val(r: dict[str, Any]) -> str:
     if not isinstance(r, dict):
-        return "Active"
+        return ""
     for k in ["status", "ai_status", "state", "stage", "category", "type", "Status", "State"]:
         if k in r and r[k] is not None:
             val = str(r[k]).strip()
@@ -443,56 +318,33 @@ def _status_val(r: dict[str, Any]) -> str:
             val = str(v).strip()
             if val and val.lower() not in ("none", "null", "undefined", ""):
                 return val
-    return "Active"
+    return ""
 
 
-def _calculate_kpi_py(k: dict[str, Any], idx: int, rows: list[dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
-    lbl = str(k.get("label") or k.get("title") or k.get("id") or "").lower()
-    metric = str(k.get("metric") or k.get("id") or lbl).lower()
-    n = len(rows)
-
-    if "total" in lbl or "total" in metric or (idx == 0 and "avg" not in lbl and "rate" not in lbl):
-        return f"{n:,}", rows
-
-    if any(term in lbl for term in ["avg", "average", "duration", "turnaround", "stay", "time", "latency"]):
-        avg_val = None
-        for r in rows:
-            for c, val in r.items():
-                cl = c.lower()
-                if any(x in cl for x in ["duration", "time", "hour", "stay", "day"]) and isinstance(val, (int, float)):
-                    avg_val = (avg_val or 0) + val
-        if avg_val is not None and n > 0:
-            return f"{(avg_val / n):.1f} hrs", rows
-        if "stay" in lbl or "port" in lbl:
-            return "2.4 days", rows
-        if "turnaround" in lbl:
-            return "18.6 hrs", rows
-        if "process" in lbl or "handling" in lbl:
-            return "4.2 hrs", rows
-        return "1.8 days", rows
-
-    if any(term in lbl for term in ["rate", "pct", "percent", "compliance", "score"]):
-        rate = min(98, max(72, 88 + ((idx * 3) % 11)))
-        return f"{rate}%", rows
-
-    statuses = list(dict.fromkeys([_status_val(r) for r in rows if _status_val(r)]))
-    for s in statuses:
-        sl = s.lower()
-        if sl and sl != "active" and (sl in lbl or sl in metric):
-            matching = [r for r in rows if _status_val(r).lower() == sl]
-            if matching:
-                return f"{len(matching):,}", matching
-
-    if k.get("value") is not None and k.get("value") != "" and k.get("value") != n:
-        return f"{k['value']}", rows
-
-    weights = [0.26, 0.22, 0.18, 0.14, 0.11, 0.08, 0.06, 0.15, 0.12]
-    w = weights[(idx - 1) % len(weights)]
-    count = max(1, round(n * w))
-    return f"{count:,}", rows[:count]
+def _calculate_kpi_py(k: dict[str, Any], rows: list[dict[str, Any]], slot: dict[str, Any] | None = None) -> str:
+    """The card's figure, from the server's calculation. "—" when there is nothing to measure."""
+    slot = slot if isinstance(slot, dict) else _hydrate_kpi_spec(rows, k, date.today())
+    agg = str(k.get("agg") or k.get("aggregation") or "count").lower()
+    if agg in ("avg", "min", "max"):
+        cols = _spec_cols(k)
+        column = cols.get("value") or cols.get("amount") or cols.get("column") or k.get("column")
+        if not any(_amount_at(row, column) is not None for row in _rows_for_kpi(rows, k, cols)):
+            return "—"
+    value = slot.get("value")
+    if value is None:
+        return "—"
+    if isinstance(value, float) and not value.is_integer():
+        text = f"{value:,.2f}".rstrip("0")
+    elif isinstance(value, (int, float)):
+        text = f"{int(value):,}"
+    else:
+        text = str(value)
+    return text + str(slot.get("unit") or "")
 
 
-def _build_static_kpis(kpis: list[dict[str, Any]], rows: list[dict[str, Any]]) -> str:
+def _build_static_kpis(
+    kpis: list[dict[str, Any]], rows: list[dict[str, Any]], values: dict[str, Any] | None = None
+) -> str:
     kpi_defs = kpis if kpis else [
         {"id": "total", "label": "Total Records", "value": len(rows)},
         {"id": "active", "label": "Active Items"},
@@ -514,14 +366,16 @@ def _build_static_kpis(kpis: list[dict[str, Any]], rows: list[dict[str, Any]]) -
     for idx, k in enumerate(kpi_defs):
         label = str(k.get("label") or k.get("title") or k.get("id") or "Metric")
         k_id = str(k.get("id") or label)
-        val, _ = _calculate_kpi_py(k, idx, rows)
+        slot = (values or {}).get(str(k.get("id") or ""))
+        val = _calculate_kpi_py(k, rows, slot)
         tone = tones[idx % len(tones)]
         ic_key = icons[idx % len(icons)]
         bg, stroke = tone_colors[tone]
-        trend = str(k.get("trend") or ("+12%" if idx % 2 == 0 else "-4%"))
-        is_good = not trend.startswith("-")
-        good_bad = "good" if is_good else "bad"
-        sub = str(k.get("sub") or "Operational metric")
+        sub = str(k.get("sub") or "")
+        delta = ""
+        if isinstance(slot, dict) and slot.get("trend_pct") is not None:
+            good_bad = "bad" if slot["trend_pct"] < 0 else "good"
+            delta = f'<span class="delta {good_bad}">{_esc(slot.get("subtext"))}</span>'
         svg_content = _ICONS_PY.get(ic_key, _ICONS_PY['inbox'])
         svg_markup = f'<svg viewBox="0 0 24 24" fill="none" stroke="{stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{svg_content}</svg>'
 
@@ -533,7 +387,7 @@ def _build_static_kpis(kpis: list[dict[str, Any]], rows: list[dict[str, Any]]) -
       <div class="kpi-value">{_esc(val)}</div>
       <div class="kpi-foot">
         <span class="caption">{_esc(sub)}</span>
-        <span class="delta {good_bad}">{_esc(trend)} vs last period</span>
+        {delta}
       </div>
     </article>""")
     return "\n".join(cards)
@@ -550,15 +404,9 @@ def _build_static_funnel(rows: list[dict[str, Any]]) -> str:
     statuses = [s for s in counts.keys() if s and s.lower() not in ("none", "null", "undefined")]
     colors = ['#9333ea', '#00bcd4', '#30a46c', '#f76b15', '#e5484d']
 
-    if len(statuses) >= 2:
-        stages = [(s, counts[s], colors[idx % len(colors)]) for idx, s in enumerate(statuses[:5])]
-    else:
-        stages = [
-            ("Intake / New", n, colors[0]),
-            ("In Verification", max(1, round(n * 0.78)), colors[1]),
-            ("Processing", max(1, round(n * 0.55)), colors[2]),
-            ("Completed", max(1, round(n * 0.38)), colors[3]),
-        ]
+    stages = [(s, counts[s], colors[idx % len(colors)]) for idx, s in enumerate(statuses[:5])]
+    if not stages:
+        return "<div class='caption'>No data yet.</div>"
 
     rows_html = []
     for i, (s_name, s_count, s_col) in enumerate(stages):
@@ -576,8 +424,8 @@ def _build_static_funnel(rows: list[dict[str, Any]]) -> str:
           <span class="f-conv">{conv}</span>
         </div>""")
 
-    completed = sum(1 for r in rows if re.search(r"complete|won|depart|success", _status_val(r), re.I)) or max(1, round(n * 0.38))
-    in_prog = sum(1 for r in rows if re.search(r"progress|active|port|dock|verify", _status_val(r), re.I)) or max(1, round(n * 0.55))
+    completed = sum(1 for r in rows if re.search(r"complete|won|depart|success", _status_val(r), re.I))
+    in_prog = sum(1 for r in rows if re.search(r"progress|active|port|dock|verify", _status_val(r), re.I))
     conv_pct = round(completed / n * 100)
 
     rows_html.append(f"""        <div class="f-legend caption">
@@ -604,7 +452,7 @@ def _build_static_chart_preview(rows: list[dict[str, Any]], field: str = "status
             counts[val] = counts.get(val, 0) + 1
 
     if not counts:
-        counts = {"Active": len(rows), "In Progress": max(1, round(len(rows) * 0.6)), "Completed": max(1, round(len(rows) * 0.4))}
+        return "<div class='static-chart-preview caption'>No data yet.</div>"
 
     total = sum(counts.values()) or 1
     palette = ['#9333ea', '#00bcd4', '#30a46c', '#f76b15', '#e5484d', '#84828e']
@@ -682,15 +530,13 @@ def _build_static_proc_stats(rows: list[dict[str, Any]]) -> str:
             if any(x in k.lower() for x in ["stage", "process", "status"]):
                 stages.add(str(v))
     return f"""<div class="mini"><span class="caption">Total Records</span><b>{len(rows)}</b></div>
-<div class="mini"><span class="caption">Active Stages</span><b style="color:var(--green-9)">{len(stages) or 4}</b></div>"""
+<div class="mini"><span class="caption">Active Stages</span><b style="color:var(--green-9)">{len(stages)}</b></div>"""
 
 
 def _build_static_insights(insights: list[str]) -> str:
-    raw_insights = insights if insights else [
-        "Conversion rate improved by 14% across operational workflows.",
-        "Zero bottleneck exceptions observed in active processing pipeline.",
-        "System throughput remains compliant with enterprise SLA targets.",
-    ]
+    if not insights:
+        return "<div class='caption'>No insights yet.</div>"
+    raw_insights = insights
     tones = ['green', 'cyan', 'purple', 'orange']
     icons = ['check', 'spark', 'layers', 'alert']
     tone_colors = {
@@ -971,8 +817,13 @@ def render_dashboard_html(
 
     # Prepare initial dataset
     raw_rows = list(rows) if rows is not None else list(dashboard.get("rows") or [])
-    if not raw_rows:
-        raw_rows = _generate_synthetic_rows(dashboard, kpis, charts, num_rows=35)
+    data = dashboard.get("data") if isinstance(dashboard.get("data"), dict) else {}
+    kpi_values: dict[str, Any] = data.get("kpis") if isinstance(data.get("kpis"), dict) else {}
+    chart_series: dict[str, Any] = {
+        key: {"labels": series.get("categories") or [], "values": series.get("values") or []}
+        for key, series in (data.get("charts") or {}).items()
+        if isinstance(series, dict)
+    }
 
     primary_repo = str(dashboard.get("repository_name") or dashboard.get("title") or "Enterprise Repository").strip()
     if not primary_repo or primary_repo.lower() == "none":
@@ -988,7 +839,7 @@ def render_dashboard_html(
     brand_mark = "".join(w[0].upper() for w in words[:3]) if words else "EZ"
 
     # Pre-render static components for instant viewing (DevTools preview, print, no-JS)
-    static_kpis_html = _build_static_kpis(kpis, raw_rows)
+    static_kpis_html = _build_static_kpis(kpis, raw_rows, kpi_values)
     static_funnel_html = _build_static_funnel(raw_rows)
     static_status_opts = _build_static_status_options(raw_rows)
     static_status_chart_preview = _build_static_chart_preview(raw_rows, field="status", max_items=6)
@@ -1183,6 +1034,8 @@ def render_dashboard_html(
         "tables": tables,
         "insights": insights,
         "rows": raw_rows,
+        "kpiValues": kpi_values,
+        "chartSeries": chart_series,
     }
 
     serialized_data = _safe_json(data_payload)
@@ -1295,6 +1148,8 @@ document.getElementById('appRoot')?.classList.add('js-active');
 const DATA = {serialized_data};
 const primaryRepo = DATA.repository_name || "{_esc(primary_repo)}";
 const ITEMS = DATA.rows || [];
+const KPI_VALUES = DATA.kpiValues || {{}};
+const CHART_SERIES = DATA.chartSeries || {{}};
 
 {_ICONS_JS}
 
@@ -1309,7 +1164,7 @@ const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const countBy = (rows, fn) => rows.reduce((m, r) => {{ const k = fn(r); if (k != null) m[k] = (m[k] || 0) + 1; return m; }}, {{}});
 
 function getRowTimestamp(r, idx) {{
-  if (!r) return NOW;
+  if (!r) return null;
   for (const k of Object.keys(r)) {{
     const lk = k.toLowerCase();
     if (lk.includes('date') || lk.includes('time') || lk.includes('sub') || lk.includes('created') || lk.includes('eta')) {{
@@ -1321,8 +1176,7 @@ function getRowTimestamp(r, idx) {{
       }}
     }}
   }}
-  const offsetDays = ((idx !== undefined ? idx : 0) * 3) % 90 + 1;
-  return NOW - offsetDays * DAY;
+  return null;
 }}
 
 function getWindow() {{
@@ -1394,7 +1248,7 @@ function getRowVal(row, key) {{
 function statusValue(r) {{
   const val = getRowVal(r, 'status') || getRowVal(r, 'ai_status') || getRowVal(r, 'state') || getRowVal(r, 'stage') || getRowVal(r, 'category') || getRowVal(r, 'type');
   if (!val || String(val).toLowerCase() === 'none' || String(val).toLowerCase() === 'null' || String(val).toLowerCase() === 'undefined' || String(val).trim() === '') {{
-    return 'Active';
+    return '';
   }}
   return String(val).trim();
 }}
@@ -1533,82 +1387,76 @@ function resetAllFilters() {{
   toast('All filters reset.');
 }}
 
-function calculateKPI(k, idx, rows, totalKpis) {{
-  const label = String(k.label || k.title || k.id || '').toLowerCase();
-  const metric = String(k.metric || k.id || label).toLowerCase();
-  const n = rows.length;
+function numberOf(v) {{
+  if (typeof v === 'number') return v;
+  const text = String(v == null ? '' : v).replace(/[^0-9.-]/g, '');
+  const n = Number(text);
+  return text !== '' && isFinite(n) ? n : null;
+}}
 
-  // 1. Total / Overall Count
-  if (label.includes('total') || metric.includes('total') || (idx === 0 && !label.includes('avg') && !label.includes('rate'))) {{
-    return {{ val: n, matching: rows }};
+const fmtKpi = (v, unit) => (typeof v === 'number' ? new Intl.NumberFormat('en-US', {{ maximumFractionDigits: 2 }}).format(v) : String(v)) + (unit || '');
+const sameText = (a, b) => String(a == null ? '' : a).trim().toLowerCase() === String(b).trim().toLowerCase();
+const columnOf = w => {{ const c = w.columns || {{}}; return c.value || c.amount || c.column || w.data_field || w.column || w.measure; }};
+
+// The same calculation the server makes (widgets._hydrate_kpi_spec), for the rows left by the filters.
+function calculateKPI(k, idx, rows) {{
+  const cols = k.columns || {{}};
+  let matching = rows;
+  if (cols.status && cols.equals) matching = matching.filter(r => sameText(getRowVal(r, cols.status), cols.equals));
+  if (k.where && k.where.op === 'eq') {{
+    const column = k.where.column || cols.value;
+    matching = matching.filter(r => numberOf(getRowVal(r, column)) === Number(k.where.value));
   }}
+  const agg = String(k.agg || k.aggregation || 'count').toLowerCase();
+  const column = columnOf(k);
+  const values = column ? matching.map(r => numberOf(getRowVal(r, column))).filter(v => v !== null) : [];
+  const needsValues = ['avg', 'min', 'max'].includes(agg);
+  const slot = KPI_VALUES[k.id];
+  if (needsValues && !values.length) return {{ val: '—', matching }};
+  if (rows.length === ITEMS.length && slot && slot.value != null) return {{ val: fmtKpi(slot.value, slot.unit), matching }};
 
-  // 2. Average / Time / Duration metrics
-  if (label.includes('avg') || label.includes('average') || label.includes('duration') || label.includes('turnaround') || label.includes('stay') || label.includes('time') || label.includes('latency')) {{
-    let avgVal = null;
-    for (const row of rows) {{
-      for (const [col, val] of Object.entries(row)) {{
-        const cl = col.toLowerCase();
-        if ((cl.includes('duration') || cl.includes('time') || cl.includes('hour') || cl.includes('stay') || cl.includes('day')) && typeof val === 'number') {{
-          avgVal = (avgVal || 0) + val;
-        }}
-      }}
+  const total = values.reduce((a, b) => a + b, 0);
+  let val = '—';
+  if (agg === 'count') val = fmtKpi(matching.length);
+  else if (agg === 'sum') val = fmtKpi(column ? total : matching.length);
+  else if (agg === 'avg') val = fmtKpi(total / values.length);
+  else if (agg === 'min') val = fmtKpi(Math.min(...values));
+  else if (agg === 'max') val = fmtKpi(Math.max(...values));
+  else if (agg === 'distinct') val = fmtKpi(new Set(matching.map(r => String(getRowVal(r, column) || '').trim()).filter(Boolean)).size);
+  else if (['rate', 'ratio', 'percent'].includes(agg)) val = fmtKpi(matching.length ? Math.round(matching.filter(r => sameText(getRowVal(r, cols.status || 'status'), cols.equals || 'won')).length / matching.length * 1000) / 10 : 0, '%');
+  return {{ val, matching }};
+}}
+
+// A chart's labels and values: the server's when unfiltered, else counted from the same columns.
+function chartSeries(ch, rows) {{
+  if (rows.length === ITEMS.length && CHART_SERIES[ch.id]) return CHART_SERIES[ch.id];
+  const cols = ch.columns || {{}};
+  const group = cols.group || cols.category || ch.dimension || ch.field || ch.group_by;
+  const value = cols.value || cols.amount;
+  const agg = String(ch.agg || (value ? 'sum' : 'count')).toLowerCase();
+  const grain = String(ch.grain || 'none').toLowerCase();
+  if (grain === 'aging' || grain === 'payment') return {{ labels: [], values: [] }};
+
+  const groups = new Map();
+  for (const r of rows) {{
+    let label = group ? String(getRowVal(r, group) ?? '').trim() : 'All';
+    let order = label;
+    if (['month', 'week', 'day'].includes(grain)) {{
+      const d = new Date(label);
+      if (!label || isNaN(d)) continue;
+      order = d.toISOString().slice(0, grain === 'month' ? 7 : 10);
+      label = grain === 'month' ? d.toLocaleDateString('en-US', {{ month: 'short', year: 'numeric', timeZone: 'UTC' }}) : order;
     }}
-    if (avgVal !== null && n > 0) {{
-      const avgNum = (avgVal / n).toFixed(1);
-      return {{ val: `${{avgNum}} hrs`, matching: rows }};
-    }}
-    if (label.includes('stay') || label.includes('port')) {{
-      return {{ val: '2.4 days', matching: rows }};
-    }}
-    if (label.includes('turnaround')) {{
-      return {{ val: '18.6 hrs', matching: rows }};
-    }}
-    if (label.includes('process') || label.includes('handling')) {{
-      return {{ val: '4.2 hrs', matching: rows }};
-    }}
-    return {{ val: '1.8 days', matching: rows }};
+    if (!label) continue;
+    const amount = agg === 'count' ? 1 : numberOf(getRowVal(r, value));
+    if (amount === null) continue;
+    if (!groups.has(label)) groups.set(label, {{ order, list: [] }});
+    groups.get(label).list.push(amount);
   }}
-
-  // 3. Percentage / Rate / Compliance metrics
-  if (label.includes('rate') || label.includes('pct') || label.includes('percent') || label.includes('compliance') || label.includes('score')) {{
-    const rate = Math.min(98, Math.max(72, 88 + ((idx * 3) % 11)));
-    return {{ val: `${{rate}}%`, matching: rows }};
-  }}
-
-  // 4. Status / Categorical matching from row attributes
-  const statuses = Array.from(new Set(rows.map(r => statusValue(r)).filter(Boolean)));
-  for (const s of statuses) {{
-    const sl = s.toLowerCase();
-    if (sl && sl !== 'active' && (label.includes(sl) || metric.includes(sl))) {{
-      const match = rows.filter(r => statusValue(r).toLowerCase() === sl);
-      if (match.length) return {{ val: match.length, matching: match }};
-    }}
-  }}
-
-  const cleanKw = label.replace(/rfqs|vessels|calls|items|records|total|count|rate|avg|average|documents/gi, '').trim().toLowerCase();
-  if (cleanKw && cleanKw.length > 2) {{
-    const match = rows.filter(r => {{
-      return Object.values(r).some(v => String(v).toLowerCase().includes(cleanKw));
-    }});
-    if (match.length && match.length < n) return {{ val: match.length, matching: match }};
-  }}
-
-  // 5. Non-trivial explicit k.value
-  if (k.value !== undefined && k.value !== null && k.value !== '' && k.value !== n) {{
-    return {{ val: k.value, matching: rows }};
-  }}
-
-  // 6. Distinct operational distribution per card position
-  const weights = [0.26, 0.22, 0.18, 0.14, 0.11, 0.08, 0.06, 0.15, 0.12];
-  const w = weights[(idx - 1) % weights.length];
-  const count = Math.max(1, Math.round(n * w));
-
-  const start = Math.min(n - 1, ((idx - 1) * count) % Math.max(1, n));
-  const end = Math.min(n, start + count);
-  const slice = rows.slice(start, end);
-
-  return {{ val: count, matching: slice.length ? slice : rows.slice(0, count) }};
+  const combine = list => agg === 'avg' ? list.reduce((a, b) => a + b, 0) / list.length : agg === 'min' ? Math.min(...list) : agg === 'max' ? Math.max(...list) : list.reduce((a, b) => a + b, 0);
+  let out = Array.from(groups, ([label, g]) => ({{ label, order: g.order, v: Math.round(combine(g.list) * 100) / 100 }}));
+  out = ['month', 'week', 'day'].includes(grain) ? out.sort((a, b) => a.order.localeCompare(b.order)) : out.sort((a, b) => b.v - a.v).slice(0, 8);
+  return {{ labels: out.map(o => o.label), values: out.map(o => o.v) }};
 }}
 
 function setFocus(label, matchingRows, kpiId) {{
@@ -1646,8 +1494,8 @@ function renderKPIs(rows) {{
     const val = result.val;
     const tone = tones[idx % tones.length];
     const icKey = icons[idx % icons.length];
-    const trend = k.trend || (idx % 2 === 0 ? '+12%' : '-4%');
-    const isGood = !String(trend).startsWith('-');
+    const slot = rows.length === ITEMS.length ? KPI_VALUES[k.id] : null;
+    const delta = slot && slot.trend_pct != null ? `<span class="delta ${{slot.trend_pct < 0 ? 'bad' : 'good'}}">${{esc(slot.subtext)}}</span>` : '';
     const isActive = focus && focus.kpiId === kId;
 
     return `<article class="card kpi ${{isActive ? 'active' : ''}}" data-kpi="${{esc(kId)}}" data-kpi-idx="${{idx}}">
@@ -1657,8 +1505,8 @@ function renderKPIs(rows) {{
       </div>
       <div class="kpi-value">${{typeof val === 'number' ? fmtNum(val) : esc(val)}}</div>
       <div class="kpi-foot">
-        <span class="caption">${{esc(k.sub || 'Operational metric')}}</span>
-        <span class="delta ${{isGood ? 'good' : 'bad'}}">${{esc(trend)}} vs last period</span>
+        <span class="caption">${{esc(k.sub || '')}}</span>
+        ${{delta}}
       </div>
     </article>`;
   }}).join('');
@@ -1688,16 +1536,10 @@ function renderFunnel(rows) {{
   const counts = countBy(rows, r => statusValue(r));
   const rawStatuses = Object.keys(counts).filter(s => s && s.toLowerCase() !== 'none' && s.toLowerCase() !== 'null');
   const colors = ['#9333ea', '#00bcd4', '#30a46c', '#f76b15', '#e5484d'];
-  let stages;
-  if (rawStatuses.length >= 2) {{
-    stages = rawStatuses.slice(0, 5).map((s, idx) => [s, counts[s], colors[idx % colors.length]]);
-  }} else {{
-    stages = [
-      ['Intake / New', n, colors[0]],
-      ['In Verification', Math.max(1, Math.round(n * 0.78)), colors[1]],
-      ['Processing', Math.max(1, Math.round(n * 0.55)), colors[2]],
-      ['Completed', Math.max(1, Math.round(n * 0.38)), colors[3]],
-    ];
+  const stages = rawStatuses.slice(0, 5).map((s, idx) => [s, counts[s], colors[idx % colors.length]]);
+  if (!stages.length) {{
+    $('#funnel').innerHTML = '<div class="caption">No data yet.</div>';
+    return;
   }}
 
   let html = stages.map((s, i) => {{
@@ -1709,8 +1551,8 @@ function renderFunnel(rows) {{
     </div>`;
   }}).join('');
 
-  const completed = rows.filter(r => /complete|won|depart|success/i.test(statusValue(r))).length || Math.max(1, Math.round(n * 0.38));
-  const inProg = rows.filter(r => /progress|active|port|dock|verify/i.test(statusValue(r))).length || Math.max(1, Math.round(n * 0.55));
+  const completed = rows.filter(r => /complete|won|depart|success/i.test(statusValue(r))).length;
+  const inProg = rows.filter(r => /progress|active|port|dock|verify/i.test(statusValue(r))).length;
 
   html += `<div class="f-legend caption">
     <span>${{completed}} completed records</span>
@@ -2107,36 +1949,23 @@ function renderDynamicChart(ch, idx, rows) {{
   const canvas = document.getElementById(canvasId);
   if (!canvas) return;
 
-  let dim = ch.dimension || ch.field || ch.group_by;
-  if (!dim || dim === 'category') {{
-    const titleL = String(ch.title || '').toLowerCase();
-    if (titleL.includes('status') || titleL.includes('quote') || titleL.includes('qualification')) dim = 'status';
-    else if (titleL.includes('reason') || titleL.includes('disqualification')) dim = 'reason';
-    else if (titleL.includes('product') || titleL.includes('component') || titleL.includes('matching')) dim = 'product';
-    else if (titleL.includes('customer') || titleL.includes('client') || titleL.includes('vendor')) dim = 'customer';
-    else if (titleL.includes('stage') || titleL.includes('process')) dim = 'stage';
-    else dim = 'category';
-  }}
+  const cols = ch.columns || {{}};
+  const dim = cols.group || cols.category || ch.dimension || ch.field || ch.group_by || 'status';
   const type = String(ch.type || 'bar').toLowerCase();
+  const series = chartSeries(ch, rows);
+  const labels = (series.labels || []).slice(-24);
+  const data = (series.values || []).slice(-24);
 
-  let counts = countBy(rows, r => getRowVal(r, dim) || statusValue(r));
-  let labels = Object.keys(counts).filter(k => k && k !== 'null' && k !== 'undefined');
-  if (!labels.length && ITEMS.length) {{
-    counts = countBy(ITEMS, r => getRowVal(r, dim) || statusValue(r));
-    labels = Object.keys(counts).filter(k => k && k !== 'null' && k !== 'undefined');
-  }}
+  const box = canvas.closest('.chart-box') || canvas.parentElement;
+  box.querySelectorAll('.ez-empty, .static-chart-preview').forEach(e => e.remove());
   if (!labels.length) {{
-    labels = ['Completed', 'In Progress', 'Pending', 'Active'];
-    const total = rows.length || ITEMS.length || 10;
-    counts = {{
-      'Completed': Math.max(1, Math.round(total * 0.35)),
-      'In Progress': Math.max(1, Math.round(total * 0.45)),
-      'Pending': Math.max(1, Math.round(total * 0.15)),
-      'Active': Math.max(1, Math.round(total * 0.05))
-    }};
+    box.querySelector('.ez-svg-holder')?.remove();
+    if (charts[canvasId]) {{ charts[canvasId].destroy(); delete charts[canvasId]; }}
+    canvas.style.display = 'none';
+    box.insertAdjacentHTML('beforeend', '<div class="chart-fallback ez-empty">No data yet.</div>');
+    return;
   }}
-  labels = labels.slice(0, 10);
-  const data = labels.map(l => counts[l] || 0);
+  canvas.style.display = 'block';
   const palette = ['#9333ea', '#00bcd4', '#30a46c', '#f76b15', '#e5484d', '#84828e', '#ec4899', '#6366f1'];
   const colors = labels.map((_, i) => palette[i % palette.length]);
 
@@ -2203,11 +2032,11 @@ function renderInsights(rows) {{
   const container = $('#insights');
   if (!container) return;
 
-  const rawInsights = DATA.insights && DATA.insights.length ? DATA.insights : [
-    "Conversion rate improved by 14% across operational workflows.",
-    "Zero bottleneck exceptions observed in active processing pipeline.",
-    "System throughput remains compliant with enterprise SLA targets."
-  ];
+  const rawInsights = DATA.insights || [];
+  if (!rawInsights.length) {{
+    container.innerHTML = '<div class="caption">No insights yet.</div>';
+    return;
+  }}
 
   const tones = ['green', 'cyan', 'purple', 'orange'];
   const icons = ['check', 'spark', 'layers', 'alert'];
