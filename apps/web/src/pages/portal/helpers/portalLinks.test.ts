@@ -33,15 +33,15 @@ describe('portalLinksForWorkflow', () => {
   })
 
   it('gives a secure portal its key link, without the tenant', () => {
-    const key = '6f1c2a9e-4b7d-4c1a-9a53-2f0d8e7b5c41'
+    const portalId = '11111111-2222-3333-4444-555555555555'
     const secure = {
       ...portal(1, ['10']),
-      url: `https://x.example.com/portals/${key}`,
+      url: `https://x.example.com/portals/${portalId}`,
     }
 
     const [link] = portalLinksForWorkflow([secure], 10, ids)
 
-    expect(link.url.endsWith(`/portals/${key}`)).toBe(true)
+    expect(link.url.endsWith(`/portals/${portalId}`)).toBe(true)
   })
 
   it('returns nothing without a workflow id', () => {
