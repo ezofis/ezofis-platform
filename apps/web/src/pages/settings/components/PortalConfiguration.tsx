@@ -1484,36 +1484,42 @@ function PortalSetup({
               </AnimateFadeIn>
               <AnimateFadeIn delay={0.15}>
                 <div className='grid gap-4 md:grid-cols-2'>
-                  <InputSelect
-                    description={t`What users see after they sign in.`}
-                    label={t`Portal Landing Page Mode`}
-                    options={landingPageModeOptions}
-                    value={optionFromId(
-                      draftPortal.landingPageMode,
-                      landingPageModeOptions,
-                    )}
-                    onChange={(selected) =>
-                      onChange({
-                        ...draftPortal,
-                        landingPageMode: toLandingPageMode(selected?.id),
-                      })
-                    }
-                  />
-                  <InputSelect
-                    description={t`How a workflow is shown on this portal. The workflow itself is not changed.`}
-                    label={t`Workflow View Format`}
-                    options={workflowViewFormatOptions}
-                    value={optionFromId(
-                      draftPortal.workflowViewFormat,
-                      workflowViewFormatOptions,
-                    )}
-                    onChange={(selected) =>
-                      onChange({
-                        ...draftPortal,
-                        workflowViewFormat: toWorkflowViewFormat(selected?.id),
-                      })
-                    }
-                  />
+                  <div className='flex flex-col gap-1.5'>
+                    <InputSelect
+                      label={t`Portal Landing Page Mode`}
+                      options={landingPageModeOptions}
+                      value={optionFromId(
+                        draftPortal.landingPageMode,
+                        landingPageModeOptions,
+                      )}
+                      onChange={(selected) =>
+                        onChange({
+                          ...draftPortal,
+                          landingPageMode: toLandingPageMode(selected?.id),
+                        })
+                      }
+                    />
+                    <p className='text-11 text-gray-11'>{t`What users see after they sign in.`}</p>
+                  </div>
+                  <div className='flex flex-col gap-1.5'>
+                    <InputSelect
+                      label={t`Workflow View Format`}
+                      options={workflowViewFormatOptions}
+                      value={optionFromId(
+                        draftPortal.workflowViewFormat,
+                        workflowViewFormatOptions,
+                      )}
+                      onChange={(selected) =>
+                        onChange({
+                          ...draftPortal,
+                          workflowViewFormat: toWorkflowViewFormat(
+                            selected?.id,
+                          ),
+                        })
+                      }
+                    />
+                    <p className='text-11 text-gray-11'>{t`How a workflow is shown on this portal. The workflow itself is not changed.`}</p>
+                  </div>
                 </div>
               </AnimateFadeIn>
             </SettingsFormSection>
