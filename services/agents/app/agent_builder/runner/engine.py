@@ -490,7 +490,7 @@ class AgentRunner:
                 response={"content": resp.content, "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in resp.tool_calls],
                           "finish_reason": resp.finish_reason, "model": resp.model, "dropped_params": resp.dropped_params,
                           "attempts": resp.attempts, "fell_back": resp.fell_back, "skipped": resp.skipped, "system_fingerprint": resp.system_fingerprint,
-                          "reasoning_tokens": resp.reasoning_tokens, "retry_waits_s": resp.retry_waits_s, "cached_tokens": resp.usage.cached_tokens},
+                          "reasoning_tokens": resp.reasoning_tokens, "reasoning_effort": resp.reasoning_effort, "retry_waits_s": resp.retry_waits_s, "cached_tokens": resp.usage.cached_tokens},
             )
             messages.append(resp.assistant_message())
             sent = len(messages)
