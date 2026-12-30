@@ -325,7 +325,7 @@ def _calculate_kpi_py(k: dict[str, Any], rows: list[dict[str, Any]], slot: dict[
     """The card's figure, from the server's calculation. "—" when there is nothing to measure."""
     slot = slot if isinstance(slot, dict) else _hydrate_kpi_spec(rows, k, date.today())
     agg = str(k.get("agg") or k.get("aggregation") or "count").lower()
-    if agg in ("avg", "min", "max"):
+    if agg in ("avg", "min", "max") and not slot.get("derived"):
         cols = _spec_cols(k)
         column = cols.get("value") or cols.get("amount") or cols.get("column") or k.get("column")
         if not any(_amount_at(row, column) is not None for row in _rows_for_kpi(rows, k, cols)):
@@ -1402,6 +1402,25 @@ const sameText = (a, b) => String(a == null ? '' : a).trim().toLowerCase() === S
 const columnOf = w => {{ const c = w.columns || {{}}; return c.value || c.amount || c.column || w.data_field || w.column || w.measure; }};
 
 // The same calculation the server makes (widgets._hydrate_kpi_spec), for the rows left by the filters.
+// Mirrors _derived_kpi in widgets.py, so these cards follow the filters.
+function derivedKPI(d, rows) {{
+  const texts = rows.map(r => String(getRowVal(r, d.column) || '').trim()).filter(Boolean);
+  if (d.kind === 'per') return texts.length ? fmtKpi(texts.length / new Set(texts).size) : '—';
+  if (d.kind === 'share') {{
+    if (!texts.length) return '—';
+    const counts = {{}};
+    texts.forEach(t => counts[t] = (counts[t] || 0) + 1);
+    const top = Object.keys(counts).sort().reduce((a, b) => counts[b] > counts[a] ? b : a);
+    return fmtKpi(Math.round(counts[top] / texts.length * 1000) / 10) + '% ' + top;
+  }}
+  // Local calendar day: an ISO date is read as written, anything else by the browser.
+  const day = t => /^\\d{{4}}-\\d{{2}}-\\d{{2}}/.test(t) ? t.slice(0, 10) : (isNaN(Date.parse(t)) ? '' : new Date(Date.parse(t)).toLocaleDateString('en-CA'));
+  const days = texts.map(day).filter(Boolean).sort();
+  if (d.kind === 'month') return fmtKpi(days.filter(x => x.slice(0, 7) === new Date().toLocaleDateString('en-CA').slice(0, 7)).length);
+  if (!days.length) return '—';
+  return d.kind === 'oldest' ? days[0] : days[days.length - 1];
+}}
+
 function calculateKPI(k, idx, rows) {{
   const cols = k.columns || {{}};
   let matching = rows;
@@ -1416,6 +1435,7 @@ function calculateKPI(k, idx, rows) {{
   const needsValues = ['avg', 'min', 'max'].includes(agg);
   const slot = KPI_VALUES[k.id];
   if (slot && slot.unmeasured) return {{ val: '—', matching }};
+  if (slot && slot.derived) return {{ val: derivedKPI(slot.derived, matching), matching }};
   if (needsValues && !values.length) return {{ val: '—', matching }};
   if (rows.length === ITEMS.length && slot && slot.value != null) return {{ val: fmtKpi(slot.value, slot.unit), matching }};
 

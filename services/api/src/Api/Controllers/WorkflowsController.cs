@@ -1932,6 +1932,10 @@ public sealed partial class WorkflowsController : ControllerBase
                 await _drafts.MarkSubmittedAsync(d, draftUser, result.InstanceId, CancellationToken.None);
             return CreatedAtAction(nameof(GetInstance), new { workflowId, instanceId = result.InstanceId }, result);
         }
+        catch (Exception ex) when (NoteKeptRequest(ex))
+        {
+            throw; // Never reached: the filter only adds the header and lets the handlers below run.
+        }
         catch (InvalidOperationException ex) when (ex.Message.Contains("do not have access", StringComparison.OrdinalIgnoreCase))
         {
             return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
@@ -1949,6 +1953,22 @@ public sealed partial class WorkflowsController : ControllerBase
         {
             return BadRequest(new { error = ex.Message });
         }
+    }
+
+    /// <summary>Marks the error response of a start that failed but left its request behind. Always false.</summary>
+    private bool NoteKeptRequest(Exception ex)
+    {
+        if (ex.Data.Contains(StartWorkflowCommand.RequestKeptKey) && HttpContext?.Response is { } response)
+        {
+            // OnStarting survives the exception handler clearing the headers.
+            response.OnStarting(() =>
+            {
+                response.Headers["X-Request-Kept"] = "1";
+                return Task.CompletedTask;
+            });
+        }
+
+        return false;
     }
 
     private static IReadOnlyList<WorkflowInstanceFormWrite>? ToFormWrites(IReadOnlyList<RequestFormInput>? forms) =>

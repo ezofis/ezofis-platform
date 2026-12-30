@@ -331,7 +331,7 @@ async def _portal_submission_performance(ctx: _Ctx) -> tuple[sql.Composable, lis
                   round((AVG(EXTRACT(EPOCH FROM (done - created)) / 3600.0) FILTER (WHERE status = 3 AND done IS NOT NULL))::numeric, 1) AS c7
            FROM ({u}) s GROUP BY 1, 2 ORDER BY c1 DESC, c0 LIMIT {limit}"""
     ).format(u=sql.SQL(" UNION ALL ").join(parts), limit=sql.Literal(ctx.limit))
-    return q, ["Every workflow request is counted as a submission (requests do not record a portal source)."]
+    return q, ["Every workflow request is counted, whether it came from the app, a portal or email."]
 
 
 # Raised By: who submitted the request. Pending With: who has to act on it now (its open transactions'
@@ -1013,9 +1013,9 @@ async def user_login_session(conn: AsyncConnection, tenant_id: uuid.UUID, email:
 TEMPLATES: dict[str, Template] = {t.key: t for t in (
     Template("ai_credit_consumption", "AI Credit Consumption",
              "AI credits used per request and skill (AP agent), plus AI summary, OCR and intelligent upload credits from billing, over the last 90 days.", "tenant", 90, _CREDIT_COLS, _ai_credit_consumption),
-    Template("portal_submission_performance", "Portal Submission Performance",
-             "Requests submitted per workflow and month: completed, pending, failed, completion rate and average completion time "
-             "(last 12 months).", "all_workflows", 365, _PORTAL_COLS, _portal_submission_performance),
+    Template("portal_submission_performance", "Request Submission Performance",
+             "All requests submitted (app, portal and email) per workflow and month: completed, pending, failed, completion "
+             "rate and average completion time (last 12 months).", "all_workflows", 365, _PORTAL_COLS, _portal_submission_performance),
     Template("user_login_security", "User Login and Security Activity",
              "Logins (web/mobile), failed login attempts, warnings and permission changes per user over the last 30 days.",
              "tenant", 30, _LOGIN_COLS, _user_login_security),

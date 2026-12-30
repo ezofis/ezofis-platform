@@ -218,36 +218,60 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         if (_renumber != null)
             await _renumber.TrackAsync(workflow.Id, instance.Id, allocation, cancellationToken);
 
-        // Stored before the start moves on, so a "By forms filled" condition right after Start can read them.
-        if (multiFormRows is { Count: > 0 } && _instanceForms != null)
-            await _instanceForms.SaveAsync(workflow.Id, instance.Id, multiFormRows, userId, cancellationToken);
-
         Stream? attachmentStream = null;
         if (request.Attachment is { Content.Length: > 0 } att)
             attachmentStream = new MemoryStream(att.Content);
 
+        // True once a failed attempt has been removed again, so the caller can safely submit it again.
+        var discarded = false;
         try
         {
             var orderedSteps = workflow.Steps.OrderBy(s => s.Order).ToList();
             var dedicatedApAgent = WorkflowStepTransitionHelper.TryResolveDedicatedApAgentStep(orderedSteps);
 
-            var bootstrap = await _startBootstrap.RunAsync(
-                new WorkflowStartBootstrapRequest(
-                    workflow,
-                    instance,
-                    userId,
-                    StartTransactionId: null,
-                    request.EnvType,
-                    attachmentStream,
-                    request.Attachment?.FileName,
-                    request.Attachment?.ContentType,
-                    request.FormDataFields,
-                    request.FormLineItemsJson,
-                    request.StagedFiles,
-                    request.ExtraAttachments,
-                    request.AttachmentBlobPath,
-                    request.StartAction),
-                cancellationToken);
+            var progress = new WorkflowStartProgress();
+            WorkflowStartBootstrapResult bootstrap;
+            try
+            {
+                // Stored before the start moves on, so a "By forms filled" condition right after Start can read them.
+                if (multiFormRows is { Count: > 0 } && _instanceForms != null)
+                    await _instanceForms.SaveAsync(workflow.Id, instance.Id, multiFormRows, userId, cancellationToken);
+
+                bootstrap = await _startBootstrap.RunAsync(
+                    new WorkflowStartBootstrapRequest(
+                        workflow,
+                        instance,
+                        userId,
+                        StartTransactionId: null,
+                        request.EnvType,
+                        attachmentStream,
+                        request.Attachment?.FileName,
+                        request.Attachment?.ContentType,
+                        request.FormDataFields,
+                        request.FormLineItemsJson,
+                        request.StagedFiles,
+                        request.ExtraAttachments,
+                        request.AttachmentBlobPath,
+                        request.StartAction,
+                        progress),
+                    cancellationToken);
+            }
+            catch when (!progress.CannotBeUndone)
+            {
+                // The request is saved before its first step runs. Nothing has been stored or sent yet, and the
+                // caller submits again, so this attempt must not stay behind as a pending request.
+                try
+                {
+                    await _repository.DiscardInstanceAsync(instance, CancellationToken.None);
+                    discarded = true;
+                }
+                catch (Exception cleanup)
+                {
+                    _logger.LogError(cleanup, "Could not remove the failed start of instance {InstanceId}.", instance.Id);
+                }
+
+                throw;
+            }
 
             // The bootstrap can write form values the start request did not carry (a staged file, for one).
             if (_renumber != null
@@ -526,6 +550,12 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
                 skills,
                 pythonInput,
                 RequestNo: instance.ReferenceNumber!);
+        }
+        catch (Exception ex) when (!discarded)
+        {
+            // The request stays. The API says so, to stop the screen offering to submit the same thing again.
+            ex.Data[StartWorkflowCommand.RequestKeptKey] = true;
+            throw;
         }
         finally
         {

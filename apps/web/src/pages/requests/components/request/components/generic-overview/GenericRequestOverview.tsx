@@ -188,6 +188,7 @@ interface Props {
 // Split layout tailored specifically for "Document Approval"
 const DocumentApprovalSplitLayout = ({
   attachments,
+  documentOnly = false,
   formModel,
   formNode,
   repositoryId,
@@ -195,6 +196,8 @@ const DocumentApprovalSplitLayout = ({
   taskNode,
 }: {
   attachments: AttachmentItem[]
+  /** No form (document-only workflow): the document takes the whole page. */
+  documentOnly?: boolean
   formModel?: Record<string, any>
   formNode: ReactNode
   repositoryId: string | number | undefined
@@ -294,13 +297,19 @@ const DocumentApprovalSplitLayout = ({
 
   return (
     <div className='flex h-full min-h-0 w-full flex-row overflow-hidden bg-[var(--gray-1)] max-md:flex-col'>
-      <PhonePaneTabs value={phonePane} onChange={setPhonePane} />
+      {documentOnly ? null : (
+        <PhonePaneTabs value={phonePane} onChange={setPhonePane} />
+      )}
       <div
         className={cn(
-          'relative flex h-full w-[50%] max-w-[800px] min-w-[280px] shrink-0 flex-col overflow-hidden border-r border-[var(--gray-3)] bg-surface max-md:min-h-0 max-md:w-full max-md:flex-1',
-          phonePane !== 'document' && 'max-md:hidden',
+          'relative flex h-full flex-col overflow-hidden bg-surface max-md:min-h-0 max-md:w-full max-md:flex-1',
+          documentOnly
+            ? 'min-w-0 flex-1'
+            : 'w-[50%] max-w-[800px] min-w-[280px] shrink-0 border-r border-[var(--gray-3)]',
+          !documentOnly && phonePane !== 'document' && 'max-md:hidden',
         )}
       >
+        {documentOnly ? taskNode : null}
         {previewAttachment ? (
           <DocumentPreviewViewer
             fileName={previewFileName}
@@ -320,6 +329,7 @@ const DocumentApprovalSplitLayout = ({
         className={cn(
           'flex min-w-0 flex-1 flex-col gap-5 overflow-hidden bg-[var(--gray-1)] p-4 max-md:min-h-0 max-md:p-3',
           phonePane !== 'details' && 'max-md:hidden',
+          documentOnly && 'hidden',
         )}
       >
         <ScrollArea className='flex-1 pr-3.5' height='100%' type='always'>
@@ -1501,6 +1511,17 @@ const GenericRequestOverview = ({
   }, [selectedAgentBlockId, agentBlocks])
 
   const showSidePanel = rightView !== 'overview'
+  // A workflow that starts from a document and has no form: show the document,
+  // not an empty form. Attachments / Comments / History stay in the header.
+  const initiateUsingType = String(
+    rawWorkflowData?.settings?.general?.initiateUsing?.type ||
+      rawWorkflowData?.workflowJson?.settings?.general?.initiateUsing?.type ||
+      '',
+  ).toUpperCase()
+  const isDocumentOnly =
+    initiateUsingType === 'DOCUMENT' &&
+    panels.length === 0 &&
+    agentBlocks.length === 0
 
   const seededFileFieldRef = useRef('')
 
@@ -1890,6 +1911,26 @@ const GenericRequestOverview = ({
                 )}
               </div>
             </ScrollArea>
+          ) : isDocumentOnly ? (
+            <DocumentApprovalSplitLayout
+              attachments={attachments}
+              formNode={null}
+              repositoryId={repositoryId}
+              selectedItem={selectedItem || storeSelectedItem}
+              documentOnly
+              taskNode={
+                <TaskRequirements
+                  attachmentCount={attachments.length}
+                  checklistChecked={checklistChecked}
+                  checklistItems={checklistItems}
+                  documentRequired={documentRequired}
+                  signatureConfirmed={signatureConfirmed}
+                  userSignatureRequired={userSignatureRequired}
+                  onChecklistToggle={onChecklistToggle}
+                  onSignatureToggle={onSignatureToggle}
+                />
+              }
+            />
           ) : rawWorkflowData?.name === 'Document Approval' ? (
             <DocumentApprovalSplitLayout
               attachments={attachments}

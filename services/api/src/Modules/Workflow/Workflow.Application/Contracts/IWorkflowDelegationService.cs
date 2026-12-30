@@ -55,6 +55,30 @@ public sealed record WorkflowDelegationDto(
     DateTime CreatedAtUtc,
     DateTime ModifiedAtUtc);
 
+/// <summary>Queues the background work of a delegation: transfer, notice to delegates, return at period end.</summary>
+public interface IWorkflowDelegationTransferScheduler
+{
+    void Schedule(Guid tenantId, Guid delegationId, DateOnly fromDate, Guid userId);
+
+    void NotifyDelegates(Guid tenantId, Guid delegationId, IReadOnlyList<Guid> delegateUserIds, Guid userId);
+
+    /// <summary>Returns unfinished requests after <paramref name="toDate"/>, or now when it is null.</summary>
+    void ScheduleReturn(Guid tenantId, Guid delegationId, DateOnly? toDate, Guid userId);
+}
+
+/// <summary>Forwards the assignee's open requests to the delegate ("transfer current requests").</summary>
+public interface IWorkflowDelegationTransferService
+{
+    /// <summary>Returns how many requests were moved. Does nothing unless the delegation is Active with the option on.</summary>
+    Task<int> TransferAsync(Guid tenantId, Guid delegationId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Forwards the delegated requests that are still open back to the assignee. Does nothing unless the delegation
+    /// is over and set to "return to assignee".
+    /// </summary>
+    Task<int> ReturnAsync(Guid tenantId, Guid delegationId, CancellationToken cancellationToken = default);
+}
+
 public interface IWorkflowDelegationService
 {
     Task<WorkflowDelegationDto> CreateAsync(

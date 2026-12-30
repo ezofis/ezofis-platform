@@ -51,26 +51,9 @@ public sealed class WorkflowDelegationMailService
     {
         try
         {
-            await EnsureTableAsync(connection, cancellationToken);
-            const string sql = """
-                INSERT INTO workflow.delegation_redirects
-                    (id, workflow_id, workflow_instance_id, transaction_id, stage_name,
-                     assignee_user_id, delegate_user_id, created_at_utc)
-                VALUES
-                    (@Id, @WorkflowId, @InstanceId, @TransactionId, @StageName,
-                     @AssigneeUserId, @DelegateUserId, now());
-                """;
-            await using (var cmd = new NpgsqlCommand(sql, connection))
-            {
-                cmd.Parameters.AddWithValue("@Id", Guid.NewGuid());
-                cmd.Parameters.AddWithValue("@WorkflowId", workflowId);
-                cmd.Parameters.AddWithValue("@InstanceId", workflowInstanceId);
-                cmd.Parameters.AddWithValue("@TransactionId", transactionId);
-                cmd.Parameters.AddWithValue("@StageName", (object?)stageName ?? DBNull.Value);
-                cmd.Parameters.AddWithValue("@AssigneeUserId", assigneeUserId);
-                cmd.Parameters.AddWithValue("@DelegateUserId", delegateUserId);
-                await cmd.ExecuteNonQueryAsync(cancellationToken);
-            }
+            await RecordAsync(
+                connection, workflowId, workflowInstanceId, transactionId, stageName,
+                assigneeUserId, delegateUserId, cancellationToken);
 
             var ticket = await LoadTicketAsync(connection, workflowId, workflowInstanceId, cancellationToken);
             var profiles = await _users.GetProfilesAsync([assigneeUserId, delegateUserId], cancellationToken);
@@ -90,6 +73,92 @@ public sealed class WorkflowDelegationMailService
             _logger.LogWarning(ex,
                 "Delegation redirect mail failed for instance {InstanceId} transaction {TransactionId}.",
                 workflowInstanceId, transactionId);
+        }
+    }
+
+    /// <summary>Remembers that this step is with a delegate on the assignee's behalf.</summary>
+    internal static async Task RecordAsync(
+        NpgsqlConnection connection,
+        Guid workflowId,
+        Guid workflowInstanceId,
+        int transactionId,
+        string? stageName,
+        Guid assigneeUserId,
+        Guid delegateUserId,
+        CancellationToken cancellationToken)
+    {
+        await EnsureTableAsync(connection, cancellationToken);
+        const string sql = """
+            INSERT INTO workflow.delegation_redirects
+                (id, workflow_id, workflow_instance_id, transaction_id, stage_name,
+                 assignee_user_id, delegate_user_id, created_at_utc)
+            VALUES
+                (@Id, @WorkflowId, @InstanceId, @TransactionId, @StageName,
+                 @AssigneeUserId, @DelegateUserId, now());
+            """;
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@Id", Guid.NewGuid());
+        cmd.Parameters.AddWithValue("@WorkflowId", workflowId);
+        cmd.Parameters.AddWithValue("@InstanceId", workflowInstanceId);
+        cmd.Parameters.AddWithValue("@TransactionId", transactionId);
+        cmd.Parameters.AddWithValue("@StageName", (object?)stageName ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@AssigneeUserId", assigneeUserId);
+        cmd.Parameters.AddWithValue("@DelegateUserId", delegateUserId);
+        await cmd.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    /// <summary>Transaction ids of this workflow that went from the assignee to the delegate since a time.</summary>
+    internal static async Task<HashSet<int>> DelegatedTransactionIdsAsync(
+        NpgsqlConnection connection,
+        Guid workflowId,
+        Guid assigneeUserId,
+        Guid delegateUserId,
+        DateTime sinceUtc,
+        CancellationToken cancellationToken)
+    {
+        await EnsureTableAsync(connection, cancellationToken);
+        const string sql = """
+            SELECT transaction_id FROM workflow.delegation_redirects
+            WHERE workflow_id = @WorkflowId AND assignee_user_id = @AssigneeUserId
+              AND delegate_user_id = @DelegateUserId AND created_at_utc >= @Since;
+            """;
+        await using var cmd = new NpgsqlCommand(sql, connection);
+        cmd.Parameters.AddWithValue("@WorkflowId", workflowId);
+        cmd.Parameters.AddWithValue("@AssigneeUserId", assigneeUserId);
+        cmd.Parameters.AddWithValue("@DelegateUserId", delegateUserId);
+        cmd.Parameters.AddWithValue("@Since", DateTime.SpecifyKind(sinceUtc, DateTimeKind.Utc));
+        var ids = new HashSet<int>();
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+            ids.Add(reader.GetInt32(0));
+        return ids;
+    }
+
+    /// <summary>Tells each new delegate what was handed to them and for how long.</summary>
+    public async Task NotifyDelegatedAsync(
+        WorkflowDelegationDto delegation,
+        IReadOnlyList<Guid> delegateUserIds,
+        CancellationToken cancellationToken)
+    {
+        var profiles = await _users.GetProfilesAsync([delegation.AssigneeUserId, .. delegateUserIds], cancellationToken);
+        var assignee = NameOf(profiles, delegation.AssigneeUserId);
+        foreach (var delegateId in delegateUserIds)
+        {
+            try
+            {
+                await SendAsync(
+                    profiles,
+                    delegateId,
+                    $"{assignee} has delegated tasks to you",
+                    "Tasks have been delegated to you",
+                    $"<strong>{Encode(assignee)}</strong> has delegated workflow tasks to you from "
+                        + $"<strong>{Encode(delegation.FromDate ?? "-")}</strong> to <strong>{Encode(delegation.ToDate ?? "-")}</strong>.",
+                    cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Delegation notice to user {UserId} failed.", delegateId);
+            }
         }
     }
 

@@ -12,10 +12,13 @@ namespace SaaSApp.Workflow.Infrastructure.Services;
 public sealed class WorkflowDelegationService : IWorkflowDelegationService
 {
     private readonly ITenantContext _tenantContext;
+    private readonly IWorkflowDelegationTransferScheduler? _transferScheduler;
 
-    public WorkflowDelegationService(ITenantContext tenantContext)
+    public WorkflowDelegationService(
+        ITenantContext tenantContext, IWorkflowDelegationTransferScheduler? transferScheduler = null)
     {
         _tenantContext = tenantContext;
+        _transferScheduler = transferScheduler;
     }
 
     public async Task<WorkflowDelegationDto> CreateAsync(
@@ -37,6 +40,7 @@ public sealed class WorkflowDelegationService : IWorkflowDelegationService
         }
 
         await InsertRowsAsync(connection, id, request.Delegations, cancellationToken);
+        ScheduleWork(tenantId, id, userId, request, previous: null);
 
         return (await GetAsync(tenantId, id, cancellationToken))!;
     }
@@ -54,6 +58,7 @@ public sealed class WorkflowDelegationService : IWorkflowDelegationService
         if (!exists)
             return null;
 
+        var previous = await GetAsync(tenantId, id, cancellationToken);
         var now = DateTime.UtcNow;
         const string updateSql = """
             UPDATE workflow.delegations
@@ -93,6 +98,7 @@ public sealed class WorkflowDelegationService : IWorkflowDelegationService
             await delRows.ExecuteNonQueryAsync(cancellationToken);
         }
         await InsertRowsAsync(connection, id, request.Delegations, cancellationToken);
+        ScheduleWork(tenantId, id, userId, request, previous);
 
         return await GetAsync(tenantId, id, cancellationToken);
     }
@@ -135,7 +141,10 @@ public sealed class WorkflowDelegationService : IWorkflowDelegationService
                 return null;
         }
 
-        return await GetAsync(tenantId, id, cancellationToken);
+        var ended = await GetAsync(tenantId, id, cancellationToken);
+        if (ended is { OnPeriodEnd: WorkflowDelegationPeriodEnd.ReturnToAssignee })
+            _transferScheduler?.ScheduleReturn(tenantId, id, toDate: null, ended.AssigneeUserId);
+        return ended;
     }
 
     public async Task<WorkflowDelegationDto?> GetAsync(Guid tenantId, Guid id, CancellationToken cancellationToken = default)
@@ -234,6 +243,30 @@ public sealed class WorkflowDelegationService : IWorkflowDelegationService
     }
 
     // ---------- helpers ----------
+
+    private void ScheduleWork(
+        Guid tenantId, Guid id, Guid userId, WorkflowDelegationUpsertDto request, WorkflowDelegationDto? previous)
+    {
+        if (_transferScheduler == null || request.IsDraft
+            || ParseDate(request.FromDate) is not { } from || ParseDate(request.ToDate) is not { } to
+            || to < DateOnly.FromDateTime(DateTime.UtcNow))
+            return;
+
+        if (request.Actions.TransferCurrentRequests)
+            _transferScheduler.Schedule(tenantId, id, from, userId);
+        if (NormalizeOnPeriodEnd(request.OnPeriodEnd) == WorkflowDelegationPeriodEnd.ReturnToAssignee)
+            _transferScheduler.ScheduleReturn(tenantId, id, to, userId);
+
+        if (!request.Actions.NotifyDelegates)
+            return;
+        // Saving again tells only the people who are new to this delegation.
+        var told = previous is { IsDraft: false, Actions.NotifyDelegates: true }
+            ? previous.Delegations.Select(r => r.DelegateUserId).ToHashSet()
+            : [];
+        var delegates = request.Delegations.Select(r => r.DelegateUserId).Where(d => !told.Contains(d)).Distinct().ToList();
+        if (delegates.Count > 0)
+            _transferScheduler.NotifyDelegates(tenantId, id, delegates, userId);
+    }
 
     private static void Validate(WorkflowDelegationUpsertDto request)
     {

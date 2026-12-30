@@ -106,7 +106,9 @@ export const SandboxBanner = () => {
         </HoverCard>
       </span>
       <span className='sbx-banner-msg'>
-        {t`You're testing in a sandbox.`}{' '}
+        <span className='sbx-banner-intro'>
+          {t`You're testing in a sandbox.`}{' '}
+        </span>
         <b>{t`Nothing here affects your live workspace.`}</b>
       </span>
       <span className='sbx-banner-r'>

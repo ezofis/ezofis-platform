@@ -88,6 +88,15 @@ const FieldsStepAgent = () => {
     )
   }
   const selectableFields = draft.fields.filter(isSelectable)
+  // What the report shows: the chosen columns plus the standard ones, which are
+  // always in it. Leaving those out made a report of standard columns read as empty.
+  const listedFields = draft.fields.filter(
+    (key) =>
+      !isHiddenReportColumn(
+        key,
+        draft.fieldSettings[key]?.label || catalogByKey.get(key)?.label,
+      ),
+  )
 
   // Every search word must appear somewhere in the label or key, in any
   // order; underscores count as spaces so "quote2 total" finds quote2_Total.
@@ -228,12 +237,12 @@ const FieldsStepAgent = () => {
               <p className='text-11 text-gray-9'>{t`Shown in this order in the report`}</p>
             </div>
             <span className='rounded-full bg-primary-3 px-2 py-0.5 text-11 font-semibold text-primary-11'>
-              {selectableFields.length}
+              {listedFields.length}
             </span>
           </header>
 
           <div className={cn('ez-scrollbar overflow-y-auto p-2', LIST_HEIGHT)}>
-            {selectableFields.length === 0 ? (
+            {listedFields.length === 0 ? (
               <div className='flex h-full min-h-40 flex-col items-center justify-center gap-2 text-center'>
                 <Icon
                   className='size-6 text-gray-7'
@@ -245,7 +254,7 @@ const FieldsStepAgent = () => {
             ) : (
               <ul className='flex flex-col gap-1.5'>
                 <AnimatePresence initial={false}>
-                  {selectableFields.map((key, index) => {
+                  {listedFields.map((key, index) => {
                     const column = catalogByKey.get(key)
                     const kind = kindOf(column)
                     const setting = settingFor(key)
@@ -310,10 +319,15 @@ const FieldsStepAgent = () => {
                                 : 'opacity-70 group-hover:opacity-100',
                             )}
                           >
+                            {kind === 'default' ? (
+                              <span className='px-1.5 text-11 text-gray-9'>
+                                {t`Always included`}
+                              </span>
+                            ) : null}
                             <IconButton
                               ariaLabel={t`Move ${setting.label} up`}
                               color='gray'
-                              disabled={index === 0}
+                              disabled={selectableFields.indexOf(key) <= 0}
                               icon='lucide:chevron-up'
                               size='sm'
                               variant='ghost'
@@ -322,10 +336,14 @@ const FieldsStepAgent = () => {
                             <IconButton
                               ariaLabel={t`Move ${setting.label} down`}
                               color='gray'
-                              disabled={index === selectableFields.length - 1}
                               icon='lucide:chevron-down'
                               size='sm'
                               variant='ghost'
+                              disabled={
+                                selectableFields.indexOf(key) === -1 ||
+                                selectableFields.indexOf(key) ===
+                                  selectableFields.length - 1
+                              }
                               onClick={() => moveColumn(key, 1)}
                             />
                             <IconButton
@@ -338,14 +356,16 @@ const FieldsStepAgent = () => {
                                 setExpandedKey(isExpanded ? null : key)
                               }
                             />
-                            <IconButton
-                              ariaLabel={t`Remove ${setting.label}`}
-                              color='red'
-                              icon='lucide:x'
-                              size='sm'
-                              variant='ghost'
-                              onClick={() => removeColumn(key)}
-                            />
+                            {kind === 'default' ? null : (
+                              <IconButton
+                                ariaLabel={t`Remove ${setting.label}`}
+                                color='red'
+                                icon='lucide:x'
+                                size='sm'
+                                variant='ghost'
+                                onClick={() => removeColumn(key)}
+                              />
+                            )}
                           </div>
                         </div>
 

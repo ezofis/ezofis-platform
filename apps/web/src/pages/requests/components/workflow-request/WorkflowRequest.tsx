@@ -57,6 +57,7 @@ import MultiFormStartPanel from './components/MultiFormStartPanel'
 import RepoFieldsPanel from './components/RepoFieldsPanel'
 import UploadedFilePreview from './components/UploadedFilePreview'
 import { useConnectedForms } from './hooks/useConnectedForms'
+import { useRequestDraft } from './hooks/useRequestDraft'
 import { useWorkflowForm } from './hooks/useWorkflowForm'
 import {
   buildRepoFieldDescriptors,
@@ -254,10 +255,10 @@ const WorkflowRequest = ({
   const [entryMode, setEntryMode] = useState<'form' | 'upload'>('upload')
   const isUsingFormEntry = offersFormEntry && entryMode === 'form'
   const portalLinks = useWorkflowPortalLinks(workflow?.id, offersFormEntry)
-  // A document-only workflow has no form, and starts from the same upload page
+  // A Document workflow starts from the same upload page, also when an older setting
+  // left a form on it (the form is then filled from the upload)
   const isDocumentForm =
-    (initiateType === 'DOCUMENTFORM' ||
-      (initiateType === 'DOCUMENT' && !resolvedFormId)) &&
+    (initiateType === 'DOCUMENTFORM' || initiateType === 'DOCUMENT') &&
     !isUsingFormEntry
   // Attachments / Comments header shortcuts: only for form-initiated workflows
   const isFormInitiated = initiateType === 'FORM' || isUsingFormEntry
@@ -306,6 +307,11 @@ const WorkflowRequest = ({
       workflow,
     )
   }, [workflow])
+
+  // A document-only workflow has no form: the document takes the whole page, and
+  // Attachments / Comments open from the header like on a form request.
+  const isDocumentOnly =
+    initiateType === 'DOCUMENT' && !resolvedFormId && agentBlocks.length === 0
 
   const agentResponseTabs = useMemo(
     () => getAgentResponseTabs(agentBlocks, requestData, workflow),
@@ -522,6 +528,7 @@ const WorkflowRequest = ({
     removeAttachment,
     repoFieldDescriptors,
     repoFieldHints,
+    restoreDraft,
     submit,
     submitAttempt,
     submitError,
@@ -529,6 +536,8 @@ const WorkflowRequest = ({
     setCommentDraft,
     setFieldValue,
   } = useWorkflowForm(workflow)
+
+  const requestDraft = useRequestDraft(String(workflow?.id || ''))
 
   // Multi-form workflows: the optional forms the requester picks and the other forms' tabs.
   const connectedForms = useConnectedForms(workflow)
@@ -855,6 +864,23 @@ const WorkflowRequest = ({
         }
         return
       }
+      // The server refused it: keep what was entered, to submit again later
+      if ('draft' in result && result.draft) {
+        const kept = await requestDraft.keep(result.draft)
+        if (kept) {
+          showToast({
+            message: t`Your details are saved as a draft. Open this request again to submit it.`,
+            variant: 'info',
+          })
+        }
+      }
+      if ('requestKept' in result && result.requestKept) {
+        await requestDraft.discard()
+        showToast({
+          message: t`The request was created but did not finish. Check your requests before submitting again.`,
+          variant: 'info',
+        })
+      }
       // A field with a wrong format (email, phone, ...): bring it into view.
       const invalidIds =
         ('invalidFieldIds' in result && result.invalidFieldIds) || []
@@ -876,6 +902,9 @@ const WorkflowRequest = ({
     }
 
     const responseData = (result as any)?.data
+    void requestDraft.submitted(
+      responseData?.instanceId || responseData?.items?.[0]?.workflowInstanceId,
+    )
     const requestNo =
       responseData?.requestNo ||
       responseData?.items?.[0]?.requestNo ||
@@ -1122,7 +1151,7 @@ const WorkflowRequest = ({
                   : handleSubmit
               }
               onTogglePanel={
-                isFormInitiated
+                isFormInitiated || (isDocumentOnly && !isUploadStep)
                   ? (panel) =>
                       setActivePanel((current) =>
                         current === panel ? null : panel,
@@ -1130,6 +1159,32 @@ const WorkflowRequest = ({
                   : undefined
               }
             />
+
+            {requestDraft.draft && !isLoadingForm && !loadError ? (
+              <AnimateFadeIn className='flex shrink-0 flex-wrap items-center gap-3 border-b border-gray-3 bg-primary-1 px-4 py-2.5'>
+                <Icon
+                  className='size-4 text-primary-11'
+                  name='lucide:file-clock'
+                />
+                <p className='min-w-0 flex-1 text-13 text-gray-12'>
+                  {t`You have a draft from a submit that did not go through.`}
+                </p>
+                <Button
+                  label={t`Discard`}
+                  variant='outline'
+                  onClick={() => void requestDraft.discard()}
+                />
+                <Button
+                  label={t`Open draft`}
+                  variant='solid'
+                  onClick={() => {
+                    if (!requestDraft.draft) return
+                    restoreDraft(requestDraft.draft.values)
+                    requestDraft.dismiss()
+                  }}
+                />
+              </AnimateFadeIn>
+            ) : null}
 
             {isLoadingForm ? (
               <AnimateFadeIn className='flex flex-1 flex-col items-center justify-center gap-3'>
@@ -1257,7 +1312,14 @@ const WorkflowRequest = ({
                       createdInstanceId ||
                       isStartingAgentWorkflow) ? (
                     <div className='flex min-w-0 flex-1 gap-0 overflow-hidden bg-gray-1'>
-                      <div className='relative flex h-full w-[42%] max-w-[800px] min-w-[280px] shrink-0 flex-col overflow-hidden border-r border-gray-3 bg-gray-1 p-4'>
+                      <div
+                        className={cn(
+                          'relative flex h-full flex-col overflow-hidden bg-gray-1 p-4',
+                          isDocumentOnly
+                            ? 'min-w-0 flex-1'
+                            : 'w-[42%] max-w-[800px] min-w-[280px] shrink-0 border-r border-gray-3',
+                        )}
+                      >
                         <UploadedFilePreview
                           activeHighlightTerm={activeHighlightTerm}
                           activeKey={activeFileKey}
@@ -1276,7 +1338,12 @@ const WorkflowRequest = ({
                           onSelectKey={setActiveFileKey}
                         />
                       </div>
-                      <div className='flex min-w-0 flex-1 flex-col overflow-hidden bg-gray-1'>
+                      <div
+                        className={cn(
+                          'flex min-w-0 flex-1 flex-col overflow-hidden bg-gray-1',
+                          isDocumentOnly && 'hidden',
+                        )}
+                      >
                         {summaryAgentBlocks.length > 0 && (
                           <div className='px-4 pt-4 pb-3'>
                             <AgentSummaryBoxes

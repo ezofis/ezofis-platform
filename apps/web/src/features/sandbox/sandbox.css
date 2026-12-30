@@ -1075,6 +1075,20 @@ html.sbx-on .sbx-aside {
   display: flex;
   justify-content: flex-end;
 }
+/* Narrow window or high zoom: drop the first sentence so the important one is never cut off. */
+@media (max-width: 1000px) {
+  .sbx-banner {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 0 12px;
+  }
+  .sbx-banner-msg {
+    text-align: center;
+  }
+  .sbx-banner-intro {
+    display: none;
+  }
+}
 .sbx-banner-r button {
   display: inline-flex;
   white-space: nowrap;

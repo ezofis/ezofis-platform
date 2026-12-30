@@ -59,9 +59,6 @@ public sealed class EmailIngestNormalWorkflowStarter : IEmailIngestNormalWorkflo
         if (string.IsNullOrWhiteSpace(workflow.RepositoryId))
             throw new InvalidOperationException("Workflow RepositoryId is not configured. Set InitiateUsing.RepositoryId on the workflow.");
 
-        if (string.IsNullOrWhiteSpace(workflow.FormId))
-            throw new InvalidOperationException("Workflow FormId is not configured. Set InitiateUsing.FormId on the workflow.");
-
         var connectionString = _tenantContext.ConnectionString
             ?? _connectionProvider.ConnectionString
             ?? throw new InvalidOperationException("Tenant connection string not resolved.");
@@ -104,10 +101,13 @@ public sealed class EmailIngestNormalWorkflowStarter : IEmailIngestNormalWorkflo
         if (!Guid.TryParse(stageResult.FileId, out var stageFileId) || stageFileId == Guid.Empty)
             throw new InvalidOperationException("uploadWithOcr did not return a valid stage fileId.");
 
-        var formData = await _ocrMapper.MapAsync(
-            workflow.FormId,
-            stageResult.OcrFieldList ?? ocrResult.OcrFieldList,
-            cancellationToken);
+        // A document-only workflow has no form to fill: the document itself is the request.
+        var formData = WorkflowStartBootstrapService.HasForm(workflow.FormId)
+            ? await _ocrMapper.MapAsync(
+                workflow.FormId!,
+                stageResult.OcrFieldList ?? ocrResult.OcrFieldList,
+                cancellationToken)
+            : [];
 
         _logger.LogInformation(
             "Email ingest normal start: workflow {WorkflowId}, repository {RepositoryId}, stage {StageId}, formFields={FieldCount}",

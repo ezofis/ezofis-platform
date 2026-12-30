@@ -106,6 +106,49 @@ public sealed class WorkflowInstanceStore : IWorkflowInstanceStore
         await lookupCmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    /// <summary>Deletes a just-created request and the rows its start had already written.</summary>
+    public async Task DiscardAsync(WorkflowInstance instance, CancellationToken cancellationToken = default)
+    {
+        var connStr = _tenantContext.ConnectionString ?? throw new InvalidOperationException("Connection string required.");
+        await using var conn = new NpgsqlConnection(connStr);
+        await conn.OpenAsync(cancellationToken);
+        await DiscardRowsAsync(conn, instance.WorkflowId, instance.Id, cancellationToken);
+    }
+
+    internal static async Task DiscardRowsAsync(
+        NpgsqlConnection conn, Guid workflowId, Guid instanceId, CancellationToken cancellationToken)
+    {
+        var suffix = GetSuffix(workflowId);
+        // Child rows first; a table the workflow does not have yet is skipped.
+        (string Table, string Column)[] targets =
+        [
+            ($"workflow.transaction_{suffix}", "workflow_instance_id"),
+            ($"workflow.process_form_{suffix}", "workflow_instance_id"),
+            ($"workflow.workflow_forms_{suffix}", "workflow_instance_id"),
+            (InstanceSlasTable(workflowId), "workflow_instance_id"),
+            (StepInstancesTable(workflowId), "workflow_instance_id"),
+            (InstancesTable(workflowId), "id"),
+            ("workflow.\"WorkflowInstanceLookup\"", "\"InstanceId\""),
+        ];
+
+        await using var transaction = await conn.BeginTransactionAsync(cancellationToken);
+        foreach (var (table, column) in targets)
+        {
+            await using (var exists = new NpgsqlCommand("SELECT to_regclass(@Table) IS NOT NULL;", conn, transaction))
+            {
+                exists.Parameters.AddWithValue("@Table", table);
+                if (await exists.ExecuteScalarAsync(cancellationToken) is not true)
+                    continue;
+            }
+
+            await using var delete = new NpgsqlCommand($"DELETE FROM {table} WHERE {column} = @Id;", conn, transaction);
+            delete.Parameters.AddWithValue("@Id", instanceId);
+            await delete.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task<WorkflowInstance?> GetByIdAsync(Guid instanceId, CancellationToken cancellationToken = default)
     {
         var connStr = _tenantContext.ConnectionString ?? throw new InvalidOperationException("Connection string required.");

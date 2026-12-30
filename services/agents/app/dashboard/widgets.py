@@ -985,7 +985,7 @@ def attach_kpi_trends(
         slot = kpi_data.get(widget_id)
         if not isinstance(slot, dict):
             continue
-        if slot.get("unmeasured"):
+        if slot.get("unmeasured") or slot.get("derived"):
             continue
         current = _hydrate_kpi_spec(this_rows, item, today)
         previous = _hydrate_kpi_spec(prev_rows, item, today)
@@ -1050,7 +1050,73 @@ def _rows_for_kpi(rows: list[Any], item: dict[str, Any], cols: dict[str, str]) -
 _NOT_A_COUNT = re.compile(r"\b(share|percent|percentage|ratio|rate|other|most|least|average|avg|per)\b|%", re.I)
 
 
+def _column_named(rows: list[Any], noun: str) -> Optional[str]:
+    """The column a card's noun points at: "employee" → EmployeeID, "file type" → file_type."""
+    wanted = _norm(noun).rstrip("s")
+    if not wanted:
+        return None
+    found = [name for name in _row_column_names(rows) if _norm(name).startswith(wanted)]
+    found.sort(key=lambda name: (_norm(name) not in (wanted, f"{wanted}id"), len(name)))
+    return found[0] if found else None
+
+
+def _document_date_column(rows: list[Any], cols: dict[str, str]) -> Optional[str]:
+    """The documents' own date: the card's column, else a "…date" index field, never an upload or edit stamp."""
+    named = [cols.get("date"), cols.get("value"), cols.get("column")]
+    named += sorted(
+        (name for name in _row_column_names(rows)
+         if "date" in _norm(name) and not re.search(r"creat|modif|updat|upload|delet", _norm(name))),
+        key=lambda name: ("document" not in _norm(name), len(name)),
+    )
+    for column in named:
+        if column and any(parse_date(_row_get(row, column)) for row in rows):
+            return column
+    return None
+
+
+def _derived_kpi(rows: list[Any], item: dict[str, Any], today: date) -> Optional[dict[str, Any]]:
+    """Cards that are not a plain count or total. None when the card is an ordinary one."""
+    label = str(item.get("label") or item.get("title") or "").lower()
+    cols = _spec_cols(item)
+    unmeasured = {"value": None, "unmeasured": True}
+    share = re.search(r"\b(?:share|percentage|percent)\b.*\bby\s+([a-z ]+)$", label)
+    per = re.search(r"^(?:average|avg)\b.*\bper\s+([a-z ]+)$", label)
+    edge = re.search(r"\b(oldest|earliest|newest|latest)\b.*\bdate\b", label)
+    month = re.search(r"\bthis month\b", label) and re.search(r"\bdated\b", label)
+    if not (share or per or edge or month):
+        return None
+    if share or per:
+        kind = "share" if share else "per"
+        column = _column_named(rows, (share or per).group(1).strip())
+        derived = {"kind": kind, "column": column}
+    else:
+        kind = "month" if month else ("oldest" if edge.group(1) in ("oldest", "earliest") else "newest")
+        column = _document_date_column(rows, cols)
+        derived = {"kind": kind, "column": column}
+    if not column:
+        return unmeasured
+    if month:
+        dates = [parse_date(_row_get(row, column)) for row in rows]
+        count = sum(1 for d in dates if d and (d.year, d.month) == (today.year, today.month))
+        return {"value": count, "derived": derived}
+    if edge:
+        dates = [d for d in (parse_date(_row_get(row, column)) for row in rows) if d]
+        chosen = min(dates) if kind == "oldest" else max(dates)
+        return {"value": chosen.isoformat(), "derived": derived}
+    values = [str(_row_get(row, column) or "").strip() for row in rows]
+    values = [value for value in values if value]
+    if not values:
+        return unmeasured
+    if per:
+        return {"value": round(len(values) / len(set(values)), 2), "derived": derived}
+    top = max(sorted(set(values)), key=values.count)
+    return {"value": round(values.count(top) / len(values) * 100, 1), "unit": f"% {top}", "derived": derived}
+
+
 def _hydrate_kpi_spec(rows: list[Any], item: dict[str, Any], today: date) -> dict[str, Any]:
+    derived = _derived_kpi(rows, item, today)
+    if derived is not None:
+        return derived
     cols = _spec_cols(item)
     if (
         str(item.get("agg") or item.get("aggregation") or "count").lower() in ("count", "distinct")

@@ -276,6 +276,9 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowInstanceFormStore, WorkflowInstanceFormStore>();
         services.AddScoped<IWorkflowConnectorRunner, WorkflowConnectorRunner>();
         services.AddScoped<IWorkflowDelegationService, WorkflowDelegationService>();
+        services.AddScoped<IWorkflowDelegationTransferScheduler, WorkflowDelegationTransferScheduler>();
+        services.AddScoped<IWorkflowDelegationTransferService, WorkflowDelegationTransferService>();
+        services.AddScoped<RunWorkflowDelegationTransferJob>();
         services.AddScoped<SaaSApp.Workflow.Application.Tables.IDataTableService, Services.Tables.DataTableService>();
         services.Configure<DataTableWebhookOptions>(configuration.GetSection(DataTableWebhookOptions.SectionName));
         services.AddSingleton<Services.Tables.DataTableWebhookRegistry>();
