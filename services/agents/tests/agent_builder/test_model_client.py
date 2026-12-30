@@ -103,6 +103,23 @@ async def test_non_retryable_error_moves_to_fallback_and_records_it():
     r = await c.complete(ModelRequest(messages=[]))
     assert r.content == "from fallback" and r.fell_back is True and r.model == "azure/gpt-4.1-mini"
     assert len(sdks["azure/gpt-5.4-nano"].sent) == 1  # a 400 is not retried on the same model
+    assert r.skipped == [{"model": "gpt-5.4-nano", "error": "APIError(400)", "attempts": 1}]
+
+
+async def test_fallback_is_logged_once_with_the_reason_and_no_key(caplog):
+    plans = {"openai/first": [APIError(404, f"bad {KEY}"), APIError(404, f"bad {KEY}")], "azure/gpt-4.1": [raw("a"), raw("b")]}
+    c, _ = client(plans, [cfg("openai/first"), cfg("azure/gpt-4.1")])
+    with caplog.at_level("WARNING", logger="orchestrator.agent_builder"):
+        await c.complete(ModelRequest(messages=[]))
+        await c.complete(ModelRequest(messages=[]))
+    rows = [x for x in caplog.records if x.getMessage() == "agent_builder_model_fell_back"]
+    assert len(rows) == 1 and rows[0].model == "first" and rows[0].model_used == "gpt-4.1"
+    assert rows[0].skipped[0]["error"] == "APIError(404)" and KEY not in str(rows[0].__dict__)
+
+
+async def test_no_fallback_reports_nothing_skipped():
+    c, _ = client({"azure/gpt-4.1": [APIError(503), raw("ok")]}, [cfg("azure/gpt-4.1")])
+    assert (await c.complete(ModelRequest(messages=[]))).skipped == []  # a retry on the same model is not a fallback
 
 
 async def test_exhaustion_raises_model_error_without_leaking_keys():

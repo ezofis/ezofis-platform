@@ -101,6 +101,8 @@ class ModelResponse:
     latency_ms: int = 0
     attempts: int = 1
     fell_back: bool = False
+    # The models that failed before this one answered, as in ``ModelError.tried``. Empty when the selected model answered.
+    skipped: list[dict[str, Any]] = field(default_factory=list)
     system_fingerprint: Optional[str] = None
     reasoning_tokens: int = 0
     retry_waits_s: list[float] = field(default_factory=list)  # seconds slept between attempts (429/5xx backoff, Retry-After)

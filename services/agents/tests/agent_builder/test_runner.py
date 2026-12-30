@@ -440,3 +440,16 @@ async def test_documents_inline_unreadable_and_by_reference():
     runner2, fake2 = make_runner(repo2, [submit(GOOD)])
     await runner2.run_version(vid2, {**INPUTS, "documents": big})
     assert "read_document" in fake2.requests[0].messages[1]["content"] and "xxxx" not in fake2.requests[0].messages[1]["content"]
+
+
+def test_models_used_tells_who_answered_and_why_others_were_skipped():
+    from app.agent_builder.runner.engine import models_used
+
+    skip = [{"model": "first", "error": "NotFoundError(404)", "attempts": 1}]
+    steps = [{"response": {"model": "azure/second", "fell_back": True, "skipped": skip}}] * 2 + [{"response": {"model": "openai/first", "fell_back": False}}]
+    assert models_used(steps) == {
+        "models_used": [{"model": "azure/second", "fallback": True, "calls": 2}, {"model": "openai/first", "fallback": False, "calls": 1}],
+        "models_skipped": [{"model": "first", "error": "NotFoundError(404)", "calls": 2}]}
+    old = [{"response": {"model": "azure/second", "fell_back": True}}]  # stored before the reason was kept
+    assert models_used(old)["models_skipped"] == [] and models_used(old)["models_used"][0]["fallback"] is True
+    assert models_used([{"response": None}]) == {"models_used": [], "models_skipped": []}
