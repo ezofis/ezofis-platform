@@ -130,6 +130,9 @@ async def test_max_tool_rounds_then_forced_submit():
     assert [t["function"]["name"] for t in last.tools] == ["submit_output"]
     assert (last.tool_choice.mode, last.tool_choice.name) == ("tool", "submit_output")
     assert any(s["request"] and s["request"].get("forced_final") for s in repo.steps[env["run_id"]] if s["kind"] == "model_call")
+    note = last.messages[-1]  # and the model is told that searching is over, only then
+    assert note["role"] == "user" and "cannot search any more" in note["content"] and "Call submit_output now" in note["content"]
+    assert not any("cannot search any more" in str(m["content"]) for m in fake.requests[1].messages)
 
 
 async def test_pages_refused_as_unread_can_still_be_read_after_the_last_round():
@@ -147,11 +150,17 @@ async def test_pages_refused_as_unread_can_still_be_read_after_the_last_round():
     assert offered[3] == ["submit_output"]
 
 
-async def test_forced_round_without_submit_fails_without_output():
+async def test_forced_round_without_submit_is_reminded_once_then_fails_without_output():
+    calc, text = tool_turn(("calculate", {"expression": "1+1"})), text_turn("I think it is fine")
     repo, vid = await setup(definition(params={"max_tool_rounds": 1}, tools=["submit_output", "calculate"]))
-    runner, _ = make_runner(repo, [tool_turn(("calculate", {"expression": "1+1"})), text_turn("I think it is fine")])
+    runner, fake = make_runner(repo, [calc, text, submit(GOOD)])
     env = await runner.run_version(vid, INPUTS)
-    assert env["status"] == "failed" and env["output"] is None and "no_output" in env["error"]
+    assert env["status"] == "succeeded" and "did not call a tool" in fake.requests[2].messages[-1]["content"]
+    assert sum("cannot search any more" in str(m["content"]) for m in fake.requests[2].messages) == 1
+    repo, vid = await setup(definition(params={"max_tool_rounds": 1}, tools=["submit_output", "calculate"]))
+    runner, fake = make_runner(repo, [calc, text, text])
+    env = await runner.run_version(vid, INPUTS)
+    assert env["status"] == "failed" and env["output"] is None and "no_output" in env["error"] and fake.calls == 3
 
 
 async def test_text_reply_is_nudged_and_counts_as_a_round():

@@ -314,6 +314,7 @@ required_tools: [derive_variant]     # optional, default []
 - Each name must be in the agent's `tools` (not `submit_output`); checked when the definition loads and at publish.
 - `submit_output` is refused until every listed tool has returned a result (not an error) at least once in the run. The tool result says which tools are missing and what to do; the trace shows a step with `request.event = "required_tools"` (`missing`, `called`). The system prompt tells the model about the gate.
 - A refusal is NOT a repair round (the repair budget is for bad outputs). It is bounded instead: after `2 + len(required_tools)` refusals the run ends in `review` with reason `required_tools_missing`. On the last forced round the missing tools are still offered together with `submit_output`.
+- When all tool rounds are used, the model is told once that searching is over and what it still has to call (the missing required tools, then `submit_output`). If it answers without a tool call it gets one reminder, with a tool call required; a second reply without one ends the run as `failed` (`no_output`).
 
 ## Object arguments sent as JSON text
 
