@@ -1167,7 +1167,7 @@ const WorkflowRequest = ({
                   name='lucide:file-clock'
                 />
                 <p className='min-w-0 flex-1 text-13 text-gray-12'>
-                  {t`You have a draft from a submit that did not go through.`}
+                  {t`You have a draft from a submit that did not go through. Check your requests before sending it again.`}
                 </p>
                 <Button
                   label={t`Discard`}
