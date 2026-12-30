@@ -137,6 +137,7 @@ class OpenAIChatClient:
         self._rate_limit_backoff = rate_limit_backoff_s
         self._sleep = sleep
         self._no_cache_key: set[str] = set()  # models whose provider rejected prompt_cache_key: it is not sent to them again
+        self._logged_fallbacks: set[tuple[str, ...]] = set()  # one log line per kind of fallback, not one per round
 
     def _kwargs(self, cfg: ModelConfig, req: ModelRequest) -> tuple[dict[str, Any], list[str]]:
         caps = capabilities_for(cfg.model, cfg.is_reasoning_model)
@@ -254,9 +255,12 @@ class OpenAIChatClient:
                     break  # next model
                 ms = int((time.monotonic() - t0) * 1000)
                 if style == "responses":
-                    return responses_api.parse(raw, cfg.model, dropped, ms, attempts, fell_back=idx > 0, waits=waits)
-                resp = self._to_response(raw, cfg, dropped, ms, attempts, fell_back=idx > 0)
-                resp.retry_waits_s = list(waits)
+                    resp = responses_api.parse(raw, cfg.model, dropped, ms, attempts, fell_back=idx > 0, waits=waits)
+                else:
+                    resp = self._to_response(raw, cfg, dropped, ms, attempts, fell_back=idx > 0)
+                    resp.retry_waits_s = list(waits)
+                resp.skipped = tried[:-1]  # the last entry is the model that answered
+                self._log_fallback(entry["model"], resp.skipped)
                 return resp
         trail = "; ".join(f"{t['model']}: {t['error'] or 'failed'}" + (f" x{t['attempts']}" if t["attempts"] > 1 else "") for t in tried)
         missing = any("DeploymentNotFound" in str(t["error"]) for t in tried)
@@ -267,6 +271,14 @@ class OpenAIChatClient:
         # The trail names every model tried (not just the last error), so a fallback's 404 cannot hide the primary's real failure.
         raise ModelError(f"model call failed after {attempts} attempt(s): {trail}. Last error: {detail}"[:500],
                          kind="model_deployment_missing" if missing else "model_error", retryable=retryable, tried=tried) from None
+
+    def _log_fallback(self, used: str, skipped: list[dict[str, Any]]) -> None:
+        """Another model answered: say which one failed and how (error type and status only, never the provider's text)."""
+        key = (used, *(f"{t['model']}: {t['error']}" for t in skipped))
+        if not skipped or key in self._logged_fallbacks:
+            return
+        self._logged_fallbacks.add(key)
+        logger.warning("agent_builder_model_fell_back", extra={"model": skipped[0]["model"], "model_used": used, "skipped": skipped})
 
     @staticmethod
     def _to_response(raw: Any, cfg: ModelConfig, dropped: list[str], ms: int, attempts: int, *, fell_back: bool) -> ModelResponse:

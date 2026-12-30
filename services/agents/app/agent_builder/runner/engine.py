@@ -476,7 +476,7 @@ class AgentRunner:
                          "params": {"temperature": p.temperature, "seed": p.seed, "max_tokens": p.max_tokens, "timeout_s": p.timeout_s, "reasoning_effort": p.reasoning_effort}},
                 response={"content": resp.content, "tool_calls": [{"id": c.id, "name": c.name, "arguments": c.arguments} for c in resp.tool_calls],
                           "finish_reason": resp.finish_reason, "model": resp.model, "dropped_params": resp.dropped_params,
-                          "attempts": resp.attempts, "fell_back": resp.fell_back, "system_fingerprint": resp.system_fingerprint,
+                          "attempts": resp.attempts, "fell_back": resp.fell_back, "skipped": resp.skipped, "system_fingerprint": resp.system_fingerprint,
                           "reasoning_tokens": resp.reasoning_tokens, "retry_waits_s": resp.retry_waits_s, "cached_tokens": resp.usage.cached_tokens},
             )
             messages.append(resp.assistant_message())
@@ -638,7 +638,7 @@ class AgentRunner:
                       "tokens_weighted": weighted_tokens(run["tokens_in"], run["tokens_out"], cached_in, mp.get("cached_token_weight")),
                       "duplicate_tool_calls": sum(1 for s in steps if s["kind"] == "tool_call" and (s["response"] or {}).get("duplicate_of_earlier_call"))},
             "correlation_id": run["correlation_id"], "model_ref": run["model_ref"],
-            "model_params": {**(run["input_refs"] or {}).get("model_params", {}), "dropped": dropped},
+            "model_params": {**(run["input_refs"] or {}).get("model_params", {}), "dropped": dropped, **models_used(mc)},
             "error": run["error"] if status == "failed" else None,
             "review": review,
             "display": disp,
@@ -665,6 +665,23 @@ def _dup_key(name: str, arguments: str) -> Optional[tuple[str, str]]:
     if not isinstance(args, dict):
         return None
     return name, json.dumps(args, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def models_used(model_steps: list[dict[str, Any]]) -> dict[str, Any]:
+    """Which models really answered (``model_ref`` is only the model selected when the run started), and why others were skipped.
+    Runs stored before ``skipped`` existed still show the models, without the reason."""
+    used: dict[tuple[str, bool], int] = {}
+    skipped: dict[tuple[str, str], int] = {}
+    for s in model_steps:
+        resp = s["response"] or {}
+        if resp.get("model"):
+            key = (str(resp["model"]), bool(resp.get("fell_back")))
+            used[key] = used.get(key, 0) + 1
+        for t in resp.get("skipped") or []:
+            why = (str(t.get("model") or ""), str(t.get("error") or "failed"))
+            skipped[why] = skipped.get(why, 0) + 1
+    return {"models_used": [{"model": m, "fallback": fb, "calls": n} for (m, fb), n in used.items()],
+            "models_skipped": [{"model": m, "error": e, "calls": n} for (m, e), n in skipped.items()]}
 
 
 def partial_reads(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:

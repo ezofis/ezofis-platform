@@ -3,6 +3,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { describeRunLimits } from '@/api/v6/agentRunLimits'
+import { readModelUse } from '@/api/v6/agentRunModels'
 import {
   type AgentRunEnvelope,
   type AgentRunNarrativeLine,
@@ -12,6 +13,7 @@ import Button from '@/components/base/button/Button'
 import IconButton from '@/components/base/button/IconButton'
 import Modal from '@/components/base/Modal'
 import showToast from '@/components/base/toast/showToast'
+import AgentRunModelRows from '@/components/common/AgentRunModelRows'
 import AiBrandIcon from '@/components/common/AiBrandIcon'
 import cn from '@/utils/cn'
 import { plainStep } from './plainStep'
@@ -49,6 +51,7 @@ const AgentRunDetailsDialog = ({
   const runId = env.run_id
   const technical = Boolean(env.model_ref || env.usage || runId)
   const limits = describeRunLimits(env.model_params)
+  const { fellBack } = readModelUse(env.model_params)
   const tokensIn = env.usage?.tokens_in ?? 0
   const tokensOut = env.usage?.tokens_out ?? 0
   const seconds = ((env.usage?.latency_ms ?? 0) / 1000).toFixed(1)
@@ -124,7 +127,14 @@ const AgentRunDetailsDialog = ({
               type='button'
               onClick={() => setShowTechnical((v) => !v)}
             >
-              {t`Technical details (administrators only)`}
+              <span>
+                {t`Technical details (administrators only)`}
+                {fellBack ? (
+                  <span className='ml-2 text-orange-10'>
+                    {t`Another model answered`}
+                  </span>
+                ) : null}
+              </span>
               <Icon
                 icon='lucide:chevron-down'
                 aria-hidden
@@ -137,12 +147,10 @@ const AgentRunDetailsDialog = ({
             {showTechnical ? (
               <div className='mt-2'>
                 <dl className='grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-12 text-gray-11'>
-                  {env.model_ref ? (
-                    <>
-                      <dt>{t`Model`}</dt>
-                      <dd className='break-all'>{env.model_ref}</dd>
-                    </>
-                  ) : null}
+                  <AgentRunModelRows
+                    params={env.model_params}
+                    selected={env.model_ref}
+                  />
                   {env.agent_version ? (
                     <>
                       <dt>{t`Version`}</dt>

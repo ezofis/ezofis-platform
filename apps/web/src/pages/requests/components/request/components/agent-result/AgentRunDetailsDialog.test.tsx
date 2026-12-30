@@ -76,12 +76,36 @@ describe('AgentRunDetailsDialog', () => {
     expect(document.body.textContent).not.toContain('azure/model-for-test')
   })
 
+  it('tells an admin that a fallback answered, which one and why', async () => {
+    render({
+      ...admin,
+      model_params: {
+        models_skipped: [
+          { calls: 8, error: 'NotFoundError(404)', model: 'first-model' },
+        ],
+        models_used: [{ calls: 8, fallback: true, model: 'azure/second' }],
+      },
+    })
+    const technical = await screen.findByTestId('run-technical')
+    expect(technical.textContent).toContain('Another model answered')
+    fireEvent.click(screen.getByRole('button', { name: /Technical details/ }))
+    expect(technical.textContent).toContain('Model selected')
+    expect(screen.getByTestId('run-models-used').textContent).toBe(
+      'azure/second (fallback, calls: 8)',
+    )
+    expect(technical.textContent).toContain(
+      'first-model failed: NotFoundError(404)',
+    )
+  })
+
   it('an admin also sees model, tokens and run id, and loads the raw record only on request', async () => {
     render(admin)
     const technical = await screen.findByTestId('run-technical')
     expect(technical.textContent).not.toContain('azure/model-for-test')
     fireEvent.click(screen.getByRole('button', { name: /Technical details/ }))
     expect(technical.textContent).toContain('azure/model-for-test')
+    expect(technical.textContent).not.toContain('Another model answered')
+    expect(screen.queryByTestId('run-models-used')).toBeNull()
     expect(technical.textContent).toContain('1200 in, 80 out')
     expect(technical.textContent).toContain(
       '00000000-0000-4000-8000-0000000000aa',

@@ -24,8 +24,10 @@
         "tokens_weighted": {"type": "integer", "minimum": 0, "description": "Optional. Tokens as counted against token_budget (cached input at the definition's cached_token_weight)."},
         "duplicate_tool_calls": {"type": "integer", "minimum": 0, "description": "Optional. Identical pure tool calls answered from memory within the run."}}},
     "correlation_id": {"type": ["string", "null"]},
-    "model_ref": {"type": ["string", "null"]},
-    "model_params": {"type": "object", "properties": {"dropped": {"type": "array", "items": {"type": "string"}}}, "additionalProperties": true},
+    "model_ref": {"type": ["string", "null"], "description": "The model selected when the run started. model_params.models_used says which models answered."},
+    "model_params": {"type": "object", "properties": {"dropped": {"type": "array", "items": {"type": "string"}},
+      "models_used": {"type": "array", "description": "Optional. The models that answered, with the number of calls; fallback is true when it was not the selected model.", "items": {"type": "object", "required": ["model", "fallback", "calls"], "properties": {"model": {"type": "string"}, "fallback": {"type": "boolean"}, "calls": {"type": "integer", "minimum": 1}}}},
+      "models_skipped": {"type": "array", "description": "Optional. Models that failed before another one answered: the error type and HTTP status, never the provider's text.", "items": {"type": "object", "required": ["model", "error", "calls"], "properties": {"model": {"type": "string"}, "error": {"type": "string"}, "calls": {"type": "integer", "minimum": 1}}}}}, "additionalProperties": true},
     "error": {"type": ["string", "null"], "description": "Only for failed runs: '<kind>: <message>' (kinds: model_resolution, model_timeout, model_error, unsupported_tool, output_schema, validators_unavailable, resource_missing, bad_input, round_limit, no_output, internal_error, interrupted, abandoned)."},
     "review": {"oneOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["reason", "repairs", "errors", "rejected_output", "note"], "properties": {
       "reason": {"type": ["string", "null"]}, "repairs": {"type": ["integer", "null"]},
