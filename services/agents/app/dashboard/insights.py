@@ -311,6 +311,8 @@ async def generate_insights(
     data: dict[str, Any],
     message: str = "",
 ) -> list[str]:
+    if data.get("row_count") == 0:
+        return []  # nothing to observe; do not let the model fill the gap
     ask = user_ask(message, kpis, charts)
     topics = insight_topics(message) or insight_topics(ask)
     if topics and not (wants_kpis_only(message) or wants_kpis_only(ask)):
