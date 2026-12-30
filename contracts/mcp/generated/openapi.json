@@ -60819,7 +60819,8 @@
         "properties": {
           "portalOwnerId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "portalId": {
             "type": "integer",
@@ -60837,7 +60838,8 @@
         "properties": {
           "portalOwnerId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "portalId": {
             "type": "integer",
@@ -60925,7 +60927,8 @@
         "properties": {
           "portalOwnerId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "portalId": {
             "type": "integer",
@@ -60943,7 +60946,8 @@
         "properties": {
           "portalOwnerId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "portalId": {
             "type": "integer",
@@ -60965,7 +60969,8 @@
         "properties": {
           "portalOwnerId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "portalId": {
             "type": "integer",
