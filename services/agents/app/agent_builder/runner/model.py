@@ -105,15 +105,21 @@ class ModelResponse:
     skipped: list[dict[str, Any]] = field(default_factory=list)
     system_fingerprint: Optional[str] = None
     reasoning_tokens: int = 0
+    reasoning_effort: Optional[str] = None  # the effort this call was really sent with (request, else model, else provider default)
     retry_waits_s: list[float] = field(default_factory=list)  # seconds slept between attempts (429/5xx backoff, Retry-After)
     # Responses API: the output items to send back on the next call (reasoning items with encrypted content, function calls).
-    # Kept on the assistant message under ``_provider_items``; the chat client never sees them because only a Responses call sets them.
+    # Kept on the assistant message under ``_provider_items``; the chat client leaves every ``_`` key out of what it sends.
     provider_items: Optional[list[dict[str, Any]]] = None
+    # Chat API of a provider that takes the model's reasoning back (OpenRouter): ``{"model": ..., "fields": {...}}``, kept on the assistant
+    # message under ``_reasoning`` and sent back only to the same model. Never stored with the run.
+    reasoning: Optional[dict[str, Any]] = None
 
     def assistant_message(self) -> dict[str, Any]:
         msg: dict[str, Any] = {"role": "assistant", "content": self.content}
         if self.provider_items:
             msg["_provider_items"] = self.provider_items
+        if self.reasoning and self.tool_calls:  # a turn without a tool call (cut off, or plain text) has nothing to continue
+            msg["_reasoning"] = self.reasoning
         if self.tool_calls:
             msg["tool_calls"] = [
                 {"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}}
@@ -335,7 +341,8 @@ def _sent_chars(m: dict[str, Any]) -> int:
     """Characters of one message as it goes to the provider: an assistant turn with provider items (Responses API) is sent as those items."""
     if m.get("role") == "assistant" and m.get("_provider_items"):
         return _chars(m["_provider_items"])
-    return _chars({k: v for k, v in m.items() if not k.startswith("_")})
+    kept = _chars(m["_reasoning"].get("fields")) if m.get("_reasoning") else 0
+    return _chars({k: v for k, v in m.items() if not k.startswith("_")}) + kept
 
 
 def _sha12(value: Any) -> str:

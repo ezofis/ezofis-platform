@@ -446,6 +446,9 @@ def build_trace(steps: list[dict[str, Any]], detail: str, final_status: Optional
                     "fell_back": resp.get("fell_back"), "forced_final": req.get("forced_final"), "dropped_params": resp.get("dropped_params")}
             if req.get("stats"):
                 info["stats"] = req["stats"]  # request size numbers: input_chars, input_tokens_estimate, n_messages, tools, max_output_tokens, reasoning_effort
+            for key in ("reasoning_effort", "reasoning_tokens"):  # the effort really sent, and how much of tokens_out was thinking
+                if resp.get(key):
+                    info[key] = resp[key]
             if resp.get("skipped"):  # models that failed before the one that answered
                 info["skipped"] = resp["skipped"]
             if resp.get("status") == "failed":  # a call that failed for good: which models were tried, how, how often

@@ -3797,6 +3797,16 @@ vendor_validate</textarea>
         <label for="catModelVersion">model_version</label>
         <input type="text" id="catModelVersion" placeholder="2025-04-14" />
       </div>
+      <div>
+        <label for="catModelEffort">Thinking level</label>
+        <select id="catModelEffort">
+          <option value="">Default (OpenRouter models: low)</option>
+          <option value="none">None</option>
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+        </select>
+      </div>
       <div class="span-2">
         <button type="submit" class="btn-primary" id="catModelSaveBtn">Save model</button>
         <button type="button" class="btn-ghost" id="catModelResetBtn">Cancel</button>
@@ -11587,6 +11597,7 @@ function fillModelForm(model) {
   document.getElementById('catModelKey').value = '';
   document.getElementById('catModelVersionApi').value = model.api_version || '';
   document.getElementById('catModelVersion').value = model.model_version || '';
+  document.getElementById('catModelEffort').value = model.reasoning_effort || '';
   document.getElementById('catModelSaveBtn').textContent = 'Update model';
   showModelForm();
 }
@@ -11632,13 +11643,14 @@ document.getElementById('catalogModelForm').addEventListener('submit', async (e)
     api_version: document.getElementById('catModelVersionApi').value || null,
     region: document.getElementById('catModelRegion').value || null,
     model_version: document.getElementById('catModelVersion').value || null,
+    reasoning_effort: document.getElementById('catModelEffort').value || null,
     enabled: true,
   };
   const url = existingId ? ('/console/catalog/models/' + existingId) : '/console/catalog/models';
   const res = await fetch(url, {
     method: existingId ? 'PATCH' : 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(existingId ? { ...payload, slug: undefined } : payload),
+    body: JSON.stringify(existingId ? { ...payload, slug: undefined, clear_reasoning_effort: !payload.reasoning_effort } : payload),
   });
   const data = await readResponseJson(res);
   if (!res.ok) {

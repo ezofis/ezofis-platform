@@ -446,3 +446,10 @@ agents without tables or rule books only. Staff routes in `staff_setup.py`; cont
 
 A released agent is open to the client like its own agents: it can be listed, run, used in workflows, read and changed. A later release
 that finds the client's changes keeps them and waits as a draft (`tenant_edited`). Tests: `test_releases_unit.py` (no database), `test_releases_pg.py`.
+
+## Thinking (reasoning) of OpenRouter models
+
+For a model whose API base is `openrouter.ai` (`runner/openrouter.py`), every call sends a thinking level: the agent's `model.params.reasoning_effort`,
+else the "Thinking level" of the catalog model (console, Models), else `low`. Without one OpenRouter uses the model's own default, which is `high` for some
+models: slow, and long enough to be cut off. The model's reasoning is sent back with its tool calls in the next round, only to the same model, so it
+does not start over each time. It counts as input tokens and is never stored with the run; the trace shows `reasoning_effort` and `reasoning_tokens`.
