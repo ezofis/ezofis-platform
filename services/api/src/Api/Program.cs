@@ -161,6 +161,8 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Portals.IPortalRecords>(sp => sp
 builder.Services.AddScoped<SaaSApp.Api.Services.Portals.IPortalWorkflowLookup, SaaSApp.Api.Services.Portals.PortalWorkflowLookup>();
 builder.Services.AddScoped<IPortalLinkMailer, PortalLinkSmtpMailer>();
 builder.Services.AddScoped<IPortalLinkShareService, PortalLinkShareService>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Forms.IFormPublicLinkService, SaaSApp.Api.Services.Forms.FormPublicLinkService>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Forms.IFormVisitorSignIn, SaaSApp.Api.Services.Forms.FormVisitorSignIn>();
 builder.Services.AddScoped<IFolderCreationDraftService, FolderCreationDraftService>();
 builder.Services.AddScoped<IWorkflowRequestDraftService, WorkflowRequestDraftService>();
 builder.Services.AddScoped<IUserCreationDraftService, UserCreationDraftService>();

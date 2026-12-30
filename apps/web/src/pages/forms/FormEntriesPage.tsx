@@ -14,6 +14,10 @@ import formApi from '@/api/form/form'
 import userApi from '@/api/user'
 import { getRepositoryItemFacets } from '@/api/v6/folder/folder'
 import { formAccessQueryOptions } from '@/api/v6/formAccess'
+import {
+  type FormLinkSource,
+  formLinkSourcesQueryOptions,
+} from '@/api/v6/formLink'
 import { getUsers } from '@/api/v6/user'
 import {
   type SlaFormUsage,
@@ -42,6 +46,7 @@ import InputText from '@/components/base/inputs/InputText'
 import InputTextarea from '@/components/base/inputs/InputTextarea'
 import Menu from '@/components/base/menu/Menu'
 import MenuItem from '@/components/base/menu/MenuItem'
+import Drawer from '@/components/base/Drawer'
 import Modal from '@/components/base/Modal'
 import { DEFAULT_PAGE_SIZE } from '@/components/base/pagination/constants'
 import Pagination from '@/components/base/pagination/Pagination'
@@ -51,6 +56,9 @@ import showToast from '@/components/base/toast/showToast'
 import BarcodeScannerPanel from '@/components/common/barcode-scanner/BarcodeScannerPanel'
 import CustomFilter from '@/components/common/CustomFilter'
 import CalculatedFieldInput from '@/pages/form-builder/components/common/CalculatedFieldInput'
+import FormSharePanel, {
+  isShareFileField,
+} from '@/pages/form-builder/components/common/FormSharePanel'
 import {
   LegacyInlineFieldRenderer,
   RuntimeMatrixField,
@@ -112,6 +120,7 @@ import {
 } from '@/utils/filterUtils'
 import { formatTableCellValue } from '@/utils/formatTableCellValue'
 import { isAdminRole } from '@/utils/sessionPermissions'
+import EntryFileButton, { entryFileOf } from './components/EntryFileButton'
 import FormEntryTableField from './components/FormEntryTableField'
 import GenericFormImportModal from './components/GenericFormImportModal'
 import RestoreEntriesDialog, {
@@ -1509,6 +1518,16 @@ const loadEntryPages = async (formId: string, pageSize = 500) => {
   return all
 }
 
+const NO_SOURCES: Record<string, FormLinkSource> = {}
+
+const linkSourceOf = (
+  sources: Record<string, FormLinkSource>,
+  entryId: unknown,
+): FormLinkSource | undefined => {
+  const id = String(entryId ?? '')
+  return sources[id.toLowerCase()] || sources[id]
+}
+
 const FormEntriesPage = () => {
   const { t } = useLingui()
   const { formId } = useParams({ strict: false }) as any
@@ -1534,14 +1553,14 @@ const FormEntriesPage = () => {
   // Master-form access lists: View Only users can't add/change entries and only the
   // creator and Coordinators can edit the form. Hidden while loading; open if the check fails.
   const formAccessQuery = useQuery(formAccessQueryOptions(String(formId || '')))
-  const canAddEntries = formAccessQuery.isSuccess
-    ? formAccessQuery.data.canAddEntries
-    : formAccessQuery.isError
+  // Entries sent through the form's shared link or embed code (entry id → how, and who).
+  const { data: linkSources = NO_SOURCES, isLoading: isSourcesLoading } =
+    useQuery(formLinkSourcesQueryOptions(String(formId || '')))
+  const [isShareOpen, setIsShareOpen] = useState(false)
   const canEditForm = formAccessQuery.isSuccess
     ? formAccessQuery.data.canEditForm
     : formAccessQuery.isError
-  const canPermanentlyDelete =
-    isAdminRole(authUserStore((state) => state.session?.role)) && canAddEntries
+  const isAdmin = isAdminRole(authUserStore((state) => state.session?.role))
 
   // Pagination states
   const [page, setPage] = useState(1)
@@ -1687,11 +1706,28 @@ const FormEntriesPage = () => {
   )
     .trim()
     .toUpperCase()
-  // A workflow form's submissions are requests, not entries; the Forms list
-  // hides the link, but the URL can still be opened directly.
-  const isWorkflowForm = formType === 'WORKFLOW'
+  // A workflow (or Extra) form's submissions are requests, kept in the same table as its
+  // entries. Only what came through the shared link is an entry here, and it is
+  // view only, so nothing on this page can change a request.
+  const isWorkflowForm = ['EXTRA', 'WORKFLOW'].includes(formType)
+  const hasLinkEntries = Object.keys(linkSources).length > 0
   const canLoadEntries =
-    !!formId && !isLoading && !isDraftForm && !isWorkflowForm
+    !!formId &&
+    !isLoading &&
+    !isDraftForm &&
+    (!isWorkflowForm || hasLinkEntries)
+  const canAddEntries =
+    !isWorkflowForm &&
+    (formAccessQuery.isSuccess
+      ? formAccessQuery.data.canAddEntries
+      : formAccessQuery.isError)
+  const canPermanentlyDelete = isAdmin && canAddEntries
+  const isShownEntry = useCallback(
+    (entry: any) =>
+      !entry.isDeleted &&
+      (!isWorkflowForm || Boolean(linkSourceOf(linkSources, entry.entryId))),
+    [isWorkflowForm, linkSources],
+  )
 
   const panels = useMemo(
     () => normalizedFormJson.panels || [],
@@ -1868,8 +1904,8 @@ const FormEntriesPage = () => {
   // page, so the file is not limited to what is on screen (or the first 500).
   const loadAllEntriesForExport = useCallback(async () => {
     const all = await loadEntryPages(formId)
-    return all.map(parseFetchedEntry).filter((entry: any) => !entry.isDeleted)
-  }, [formId])
+    return all.map(parseFetchedEntry).filter(isShownEntry)
+  }, [formId, isShownEntry])
 
   // Excel export: one extra sheet per table field, named after the field
   // (cut to Excel's 31 characters), with every table row of every exported
@@ -1942,11 +1978,9 @@ const FormEntriesPage = () => {
   // Synchronize fetched entries from backend with component state
   useEffect(() => {
     if (fetchedEntries && Array.isArray(fetchedEntries)) {
-      setEntries(
-        fetchedEntries.map(parseFetchedEntry).filter((e: any) => !e.isDeleted),
-      )
+      setEntries(fetchedEntries.map(parseFetchedEntry).filter(isShownEntry))
     }
-  }, [fetchedEntries])
+  }, [fetchedEntries, isShownEntry])
 
   // Soft-deleted entries. Loaded with the page so the Trash tab can show its
   // count and "restore all" knows how many there are.
@@ -1956,7 +1990,7 @@ const FormEntriesPage = () => {
     isFetching: isTrashFetching,
     refetch: refetchTrashEntries,
   } = useQuery({
-    enabled: canLoadEntries,
+    enabled: canLoadEntries && !isWorkflowForm,
     queryKey: ['forms', 'entries', formId, 'trash'],
     queryFn: async () => {
       const { data, error } = await formApi.searchFormEntries(
@@ -2465,6 +2499,10 @@ const FormEntriesPage = () => {
             return <Badge color={badgeColor} label={statusStr} />
           }
 
+          // A file sent with the entry opens from its folder.
+          const file = entryFileOf(val)
+          if (file) return <EntryFileButton file={file} />
+
           // 2. Handle nested PO line items table inline expansion
           const resolvedType = resolveRuntimeFieldType(field)
           const isJsonTable = (() => {
@@ -2596,13 +2634,49 @@ const FormEntriesPage = () => {
         {resolveUserName(userId)}
       </span>
     )
+    const sourceOf = (row: any) => linkSourceOf(linkSources, row.entryId)
+    const cameFrom = (row: any) => sourceOf(row)?.via
+    const cameFromLabel = (row: any) => {
+      const via = cameFrom(row)
+      if (via === 'Embedded') return t`Embedded`
+      if (via === 'Link') return t`Shared link`
+      return t`In the app`
+    }
     colList.push(
       {
         id: 'createdBy',
         label: t`Created By`,
         size: 180,
-        exportValue: (row: any) => resolveUserName(row.createdBy),
-        renderCell: (row: any) => userCell(row.createdBy),
+        exportValue: (row: any) =>
+          cameFrom(row)
+            ? sourceOf(row)?.email || t`Not signed in`
+            : resolveUserName(row.createdBy),
+        renderCell: (row: any) =>
+          cameFrom(row) ? (
+            <span className='text-gray-10'>
+              {sourceOf(row)?.email || t`Not signed in`}
+            </span>
+          ) : (
+            userCell(row.createdBy)
+          ),
+      },
+      {
+        exportValue: cameFromLabel,
+        id: 'cameFrom',
+        label: t`Came from`,
+        size: 140,
+        renderCell: (row: any) => (
+          <Badge
+            label={cameFromLabel(row)}
+            color={
+              cameFrom(row) === 'Embedded'
+                ? 'cyan'
+                : cameFrom(row)
+                  ? 'purple'
+                  : 'gray'
+            }
+          />
+        ),
       },
       {
         id: 'createdAt',
@@ -2614,7 +2688,13 @@ const FormEntriesPage = () => {
         id: 'modifiedBy',
         label: t`Modified By`,
         size: 180,
-        renderCell: (row: any) => userCell(row.modifiedBy),
+        // Saved as the form's owner; "-" until someone here really changes it.
+        renderCell: (row: any) =>
+          cameFrom(row) && row.modifiedAt === row.createdAt ? (
+            <span className='text-gray-10'>-</span>
+          ) : (
+            userCell(row.modifiedBy)
+          ),
       },
       {
         id: 'modifiedAt',
@@ -2701,6 +2781,7 @@ const FormEntriesPage = () => {
     t,
     isSlaFormPage,
     slaUsage,
+    linkSources,
   ])
 
   // Initialize selected columns (all columns visible by default)
@@ -2870,7 +2951,7 @@ const FormEntriesPage = () => {
     )
   }
 
-  if (isWorkflowForm) {
+  if (isWorkflowForm && !isSourcesLoading && !hasLinkEntries) {
     return (
       <div className='flex h-full flex-col items-center justify-center bg-surface-muted/20 p-8'>
         <div className='mb-4 flex size-14 items-center justify-center rounded-2xl border border-blue-3 bg-blue-2 text-blue-11'>
@@ -2880,7 +2961,7 @@ const FormEntriesPage = () => {
           {formName || t`Workflow form`}
         </h3>
         <p className='mt-1 max-w-[360px] text-center text-13 text-gray-10'>
-          {t`This form is used by a workflow, so what people submit with it are requests, not records. Open them from Workflows.`}
+          {t`Nobody has sent this form from its shared link yet. What people submit in a workflow are requests: open those from Workflows.`}
         </p>
         <div className='mt-6 flex items-center gap-3'>
           <Button
@@ -3176,6 +3257,10 @@ const FormEntriesPage = () => {
                           const isReadOnly =
                             !canAddEntries ||
                             (state ? state.disabled : isFieldReadOnly(field))
+                          // A sent file can still be opened when the entry is view only.
+                          const entryFile = entryFileOf(val)
+                          const isLocked =
+                            isReadOnly && type !== 'CALCULATED' && !entryFile
                           const colSpan = getColumnSpan(
                             field.settings?.general?.size,
                           )
@@ -3192,19 +3277,13 @@ const FormEntriesPage = () => {
                           return (
                             <div
                               aria-disabled={isReadOnly || undefined}
+                              inert={isLocked || undefined}
                               key={field.id}
                               className={cn(
                                 'flex flex-col justify-start',
                                 colSpan,
-                                isReadOnly &&
-                                  type !== 'CALCULATED' &&
-                                  'opacity-60 select-none',
+                                isLocked && 'opacity-60 select-none',
                               )}
-                              inert={
-                                isReadOnly && type !== 'CALCULATED'
-                                  ? true
-                                  : undefined
-                              }
                             >
                               {/* Label / Required Indicators (rendered internally for table fields) */}
                               {!isTableType && !isFieldLabelHidden(field) && (
@@ -3498,6 +3577,10 @@ const FormEntriesPage = () => {
                                     }}
                                   />
                                 </FormEntriesSearchableInput>
+                              ) : entryFile ? (
+                                <div className='flex items-center rounded-lg border border-gray-3 bg-surface px-3 py-2'>
+                                  <EntryFileButton file={entryFile} />
+                                </div>
                               ) : type === 'FILE_UPLOAD' ||
                                 type === 'IMAGE_UPLOAD' ? (
                                 <div className='flex items-center justify-between rounded-xl border border-gray-2 bg-surface-muted/60 p-3.5'>
@@ -3677,18 +3760,30 @@ const FormEntriesPage = () => {
             onChange={(val) => setTabValue(val || 'Browse')}
           >
             <Tab label={t`Browse (${entries.length})`} value='Browse' />
-            <Tab
-              value='Trash'
-              label={
-                fetchedTrashEntries
-                  ? t`Trash (${trashEntries.length})`
-                  : t`Trash`
-              }
-            />
+            {!isWorkflowForm && (
+              <Tab
+                value='Trash'
+                label={
+                  fetchedTrashEntries
+                    ? t`Trash (${trashEntries.length})`
+                    : t`Trash`
+                }
+              />
+            )}
           </Tabs>
         </div>
 
         <div className='ml-auto flex items-center gap-2 py-2'>
+          {formAccessQuery.data?.canEditForm && !isSlaFormPage && (
+            <Button
+              color='gray'
+              icon='lucide:share-2'
+              label={t`Share link`}
+              size='sm'
+              variant='outline'
+              onClick={() => setIsShareOpen(true)}
+            />
+          )}
           {canAddEntries && (
             <>
               <Button
@@ -3961,6 +4056,23 @@ const FormEntriesPage = () => {
           </div>
         )}
       </Modal>
+      {formId && (
+        <Drawer
+          opened={isShareOpen}
+          width={440}
+          onClose={() => setIsShareOpen(false)}
+        >
+          <div className='h-[calc(100dvh-16px)]'>
+            <FormSharePanel
+              formId={String(formId)}
+              formName={formName}
+              hasFileFields={fields.some(isShareFileField)}
+              isPublished={!isDraftForm}
+              onClose={() => setIsShareOpen(false)}
+            />
+          </div>
+        </Drawer>
+      )}
     </div>
   )
 }
