@@ -145,3 +145,18 @@ export const isPortalOnlyStart = (settings: unknown): boolean => {
   const listed = [record.users, record.selectedUsers, record.selectedGroups]
   return !listed.some((list) => Array.isArray(list) && list.length > 0)
 }
+
+// A delegated or reassigned request carries its new holder's email on the row,
+// while the step still names the original people. Same fallback as the request
+// screen.
+export const isActivityUserEmail = (
+  raw: Record<string, unknown> | undefined,
+  userEmail?: string,
+): boolean => {
+  const assignee = String(raw?.activityUserEmail || '')
+    .trim()
+    .toLowerCase()
+  const email = (userEmail || '').trim().toLowerCase()
+  const angled = assignee.match(/<([^>]+)>/)
+  return !!email && (angled?.[1].trim() || assignee) === email
+}

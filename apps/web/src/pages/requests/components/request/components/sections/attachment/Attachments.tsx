@@ -39,6 +39,8 @@ type Props = {
   selectedChecklistName?: string | null
   selectedItem?: any
   showRelatedFinder?: boolean
+  /** Section heading, shown on the same row as the Upload button. */
+  title?: string
   transactionId?: number | string
   workflowId?: number | string
   onAttachmentsChanged?: () => void
@@ -268,6 +270,7 @@ export default function Attachments({
   selectedItem,
   // Hidden for now; pass showRelatedFinder={true} to restore Find related documents.
   showRelatedFinder = false,
+  title,
   workflowId,
   onAttachmentsChanged,
   onClose,
@@ -801,18 +804,21 @@ export default function Attachments({
           />
         ) : null}
 
-        {canUpload && !isLoading && !onClose && (
-          <div className='mb-3 flex shrink-0 justify-end'>
-            <Button
-              data-view-only={trialViewOnly || undefined}
-              disabled={isUploading || trialViewOnly}
-              icon='tabler:upload'
-              label={isUploading ? t`Uploading...` : t`Upload`}
-              loading={isUploading}
-              size='sm'
-              type='button'
-              onClick={() => fileInputRef.current?.click()}
-            />
+        {!onClose && (title || (canUpload && !isLoading)) && (
+          <div className='mb-3 flex shrink-0 items-center justify-between gap-3'>
+            <div className='text-15 font-semibold text-gray-13'>{title}</div>
+            {canUpload && !isLoading && (
+              <Button
+                data-view-only={trialViewOnly || undefined}
+                disabled={isUploading || trialViewOnly}
+                icon='tabler:upload'
+                label={isUploading ? t`Uploading...` : t`Upload`}
+                loading={isUploading}
+                size='sm'
+                type='button'
+                onClick={() => fileInputRef.current?.click()}
+              />
+            )}
           </div>
         )}
 

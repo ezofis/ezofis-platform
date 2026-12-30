@@ -641,6 +641,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     content = (
       <PortalDetail
         submission={selectedSubmission}
+        userEmail={session.username}
         userId={session.userId}
         onChromeChange={handleDetailChromeChange}
         onCountsChange={handleSectionCountsChange}

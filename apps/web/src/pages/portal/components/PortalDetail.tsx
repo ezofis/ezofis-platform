@@ -36,6 +36,7 @@ import {
 import {
   assignedUserIdsForActivity,
   getWorkflowRuleActions,
+  isActivityUserEmail,
   isAssignedToUser,
 } from '../helpers/portalWorkflowAccess'
 import PortalActivity from './PortalActivity'
@@ -52,6 +53,7 @@ type PortalDetailChrome = {
 
 type PortalDetailProps = {
   submission: PortalSubmission
+  userEmail?: string
   userId?: string
   onChromeChange?: (chrome: PortalDetailChrome | null) => void
   onCountsChange?: (counts: { attachments: number; comments: number }) => void
@@ -62,6 +64,7 @@ type PortalDetailProps = {
 
 export default function PortalDetail({
   submission,
+  userEmail,
   userId,
   onChromeChange,
   onCountsChange,
@@ -204,7 +207,8 @@ export default function PortalDetail({
   )
   const canAct =
     isInbox &&
-    isAssignedToUser(assignedUserIds, userId) &&
+    (isAssignedToUser(assignedUserIds, userId) ||
+      isActivityUserEmail(submission.raw, userEmail)) &&
     ruleActions.length > 0
 
   const allFieldIds = useMemo(() => {
@@ -487,9 +491,6 @@ export default function PortalDetail({
           className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-6 shadow-sm transition-shadow sm:px-8 sm:py-7'
           id={PORTAL_SECTION_ATTACHMENTS}
         >
-          <div className='mb-4 text-15 font-semibold text-gray-13'>
-            {t`Attachments`}
-          </div>
           <Attachments
             canUpload={isInbox}
             formModel={formModel}
@@ -497,6 +498,7 @@ export default function PortalDetail({
             repositoryId={resolvedRepositoryId}
             selectedItem={submission.raw}
             showRelatedFinder={false}
+            title={t`Attachments`}
             workflowId={submission.workflowId}
             enabled
             onAttachmentsChanged={() => void refetchAttachments()}
