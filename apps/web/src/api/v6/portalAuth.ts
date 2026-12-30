@@ -20,6 +20,8 @@ export type PortalMasterLoginResponse = {
 
 type PortalLoginIds = {
   portalId: number
+  // Sent by a portal that opens only by its secure link
+  portalKey?: string
   portalOwnerId?: string
   tenantId: string
 }
@@ -57,6 +59,7 @@ export const portalMasterLogin = (
     {
       password,
       portalId: ids.portalId,
+      portalKey: ids.portalKey,
       portalOwnerId: ids.portalOwnerId,
       username,
     },
@@ -67,7 +70,12 @@ export const portalMasterSendOtp = (ids: PortalLoginIds, username: string) =>
   post<unknown>(
     '/portal-auth/master-login/otp/send',
     ids.tenantId,
-    { portalId: ids.portalId, portalOwnerId: ids.portalOwnerId, username },
+    {
+      portalId: ids.portalId,
+      portalKey: ids.portalKey,
+      portalOwnerId: ids.portalOwnerId,
+      username,
+    },
     'Failed to send OTP. Please try again.',
   )
 
@@ -76,7 +84,12 @@ export const portalEmailSendOtp = (ids: PortalLoginIds, email: string) =>
   post<unknown>(
     '/portal-auth/email-otp/send',
     ids.tenantId,
-    { email, portalId: ids.portalId, portalOwnerId: ids.portalOwnerId },
+    {
+      email,
+      portalId: ids.portalId,
+      portalKey: ids.portalKey,
+      portalOwnerId: ids.portalOwnerId,
+    },
     'Failed to send OTP. Please try again.',
   )
 
@@ -88,7 +101,13 @@ export const portalEmailVerifyOtp = (
   post<PortalMasterLoginResponse>(
     '/portal-auth/email-otp/verify',
     ids.tenantId,
-    { email, otp, portalId: ids.portalId, portalOwnerId: ids.portalOwnerId },
+    {
+      email,
+      otp,
+      portalId: ids.portalId,
+      portalKey: ids.portalKey,
+      portalOwnerId: ids.portalOwnerId,
+    },
     'Invalid or expired code.',
   )
 
@@ -103,6 +122,7 @@ export const portalMasterVerifyOtp = (
     {
       otp,
       portalId: ids.portalId,
+      portalKey: ids.portalKey,
       portalOwnerId: ids.portalOwnerId,
       username,
     },

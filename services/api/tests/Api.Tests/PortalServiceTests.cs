@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using SaaSApp.Api.Controllers;
+using SaaSApp.Api.Services;
 using SaaSApp.Api.Services.Portals;
 using SaaSApp.Security;
 
@@ -66,7 +67,7 @@ public sealed class PortalServiceTests
     public async Task A_new_portal_is_a_draft_that_the_public_cannot_see_until_published()
     {
         var service = Service();
-        var created = await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Vendors" }, default);
+        var created = await OldPortalAsync(service, new PortalCreateRequest { Name = "Vendors" });
         var id = Id(created);
 
         Assert.Equal("draft", (string)created["portal"]!["state"]!);
@@ -96,7 +97,7 @@ public sealed class PortalServiceTests
     public async Task A_link_needs_no_owner_unless_two_owners_have_the_number()
     {
         var service = Service();
-        var id = Id(await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Open" }, default));
+        var id = Id(await OldPortalAsync(service, new PortalCreateRequest { Name = "Open" }));
         var url = (string)(await service.PreviewLinkAsync(Actor, id, default))["url"]!;
         var token = url[(url.IndexOf("&preview=", StringComparison.Ordinal) + 9)..];
 
@@ -118,7 +119,7 @@ public sealed class PortalServiceTests
     public async Task A_preview_link_shows_a_draft_for_an_hour_and_no_longer()
     {
         var service = Service();
-        var id = Id(await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Draft" }, default));
+        var id = Id(await OldPortalAsync(service, new PortalCreateRequest { Name = "Draft" }));
         var url = (string)(await service.PreviewLinkAsync(Actor, id, default))["url"]!;
         var token = url[(url.IndexOf("&preview=", StringComparison.Ordinal) + 9)..];
 
@@ -247,10 +248,62 @@ public sealed class PortalServiceTests
         var updated = await service.UpdateAsync(Actor, Id(created), Tag(created), new PortalUpdateRequest { Record = foreign.DeepClone().AsObject() }, default);
         await service.PublishAsync(Actor, Id(created), Tag(updated), true, _workflows, default);
 
-        var seen = await service.GetPublicAsync(Tenant, Me, 1, null, default);
+        var seen = await service.GetPublicByKeyAsync(Id(created), null, default);
 
         var settings = JsonNode.Parse((string)seen!["record"]!["settingsJson"]!)!;
         Assert.Equal(Tenant.ToString(), (string)settings["tenantId"]!);
+    }
+
+    [Fact]
+    public async Task A_new_portal_opens_by_its_key_and_not_by_its_number()
+    {
+        var service = Service();
+        var created = await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Vendors" }, default);
+        var id = Id(created);
+        await service.PublishAsync(Actor, id, Tag(created), true, _workflows, default);
+
+        Assert.Equal($"https://web.example.com/portals/{id}", (string)created["url"]!);
+        Assert.NotNull(await service.GetPublicByKeyAsync(id, null, default));
+        Assert.Null(await service.GetPublicByKeyAsync(Guid.NewGuid(), null, default));
+        Assert.Null(await service.GetPublicAsync(Tenant, Me, 1, null, default));
+        Assert.Null(await service.GetPublicAsync(Tenant, null, 1, null, default));
+        Assert.Equal(id, await service.RequiredKeyAsync(Tenant, Me, 1));
+    }
+
+    [Fact]
+    public async Task A_draft_opens_by_key_only_with_a_preview_token()
+    {
+        var service = Service();
+        var id = Id(await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Draft" }, default));
+        var url = (string)(await service.PreviewLinkAsync(Actor, id, default))["url"]!;
+
+        Assert.StartsWith($"https://web.example.com/portals/{id}?preview=", url);
+        Assert.Null(await service.GetPublicByKeyAsync(id, null, default));
+        Assert.NotNull(await service.GetPublicByKeyAsync(id, url[(url.IndexOf("preview=", StringComparison.Ordinal) + 8)..], default));
+    }
+
+    [Fact]
+    public async Task A_new_portal_cannot_be_signed_in_to_by_its_number()
+    {
+        var service = Service();
+        var id = Id(await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Vendors", Audience = "public" }, default));
+        await service.PublishAsync(Actor, id, _store.Rows.Single().ETag, true, _workflows, default);
+        // The key is checked before anything else is used, so the other services are never reached.
+        var login = new PortalMasterLoginService(service, null!, null!, null!, null!, null!, null!);
+
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => login.SendEmailOtpAsync(Tenant, Guid.Empty, 1, "v@example.com"));
+        Assert.Equal("Portal not found.", refused.Message);
+        await Assert.ThrowsAsync<ArgumentException>(() => login.SendEmailOtpAsync(Tenant, Me, 1, "v@example.com", Guid.NewGuid()));
+        Assert.Equal(Me, await service.FindOwnerByKeyAsync(Tenant, id, 1));
+        Assert.Null(await service.FindOwnerByKeyAsync(Guid.NewGuid(), id, 1));
+    }
+
+    /// <summary>A portal as made before the secure link: its number still opens it.</summary>
+    private async Task<JsonObject> OldPortalAsync(PortalService service, PortalCreateRequest request)
+    {
+        var id = Id(await service.CreateAsync(Actor, request, default));
+        return await service.UpdateAsync(Actor, id, _store.Rows.Single(r => r.PortalId == id).ETag,
+            new PortalUpdateRequest { Record = new JsonObject { ["secureLink"] = false } }, default);
     }
 
     private static Guid Id(JsonObject answer) => Guid.Parse((string)answer["portal"]!["portal_id"]!);
@@ -289,6 +342,9 @@ public sealed class PortalServiceTests
 
         public Task<PortalRow?> GetAsync(Guid tenantId, Guid portalId, CancellationToken cancellationToken) =>
             Task.FromResult(Rows.FirstOrDefault(r => r.TenantId == tenantId && r.PortalId == portalId));
+
+        public Task<PortalRow?> FindByKeyAsync(Guid portalId, CancellationToken cancellationToken) =>
+            Task.FromResult(Rows.FirstOrDefault(r => r.PortalId == portalId));
 
         public Task<PortalRow> InsertAsync(PortalRow row, Func<long, string> recordFor, CancellationToken cancellationToken)
         {

@@ -148,6 +148,12 @@ public sealed class PortalLinkShareTests
         public Task<Guid?> FindOwnerAsync(Guid tenantId, long number, CancellationToken cancellationToken = default) =>
             Task.FromResult<Guid?>(tenantId == Tenant ? Me : null);
 
+        public Task<Guid?> FindOwnerByKeyAsync(Guid tenantId, Guid key, long number, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Guid?>(null);
+
+        public Task<Guid?> RequiredKeyAsync(Guid tenantId, Guid ownerUserId, long number, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Guid?>(null);
+
         public Task<IReadOnlyList<string>> GetTenantJsonAsync(Guid tenantId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<string>>([]);
     }

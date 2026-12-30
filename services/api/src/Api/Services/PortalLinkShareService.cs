@@ -106,7 +106,8 @@ public sealed class PortalLinkShareService : IPortalLinkShareService
 
         // The owner is only named in the link when the number alone does not find this portal.
         var findable = await _portalJson.FindOwnerAsync(request.TenantId, request.PortalId, cancellationToken) == request.UserId;
-        var link = BuildLink(request.PortalId, request.TenantId, findable ? null : request.UserId);
+        var key = await _portalJson.RequiredKeyAsync(request.TenantId, request.UserId, request.PortalId, cancellationToken);
+        var link = BuildLink(request.PortalId, request.TenantId, findable ? null : request.UserId, key);
         var subject = $"Submit your request on {SingleLine(portalName)}";
         var body = BuildBody(portalName, link, message, request.SenderName);
 
@@ -132,11 +133,13 @@ public sealed class PortalLinkShareService : IPortalLinkShareService
         return new PortalLinkShareResult(sent, failed);
     }
 
-    internal string BuildLink(long portalId, Guid tenantId, Guid? userId)
+    internal string BuildLink(long portalId, Guid tenantId, Guid? userId, Guid? key = null)
     {
         var baseUrl = _configuration["RepositoryShare:FrontendBaseUrl"]?.Trim().TrimEnd('/');
         if (string.IsNullOrEmpty(baseUrl))
             baseUrl = "https://cloud.ezofis.com";
+        if (key is not null)
+            return $"{baseUrl}/portals/{key}";
         var url = $"{baseUrl}/portals/{portalId}?tenantId={tenantId}";
         return userId is null ? url : $"{url}&userId={userId}";
     }

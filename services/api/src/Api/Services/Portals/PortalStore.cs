@@ -157,6 +157,17 @@ public sealed class PortalStore : IPortalStore
         return await reader.ReadAsync(cancellationToken) ? Read(reader) : null;
     }
 
+    public async Task<PortalRow?> FindByKeyAsync(Guid portalId, CancellationToken cancellationToken)
+    {
+        await EnsureSchemaAsync(cancellationToken);
+        await using var conn = await OpenAsync(cancellationToken);
+        await using var cmd = Command(conn,
+            $"SELECT {Columns} FROM portal.portals WHERE portal_id = @p AND deleted_at IS NULL",
+            ("p", portalId));
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+        return await reader.ReadAsync(cancellationToken) ? Read(reader) : null;
+    }
+
     public async Task<PortalRow> InsertAsync(PortalRow row, Func<long, string> recordFor, CancellationToken cancellationToken)
     {
         await EnsureSchemaAsync(cancellationToken);

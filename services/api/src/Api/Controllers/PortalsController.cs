@@ -37,13 +37,15 @@ public sealed class PortalsController : ControllerBase
     [HttpGet("page-kinds")]
     public IActionResult PageKinds() => Ok(PortalService.PageKinds());
 
-    /// <summary>One published portal, without sign-in: the public page reads it with the ids in the portal link.</summary>
+    /// <summary>One published portal, without sign-in: the public page reads it with the key (or the ids) in the portal link.</summary>
     [HttpGet("public")]
     [AllowAnonymous]
     public async Task<IActionResult> Public([FromQuery] Guid tenantId, [FromQuery] Guid? userId, [FromQuery] long portalId,
-        [FromQuery] string? preview, CancellationToken ct)
+        [FromQuery] string? preview, [FromQuery] Guid? key, CancellationToken ct)
     {
-        var portal = await _portals.GetPublicAsync(tenantId, userId, portalId, preview, ct);
+        var portal = key is { } given
+            ? await _portals.GetPublicByKeyAsync(given, preview, ct)
+            : await _portals.GetPublicAsync(tenantId, userId, portalId, preview, ct);
         return portal == null ? NotFound(new { error = "not_found", message = "Portal not found." }) : Ok(portal);
     }
 

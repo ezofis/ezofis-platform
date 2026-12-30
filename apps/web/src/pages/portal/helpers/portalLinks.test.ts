@@ -32,6 +32,18 @@ describe('portalLinksForWorkflow', () => {
     )
   })
 
+  it('gives a secure portal its key link, without the tenant', () => {
+    const key = '6f1c2a9e-4b7d-4c1a-9a53-2f0d8e7b5c41'
+    const secure = {
+      ...portal(1, ['10']),
+      url: `https://x.example.com/portals/${key}`,
+    }
+
+    const [link] = portalLinksForWorkflow([secure], 10, ids)
+
+    expect(link.url.endsWith(`/portals/${key}`)).toBe(true)
+  })
+
   it('returns nothing without a workflow id', () => {
     expect(portalLinksForWorkflow([portal(5, ['10'])], undefined, ids)).toEqual(
       [],
