@@ -185,13 +185,25 @@ const FormSharePanel = ({
         ) : query.isLoading ? (
           <p className='text-13 text-gray-10'>{t`Loading…`}</p>
         ) : query.isError || !link ? (
-          <Alert
-            variant='red'
-            text={formLinkError(
-              query.error,
-              t`The link settings could not be loaded.`,
-            )}
-          />
+          <>
+            <Alert
+              variant='red'
+              text={formLinkError(
+                query.error,
+                t`The link settings could not be loaded.`,
+              )}
+            />
+            <Button
+              className='self-start'
+              color='gray'
+              icon='lucide:refresh-cw'
+              label={t`Try again`}
+              loading={query.isFetching}
+              size='md'
+              variant='outline'
+              onClick={() => void query.refetch()}
+            />
+          </>
         ) : (
           <>
             <SettingSwitchRow
