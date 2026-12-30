@@ -1,7 +1,8 @@
 """Cached-token weighting of token_budget, the raw ceiling, the review message and duplicate pure tool calls (scripted model, no real calls)."""
 from app.agent_builder.definition.schema import ModelParams
-from app.agent_builder.runner import tool_turn
-from app.agent_builder.runner.engine import PURE_TOOLS, _budget_exceeded, _dup_key, weighted_tokens
+from app.agent_builder.runner import text_turn, tool_turn
+from app.agent_builder.runner.engine import LIMIT_NOTE, PURE_TOOLS, _budget_exceeded, _dup_key, _near_token_limit, weighted_tokens
+from app.agent_builder.step_sentences import narrate
 from tests.agent_builder.runner_support import GOOD, MemoryRepo, definition, make_runner, submit
 
 INPUTS = {"ticket": {"subject": "Hello", "body": "Please quote 3 doors."}}
@@ -71,6 +72,48 @@ async def test_raw_ceiling_ends_a_run_that_is_mostly_cached():
     msg = env["review"]["errors"][0]["message"]
     assert "raw token ceiling 2000" in msg and "raw 2000" in msg and "cached input 1960" in msg
     assert fake.calls == 2
+
+
+def searches(n, tokens):
+    return [tool_turn(("calculate", {"expression": str(i)}), tokens=tokens) for i in range(n)]
+
+
+async def test_a_searching_model_must_submit_before_the_raw_ceiling():
+    script = searches(8, (90, 10, 80)) + [submit(GOOD, tokens=(90, 10, 80))]  # ceiling 1000 raw, 100 per call: two calls are kept free
+    env, fake, repo = await run(script, token_budget=500, cached_token_weight=0.01, max_tool_rounds=20)
+    assert env["status"] == "succeeded" and env["output"] == GOOD and fake.calls == 9
+    assert LIMIT_NOTE not in [m["content"] for m in fake.requests[7].messages]
+    last = fake.requests[8]
+    assert [t["function"]["name"] for t in last.tools] == ["submit_output"] and last.tool_choice.name == "submit_output"
+    assert last.messages[-1] == {"role": "user", "content": LIMIT_NOTE}
+    texts = [r["text"] for r in narrate(repo.steps[env["run_id"]])]
+    assert "Token limit almost reached: the agent had to submit what it had" in texts
+
+
+async def test_there_is_room_for_one_correction_and_the_note_is_sent_once():
+    script = searches(8, (90, 10, 80)) + [submit({"wrong": 1}, tokens=(90, 10, 80)), submit(GOOD, tokens=(90, 10, 80))]
+    env, fake, _ = await run(script, token_budget=500, cached_token_weight=0.01, max_tool_rounds=20)
+    assert env["status"] == "succeeded" and fake.calls == 10
+    assert [m["content"] for m in fake.requests[9].messages].count(LIMIT_NOTE) == 1
+
+
+async def test_near_the_limit_an_answer_in_text_still_ends_as_a_review_not_a_failure():
+    script = searches(8, (90, 10, 80)) + [text_turn("still thinking", tokens=(90, 10, 80))] * 2
+    env, fake, _ = await run(script, token_budget=500, cached_token_weight=0.01, max_tool_rounds=20)
+    assert env["status"] == "review" and env["review"]["reason"] == "token_budget_exceeded" and fake.calls == 10
+
+
+def test_near_limit_rule():
+    call = {"in": 90, "out": 10, "cached": 0}
+    p = ModelParams(token_budget=1000)
+    assert not _near_token_limit(p, {"in": 790, "out": 0, "cached": 0}, call) and _near_token_limit(p, {"in": 800, "out": 0, "cached": 0}, call)
+    small = ModelParams(token_budget=400)  # no 20 % for a correction: only the answer itself is kept free
+    assert not _near_token_limit(small, {"in": 299, "out": 0, "cached": 0}, call) and _near_token_limit(small, {"in": 300, "out": 0, "cached": 0}, call)
+    assert not _near_token_limit(ModelParams(), {"in": 10**9, "out": 0, "cached": 0}, call)  # no budget, no limit
+    # the real case: 900k raw ceiling, about 70k per call. It used to end after 18 calls without an answer.
+    ftl = ModelParams(token_budget=450_000, cached_token_weight=0.25)
+    big = {"in": 69_065, "out": 126, "cached": 64_448}
+    assert _near_token_limit(ftl, {"in": 787_808, "out": 10_530, "cached": 711_360}, big)
 
 
 def test_dup_key_is_canonical_and_only_for_pure_tools():
