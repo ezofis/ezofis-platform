@@ -28,7 +28,6 @@ import PortalBrandBar from './PortalBrandBar'
 type PortalLoginProps = {
   portal: PortalConfig
   /** Only in links of older portals that share a number; otherwise the server finds the owner. */
-  portalOwnerId?: string
   onAuthenticated: (user: PortalAuthUser) => void
 }
 
@@ -78,7 +77,6 @@ const userFromMasterLogin = (
 
 export default function PortalLogin({
   portal,
-  portalOwnerId,
   onAuthenticated,
 }: PortalLoginProps) {
   const { t } = useLingui()
@@ -163,15 +161,10 @@ export default function PortalLogin({
 
   // Master Login is checked on the server: the portal's master form, username
   // field and password field come from its saved settings, never from here.
-  const urlParams =
-    typeof window === 'undefined'
-      ? new URLSearchParams()
-      : new URLSearchParams(window.location.search)
   const masterIds = {
     portalId: portal.id,
     portalKey: portal.linkKey,
-    portalOwnerId: portalOwnerId || urlParams.get('userId') || undefined,
-    tenantId: portal.tenantId || urlParams.get('tenantId') || '',
+    tenantId: portal.tenantId || '',
   }
 
   // Email with OTP: the code is emailed to the visitor's own address and

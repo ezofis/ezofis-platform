@@ -20,9 +20,8 @@ export type PortalMasterLoginResponse = {
 
 type PortalLoginIds = {
   portalId: number
-  // Sent by a portal that opens only by its secure link
+  // The key in the portal's link; sign-in is refused without it
   portalKey?: string
-  portalOwnerId?: string
   tenantId: string
 }
 
@@ -60,7 +59,6 @@ export const portalMasterLogin = (
       password,
       portalId: ids.portalId,
       portalKey: ids.portalKey,
-      portalOwnerId: ids.portalOwnerId,
       username,
     },
     'Unable to sign in',
@@ -73,7 +71,6 @@ export const portalMasterSendOtp = (ids: PortalLoginIds, username: string) =>
     {
       portalId: ids.portalId,
       portalKey: ids.portalKey,
-      portalOwnerId: ids.portalOwnerId,
       username,
     },
     'Failed to send OTP. Please try again.',
@@ -88,7 +85,6 @@ export const portalEmailSendOtp = (ids: PortalLoginIds, email: string) =>
       email,
       portalId: ids.portalId,
       portalKey: ids.portalKey,
-      portalOwnerId: ids.portalOwnerId,
     },
     'Failed to send OTP. Please try again.',
   )
@@ -106,7 +102,6 @@ export const portalEmailVerifyOtp = (
       otp,
       portalId: ids.portalId,
       portalKey: ids.portalKey,
-      portalOwnerId: ids.portalOwnerId,
     },
     'Invalid or expired code.',
   )
@@ -123,7 +118,6 @@ export const portalMasterVerifyOtp = (
       otp,
       portalId: ids.portalId,
       portalKey: ids.portalKey,
-      portalOwnerId: ids.portalOwnerId,
       username,
     },
     'Invalid or expired code.',

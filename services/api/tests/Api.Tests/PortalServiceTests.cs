@@ -67,13 +67,13 @@ public sealed class PortalServiceTests
     public async Task A_new_portal_is_a_draft_that_the_public_cannot_see_until_published()
     {
         var service = Service();
-        var created = await OldPortalAsync(service, new PortalCreateRequest { Name = "Vendors" });
+        var created = await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Vendors" }, default);
         var id = Id(created);
 
         Assert.Equal("draft", (string)created["portal"]!["state"]!);
         Assert.Equal("public", (string)created["portal"]!["audience"]!);
-        Assert.Equal($"https://web.example.com/portals/1?tenantId={Tenant}", (string)created["url"]!);
-        Assert.Null(await service.GetPublicAsync(Tenant, Me, 1, null, default));
+        Assert.Equal($"https://web.example.com/portals/{id}", (string)created["url"]!);
+        Assert.Null(await service.GetPublicAsync(id, null, default));
         Assert.Null(await service.GetOwnerJsonAsync(Tenant, Me));
 
         var refused = await Assert.ThrowsAsync<PortalException>(() => service.PublishAsync(Actor, id, Tag(created), false, _workflows, default));
@@ -83,50 +83,30 @@ public sealed class PortalServiceTests
         var published = await service.PublishAsync(Actor, id, Tag(added), false, _workflows, default);
         Assert.True((bool)published["portal"]!["live"]!);
 
-        var seen = await service.GetPublicAsync(Tenant, Me, 1, null, default);
+        var seen = await service.GetPublicAsync(id, null, default);
         Assert.Equal("Vendors", (string)seen!["record"]!["name"]!);
         Assert.False(seen["record"]!.AsObject().ContainsKey("createdByEmail"));
         Assert.Contains(Workflow, (string)seen["record"]!["contentJson"]!);
-        Assert.Null(await service.GetPublicAsync(Guid.NewGuid(), Me, 1, null, default));
+        Assert.Null(await service.GetPublicAsync(Guid.NewGuid(), null, default));
 
         await service.UnpublishAsync(Actor, id, Tag(published), default);
-        Assert.Null(await service.GetPublicAsync(Tenant, Me, 1, null, default));
-    }
-
-    [Fact]
-    public async Task A_link_needs_no_owner_unless_two_owners_have_the_number()
-    {
-        var service = Service();
-        var id = Id(await OldPortalAsync(service, new PortalCreateRequest { Name = "Open" }));
-        var url = (string)(await service.PreviewLinkAsync(Actor, id, default))["url"]!;
-        var token = url[(url.IndexOf("&preview=", StringComparison.Ordinal) + 9)..];
-
-        Assert.DoesNotContain("userId=", url);
-        Assert.NotNull(await service.GetPublicAsync(Tenant, null, 1, token, default));
-        Assert.Equal(Me, await service.FindOwnerAsync(Tenant, 1));
-
-        // A second owner's portal with the same number, as older data can have.
-        var other = Guid.NewGuid();
-        _store.Add(_store.Rows[0] with { PortalId = Guid.NewGuid(), OwnerUserId = other, Slug = "other" });
-
-        Assert.Null(await service.FindOwnerAsync(Tenant, 1));
-        Assert.Null(await service.GetPublicAsync(Tenant, null, 1, token, default));
-        Assert.NotNull(await service.GetPublicAsync(Tenant, Me, 1, token, default));
-        Assert.Contains($"userId={Me}", (string)(await service.PreviewLinkAsync(Actor, id, default))["url"]!);
+        Assert.Null(await service.GetPublicAsync(id, null, default));
     }
 
     [Fact]
     public async Task A_preview_link_shows_a_draft_for_an_hour_and_no_longer()
     {
         var service = Service();
-        var id = Id(await OldPortalAsync(service, new PortalCreateRequest { Name = "Draft" }));
+        var id = Id(await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Draft" }, default));
         var url = (string)(await service.PreviewLinkAsync(Actor, id, default))["url"]!;
-        var token = url[(url.IndexOf("&preview=", StringComparison.Ordinal) + 9)..];
+        Assert.StartsWith($"https://web.example.com/portals/{id}?preview=", url);
+        var token = url[(url.IndexOf("preview=", StringComparison.Ordinal) + 8)..];
 
-        Assert.NotNull(await service.GetPublicAsync(Tenant, Me, 1, token, default));
-        Assert.Null(await service.GetPublicAsync(Tenant, Me, 1, token + "0", default));
+        Assert.Null(await service.GetPublicAsync(id, null, default));
+        Assert.NotNull(await service.GetPublicAsync(id, token, default));
+        Assert.Null(await service.GetPublicAsync(id, token + "0", default));
         _clock.Now = _clock.Now.AddMinutes(61);
-        Assert.Null(await service.GetPublicAsync(Tenant, Me, 1, token, default));
+        Assert.Null(await service.GetPublicAsync(id, token, default));
     }
 
     [Fact]
@@ -248,42 +228,14 @@ public sealed class PortalServiceTests
         var updated = await service.UpdateAsync(Actor, Id(created), Tag(created), new PortalUpdateRequest { Record = foreign.DeepClone().AsObject() }, default);
         await service.PublishAsync(Actor, Id(created), Tag(updated), true, _workflows, default);
 
-        var seen = await service.GetPublicByKeyAsync(Id(created), null, default);
+        var seen = await service.GetPublicAsync(Id(created), null, default);
 
         var settings = JsonNode.Parse((string)seen!["record"]!["settingsJson"]!)!;
         Assert.Equal(Tenant.ToString(), (string)settings["tenantId"]!);
     }
 
     [Fact]
-    public async Task A_new_portal_opens_by_its_key_and_not_by_its_number()
-    {
-        var service = Service();
-        var created = await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Vendors" }, default);
-        var id = Id(created);
-        await service.PublishAsync(Actor, id, Tag(created), true, _workflows, default);
-
-        Assert.Equal($"https://web.example.com/portals/{id}", (string)created["url"]!);
-        Assert.NotNull(await service.GetPublicByKeyAsync(id, null, default));
-        Assert.Null(await service.GetPublicByKeyAsync(Guid.NewGuid(), null, default));
-        Assert.Null(await service.GetPublicAsync(Tenant, Me, 1, null, default));
-        Assert.Null(await service.GetPublicAsync(Tenant, null, 1, null, default));
-        Assert.Equal(id, await service.RequiredKeyAsync(Tenant, Me, 1));
-    }
-
-    [Fact]
-    public async Task A_draft_opens_by_key_only_with_a_preview_token()
-    {
-        var service = Service();
-        var id = Id(await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Draft" }, default));
-        var url = (string)(await service.PreviewLinkAsync(Actor, id, default))["url"]!;
-
-        Assert.StartsWith($"https://web.example.com/portals/{id}?preview=", url);
-        Assert.Null(await service.GetPublicByKeyAsync(id, null, default));
-        Assert.NotNull(await service.GetPublicByKeyAsync(id, url[(url.IndexOf("preview=", StringComparison.Ordinal) + 8)..], default));
-    }
-
-    [Fact]
-    public async Task A_new_portal_cannot_be_signed_in_to_by_its_number()
+    public async Task A_portal_is_signed_in_to_only_with_its_key()
     {
         var service = Service();
         var id = Id(await service.CreateAsync(Actor, new PortalCreateRequest { Name = "Vendors", Audience = "public" }, default));
@@ -291,19 +243,12 @@ public sealed class PortalServiceTests
         // The key is checked before anything else is used, so the other services are never reached.
         var login = new PortalMasterLoginService(service, null!, null!, null!, null!, null!, null!);
 
-        var refused = await Assert.ThrowsAsync<ArgumentException>(() => login.SendEmailOtpAsync(Tenant, Guid.Empty, 1, "v@example.com"));
+        var refused = await Assert.ThrowsAsync<ArgumentException>(() => login.SendEmailOtpAsync(Tenant, 1, "v@example.com"));
         Assert.Equal("Portal not found.", refused.Message);
-        await Assert.ThrowsAsync<ArgumentException>(() => login.SendEmailOtpAsync(Tenant, Me, 1, "v@example.com", Guid.NewGuid()));
+        await Assert.ThrowsAsync<ArgumentException>(() => login.SendEmailOtpAsync(Tenant, 1, "v@example.com", Guid.NewGuid()));
         Assert.Equal(Me, await service.FindOwnerByKeyAsync(Tenant, id, 1));
         Assert.Null(await service.FindOwnerByKeyAsync(Guid.NewGuid(), id, 1));
-    }
-
-    /// <summary>A portal as made before the secure link: its number still opens it.</summary>
-    private async Task<JsonObject> OldPortalAsync(PortalService service, PortalCreateRequest request)
-    {
-        var id = Id(await service.CreateAsync(Actor, request, default));
-        return await service.UpdateAsync(Actor, id, _store.Rows.Single(r => r.PortalId == id).ETag,
-            new PortalUpdateRequest { Record = new JsonObject { ["secureLink"] = false } }, default);
+        Assert.Equal(id, await service.KeyOfAsync(Tenant, Me, 1));
     }
 
     private static Guid Id(JsonObject answer) => Guid.Parse((string)answer["portal"]!["portal_id"]!);
@@ -333,12 +278,6 @@ public sealed class PortalServiceTests
         public Task<IReadOnlyList<PortalRow>> ListAsync(Guid tenantId, Guid? ownerUserId, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<PortalRow>>(Rows.Where(r => r.TenantId == tenantId && (ownerUserId == null || r.OwnerUserId == ownerUserId))
                 .OrderByDescending(r => r.Number).ToList());
-
-        public Task<IReadOnlyList<Guid>> OwnersOfNumberAsync(Guid tenantId, long number, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<Guid>>(Rows.Where(r => r.TenantId == tenantId && r.Number == number).Select(r => r.OwnerUserId).ToList());
-
-        public Task<IReadOnlySet<long>> SharedNumbersAsync(Guid tenantId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlySet<long>>(Rows.Where(r => r.TenantId == tenantId).GroupBy(r => r.Number).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet());
 
         public Task<PortalRow?> GetAsync(Guid tenantId, Guid portalId, CancellationToken cancellationToken) =>
             Task.FromResult(Rows.FirstOrDefault(r => r.TenantId == tenantId && r.PortalId == portalId));

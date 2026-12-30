@@ -23912,30 +23912,14 @@
         "tags": [
           "Portals"
         ],
-        "summary": "One published portal, without sign-in: the public page reads it with the key (or the ids) in the portal link.",
+        "summary": "One published portal, without sign-in: the public page reads it with the key in the portal link.",
         "parameters": [
           {
-            "name": "tenantId",
+            "name": "key",
             "in": "query",
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
-          },
-          {
-            "name": "userId",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "portalId",
-            "in": "query",
-            "schema": {
-              "type": "integer",
-              "format": "int64"
             }
           },
           {
@@ -23943,14 +23927,6 @@
             "in": "query",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "name": "key",
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "format": "uuid"
             }
           },
           {
@@ -61373,11 +61349,6 @@
       "PortalEmailOtpSendRequest": {
         "type": "object",
         "properties": {
-          "portalOwnerId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
           "portalId": {
             "type": "integer",
             "format": "int32"
@@ -61397,11 +61368,6 @@
       "PortalEmailOtpVerifyRequest": {
         "type": "object",
         "properties": {
-          "portalOwnerId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
           "portalId": {
             "type": "integer",
             "format": "int32"
@@ -61491,11 +61457,6 @@
       "PortalMasterOtpSendRequest": {
         "type": "object",
         "properties": {
-          "portalOwnerId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
           "portalId": {
             "type": "integer",
             "format": "int32"
@@ -61515,11 +61476,6 @@
       "PortalMasterOtpVerifyRequest": {
         "type": "object",
         "properties": {
-          "portalOwnerId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
           "portalId": {
             "type": "integer",
             "format": "int32"
@@ -61543,11 +61499,6 @@
       "PortalMasterPasswordRequest": {
         "type": "object",
         "properties": {
-          "portalOwnerId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
           "portalId": {
             "type": "integer",
             "format": "int32"
