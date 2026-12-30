@@ -5813,8 +5813,8 @@ function UploadFeatureHighlight() {
       {
         color: 'text-primary-11 bg-primary-3',
         icon: 'tabler:sparkles',
-        sub: t`Industry-leading extraction accuracy and field precision`,
-        title: t`100% Accuracy`,
+        sub: t`Check the extracted fields before you save`,
+        title: t`Review and Correct`,
       },
       {
         color: 'text-green-11 bg-green-2',

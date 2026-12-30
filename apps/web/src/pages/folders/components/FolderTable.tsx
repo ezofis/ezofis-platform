@@ -191,7 +191,7 @@ const FULL_PANEL_FOLDER_HEIGHT = 'calc(100vh - 248px)'
 
 // Its own height, up to a share of the window: tall windows show more.
 const getSplitFolderBodyHeight = (folderCount: number) =>
-  `min(${Math.max(48, folderCount * 40 + 40)}px, max(260px, 40vh))`
+  `min(${Math.max(108, folderCount * 56 + 52)}px, max(260px, 40vh))`
 
 const EXPLORER_CELL_META = {
   className: 'align-middle',

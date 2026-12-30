@@ -121,6 +121,10 @@ const getStepConfig = (h: HistoryRow, _isStart: boolean) => {
     }
   }
 
+  if (safeLower(h.review).startsWith('reject')) {
+    return { bulletBg: 'text-red-9', icon: 'tabler:circle-x' }
+  }
+
   // Otherwise, if action is not equal to move, it represents completed status (green success)
   return {
     bulletBg: 'text-green-9',

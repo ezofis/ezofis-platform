@@ -83,7 +83,7 @@ const STEP_LOOKS: Record<
     description: 'Trigger manually by user',
     icon: 'lucide:user',
     iconColor: '#ec4899',
-    label: 'Manual User',
+    label: 'Human task',
     nodeType: 'trigger',
   },
   [NODE_TOOL_TYPE.OCR_AGENT]: {

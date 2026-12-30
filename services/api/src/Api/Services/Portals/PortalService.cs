@@ -41,6 +41,9 @@ public interface IPortalRecords
 {
     Task<string?> GetOwnerJsonAsync(Guid tenantId, Guid ownerUserId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<string>> GetTenantJsonAsync(Guid tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>The owner of the only portal with this number in the organization; null when none or several have it.</summary>
+    Task<Guid?> FindOwnerAsync(Guid tenantId, long number, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Portal building (design 9.3). Who may call is decided by the controller; every call is scoped to a tenant.</summary>
@@ -68,9 +71,10 @@ public sealed class PortalService : IPortalRecords
     {
         await _store.EnsureMigratedAsync(actor.TenantId, false, ct);
         var rows = await _store.ListAsync(actor.TenantId, mine ? actor.UserId : null, ct);
+        var shared = await SharedNumbersAsync(actor.TenantId, ct);
         var portals = new JsonArray();
         foreach (var row in rows)
-            portals.Add(Summary(row, includeRecord));
+            portals.Add(Summary(row, includeRecord, shared));
         return new JsonObject { ["portals"] = portals };
     }
 
@@ -78,13 +82,14 @@ public sealed class PortalService : IPortalRecords
     public async Task<JsonObject> LinksAsync(PortalActor actor, CancellationToken ct)
     {
         await _store.EnsureMigratedAsync(actor.TenantId, false, ct);
+        var shared = await SharedNumbersAsync(actor.TenantId, ct);
         var portals = new JsonArray();
         foreach (var row in (await _store.ListAsync(actor.TenantId, actor.UserId, ct)).Where(r => r.IsPublished))
         {
             var ids = new JsonArray();
             foreach (var id in WorkflowIds(ParseRecord(row)))
                 ids.Add(id);
-            portals.Add(new JsonObject { ["number"] = row.Number, ["name"] = NameOf(row), ["workflow_ids"] = ids });
+            portals.Add(new JsonObject { ["number"] = row.Number, ["name"] = NameOf(row), ["workflow_ids"] = ids, ["url"] = Url(row, shared.Contains(row.Number)) });
         }
 
         return new JsonObject { ["portals"] = portals };
@@ -93,7 +98,7 @@ public sealed class PortalService : IPortalRecords
     public async Task<JsonObject> GetAsync(PortalActor actor, Guid portalId, IPortalWorkflowLookup workflows, CancellationToken ct)
     {
         var row = await RequireAsync(actor.TenantId, portalId, ct);
-        var portal = Detail(row);
+        var portal = Detail(row, await SharedNumbersAsync(actor.TenantId, ct));
         portal["issues"] = await IssuesAsync(row, workflows, ct);
         return portal;
     }
@@ -164,7 +169,7 @@ public sealed class PortalService : IPortalRecords
             record["id"] = number;
             return record.ToJsonString();
         }, ct);
-        return Answer(stored);
+        return await AnswerAsync(stored, ct);
     }
 
     public async Task<JsonObject> UpdateAsync(PortalActor actor, Guid portalId, string? ifMatch, PortalUpdateRequest request, CancellationToken ct)
@@ -330,18 +335,21 @@ public sealed class PortalService : IPortalRecords
         var row = await RequireAsync(actor.TenantId, portalId, ct);
         var expires = _time.GetUtcNow().Add(PreviewFor);
         var token = $"{expires.ToUnixTimeSeconds()}.{Sign(row.TenantId, row.OwnerUserId, row.Number, expires.ToUnixTimeSeconds())}";
-        return new JsonObject { ["url"] = $"{Url(row)}&preview={token}", ["expires_at"] = expires.ToString("O") };
+        return new JsonObject { ["url"] = $"{Url(row, (await SharedNumbersAsync(actor.TenantId, ct)).Contains(row.Number))}&preview={token}", ["expires_at"] = expires.ToString("O") };
     }
 
     /// <summary>
     /// What the public portal page loads, without sign-in: one published portal (or a draft with a valid preview token).
     /// Who made or changed it is left out.
     /// </summary>
-    public async Task<JsonObject?> GetPublicAsync(Guid tenantId, Guid ownerUserId, long number, string? preview, CancellationToken ct)
+    public async Task<JsonObject?> GetPublicAsync(Guid tenantId, Guid? linkOwnerId, long number, string? preview, CancellationToken ct)
     {
-        if (tenantId == Guid.Empty || ownerUserId == Guid.Empty || number <= 0)
+        if (tenantId == Guid.Empty || number <= 0)
             return null;
         await _store.EnsureMigratedAsync(tenantId, false, ct);
+        var ownerUserId = linkOwnerId is { } given && given != Guid.Empty ? given : await FindOwnerAsync(tenantId, number, ct);
+        if (ownerUserId == null)
+            return null;
         var row = (await _store.ListAsync(tenantId, ownerUserId, ct)).FirstOrDefault(r => r.Number == number);
         if (row == null || (!row.IsPublished && !ValidPreview(row, preview)))
             return null;
@@ -384,6 +392,18 @@ public sealed class PortalService : IPortalRecords
     }
 
     // ------------------------------------------------------------------ records for sign-in, sharing and lookups
+
+    private Task<IReadOnlySet<long>> SharedNumbersAsync(Guid tenantId, CancellationToken ct) =>
+        _store.SharedNumbersAsync(tenantId, ct);
+
+    public async Task<Guid?> FindOwnerAsync(Guid tenantId, long number, CancellationToken cancellationToken = default)
+    {
+        if (tenantId == Guid.Empty || number <= 0)
+            return null;
+        await _store.EnsureMigratedAsync(tenantId, false, cancellationToken);
+        var owners = await _store.OwnersOfNumberAsync(tenantId, number, cancellationToken);
+        return owners.Count == 1 ? owners[0] : null;
+    }
 
     public async Task<string?> GetOwnerJsonAsync(Guid tenantId, Guid ownerUserId, CancellationToken cancellationToken = default)
     {
@@ -638,15 +658,16 @@ public sealed class PortalService : IPortalRecords
 
     private static string NameOf(PortalRow row) => PortalLegacy.Text(ParseRecord(row)["name"]);
 
-    private string Url(PortalRow row)
+    private string Url(PortalRow row, bool sharedNumber)
     {
         var baseUrl = _configuration["RepositoryShare:FrontendBaseUrl"]?.Trim().TrimEnd('/');
         if (string.IsNullOrEmpty(baseUrl))
             baseUrl = "https://cloud.ezofis.com";
-        return $"{baseUrl}/portals/{row.Number}?tenantId={row.TenantId}&userId={row.OwnerUserId}";
+        var url = $"{baseUrl}/portals/{row.Number}?tenantId={row.TenantId}";
+        return sharedNumber ? $"{url}&userId={row.OwnerUserId}" : url;
     }
 
-    private JsonObject Summary(PortalRow row, bool includeRecord)
+    private JsonObject Summary(PortalRow row, bool includeRecord, IReadOnlySet<long> shared)
     {
         var audience = AudienceOf(PortalLegacy.Embedded(ParseRecord(row), "settingsJson"));
         var summary = new JsonObject
@@ -660,7 +681,7 @@ public sealed class PortalService : IPortalRecords
             ["reach"] = Reach(audience),
             ["state"] = row.State,
             ["live"] = row.IsPublished,
-            ["url"] = Url(row),
+            ["url"] = Url(row, shared.Contains(row.Number)),
             ["etag"] = row.ETag,
         };
         if (includeRecord)
@@ -668,9 +689,9 @@ public sealed class PortalService : IPortalRecords
         return summary;
     }
 
-    private JsonObject Detail(PortalRow row)
+    private JsonObject Detail(PortalRow row, IReadOnlySet<long> shared)
     {
-        var portal = Summary(row, includeRecord: false);
+        var portal = Summary(row, includeRecord: false, shared);
         portal["theme"] = ShortTheme(PortalLegacy.Embedded(ParseRecord(row), "settingsJson")["branding"] as JsonObject);
         var pages = new JsonArray();
         foreach (var page in Pages(row))
@@ -704,16 +725,20 @@ public sealed class PortalService : IPortalRecords
     }
 
     /// <summary>What every change answers.</summary>
-    private JsonObject Answer(PortalRow row) => new()
+    private async Task<JsonObject> AnswerAsync(PortalRow row, CancellationToken ct)
     {
-        ["portal"] = Detail(row), ["etag"] = row.ETag, ["url"] = Url(row),
-    };
+        var shared = await SharedNumbersAsync(row.TenantId, ct);
+        return new JsonObject
+        {
+            ["portal"] = Detail(row, shared), ["etag"] = row.ETag, ["url"] = Url(row, shared.Contains(row.Number)),
+        };
+    }
 
     private async Task<JsonObject> SaveAsync(PortalRow row, CancellationToken ct)
     {
         if (!await _store.UpdateAsync(row, delete: false, ct))
             throw Stale();
-        return Answer(row with { Version = row.Version + 1 });
+        return await AnswerAsync(row with { Version = row.Version + 1 }, ct);
     }
 
     private async Task<PortalRow> RequireAsync(Guid tenantId, Guid portalId, CancellationToken ct)

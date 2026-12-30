@@ -5256,9 +5256,9 @@ const Overview = (props: any) => {
                 </div>
 
                 {!activeDetailView && (
-                  <div className='no-scrollbar sticky top-0 z-10 shrink-0 scrollbar-none overflow-x-auto border-b border-[var(--gray-3)] bg-surface px-4 pt-2'>
+                  <div className='no-scrollbar @container sticky top-0 z-10 shrink-0 scrollbar-none overflow-x-auto border-b border-[var(--gray-3)] bg-surface px-4 pt-2'>
                     <div className='flex items-center justify-between gap-4'>
-                      <div className='flex min-w-0 flex-wrap items-center gap-x-4 sm:gap-x-6 lg:gap-x-8'>
+                      <div className='flex min-w-0 flex-nowrap items-center gap-x-3 @xl:gap-x-6 @3xl:gap-x-8'>
                         {[
                           {
                             icon: FileText,
@@ -5296,7 +5296,7 @@ const Overview = (props: any) => {
                             )}
                             onClick={() => setActiveTab(tab.id)}
                           >
-                            <tab.icon className='h-4 w-4 shrink-0' />
+                            <tab.icon className='hidden h-4 w-4 shrink-0 @min-[30rem]:block' />
                             <span>{tab.label}</span>
                             {tab.id === 'attachments' &&
                               attachmentData?.length > 0 && (

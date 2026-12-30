@@ -833,7 +833,8 @@ export const loadSavedRepositoryDashboard = async (
 
   const schema = savedSchema.data?.schema || null
   response.schema = schema
-  if (!schema) {
+  // A stored prompt with nothing built yet has no data to fetch
+  if (!schema || (!schema.kpis?.length && !schema.charts?.length)) {
     return response
   }
 

@@ -44,7 +44,12 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
       : 0
   })
   const kindLabels = useStepKindLabels()
-  const kind = getStepKind(data)
+  // A person step with nothing before it is the start of the workflow
+  const isFirstStep = useStore(
+    (state) => !state.edges.some((edge) => edge.target === id),
+  )
+  const stepKind = getStepKind(data)
+  const kind = stepKind === 'human' && isFirstStep ? 'start' : stepKind
   const kindLine =
     (kind && kindLabels[kind]) ||
     (data.subLabel as string) ||

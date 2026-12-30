@@ -8,11 +8,13 @@ export type ApiPortal = {
   portal_id: string
   record: Record<string, unknown>
   state: 'draft' | 'published'
+  url?: string
 }
 
 export type ApiPortalLink = {
   name: string
   number: number
+  url?: string
   workflow_ids: string[]
 }
 
@@ -137,7 +139,12 @@ export const getPublicPortal = (
     {
       headers: ids.tenantId ? { 'X-Tenant-Id': ids.tenantId } : undefined,
       method: 'GET',
-      params: { portalId, preview, tenantId: ids.tenantId, userId: ids.userId },
+      params: {
+        portalId,
+        preview,
+        tenantId: ids.tenantId,
+        userId: ids.userId || undefined,
+      },
       url: `${PORTALS_URL}/public`,
     },
     'Failed to load the portal',

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addApprovalActions,
   blankWorkflowPayload,
-  isAccountsPayablePrompt,
+  initiateTypeFromPrompt, isAccountsPayablePrompt,
 } from './workflowDraft'
 
 const block = (id: string, type: string, label: string) => ({
@@ -82,5 +82,23 @@ describe('isAccountsPayablePrompt', () => {
   it('does not read "approval" as AP', () => {
     expect(isAccountsPayablePrompt('Leave approval')).toBe(false)
     expect(isAccountsPayablePrompt('AP invoice matching')).toBe(true)
+  })
+})
+
+describe('initiateTypeFromPrompt', () => {
+  it('starts from a document when the prompt asks for an upload', () => {
+    expect(
+      initiateTypeFromPrompt('Staff upload a contract, then legal approves'),
+    ).toBe('DOCUMENT')
+    expect(initiateTypeFromPrompt('Upload the document and fill a form')).toBe(
+      'DOCUMENT_FORM',
+    )
+  })
+
+  it('keeps the old choice otherwise', () => {
+    expect(initiateTypeFromPrompt('Leave request with manager approval')).toBe(
+      'FORM',
+    )
+    expect(initiateTypeFromPrompt('Invoice approval')).toBe('DOCUMENT_FORM')
   })
 })

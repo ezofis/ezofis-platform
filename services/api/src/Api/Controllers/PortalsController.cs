@@ -40,7 +40,7 @@ public sealed class PortalsController : ControllerBase
     /// <summary>One published portal, without sign-in: the public page reads it with the ids in the portal link.</summary>
     [HttpGet("public")]
     [AllowAnonymous]
-    public async Task<IActionResult> Public([FromQuery] Guid tenantId, [FromQuery] Guid userId, [FromQuery] long portalId,
+    public async Task<IActionResult> Public([FromQuery] Guid tenantId, [FromQuery] Guid? userId, [FromQuery] long portalId,
         [FromQuery] string? preview, CancellationToken ct)
     {
         var portal = await _portals.GetPublicAsync(tenantId, userId, portalId, preview, ct);

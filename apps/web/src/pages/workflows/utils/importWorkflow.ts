@@ -554,7 +554,7 @@ export const importWorkflow = (
     if (isEmailStart) {
       nodeLabel = providerLabels[toolType] || 'Gmail'
     } else if (isManualStart) {
-      nodeLabel = block.settings?.label || 'Manual User'
+      nodeLabel = block.settings?.label || 'Human task'
     } else {
       nodeLabel = block.settings?.label || providerLabels[toolType] || 'Node'
     }
