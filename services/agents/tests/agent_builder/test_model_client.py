@@ -138,6 +138,8 @@ def test_capabilities_by_family():
     assert capabilities_for("openai/qwen2.5-7b").tools is False
     q35 = capabilities_for("openai/qwen3.5-9b")
     assert q35.tools and q35.temperature and not q35.reasoning
+    q4 = capabilities_for("openrouter/qwen/qwen4-35b-a3b")
+    assert q4.tools and q4.temperature and not q4.reasoning
 
 
 def test_config_repr_hides_key():
