@@ -10,6 +10,7 @@ import { EMPTY_MULTI_FORM, serializeMultiFormSettings } from './multiForm'
 import { NODE_TOOL_TYPE, normalizeNodeToolType } from './nodeToolTypes'
 import { resolvePoSource } from './poSourceConfig'
 import { serializeSlaSettings } from './slaSettings'
+import { isEmailToolType } from './switchStepType'
 import { normalizeInitiateUsing } from './validateWorkflowSettings'
 import { normalizeVisibilityMode } from './visibilityMode'
 import { getDefaultShortName } from './workflowShortName'
@@ -129,6 +130,22 @@ export const exportWorkflow = (nodes: Node[], edges: Edge[]) => {
             typeof g === 'object' ? String(g.id ?? g.value ?? g) : String(g),
           )
         : []
+    }
+
+    // Email step: "All users" under "Who can use these?" is saved as the mark a Human task uses, or the workflow
+    // is not listed for anyone, and people added later never see it. A start step nobody has touched shows
+    // "All users" too, unless people were already put on it.
+    if (isEmailToolType(toolType)) {
+      if (data.uploadAccess || data.mailboxAccess) {
+        settings.allUsers =
+          data.uploadAccess === 'all' || data.mailboxAccess === 'all'
+      } else if (
+        data.type === 'trigger' &&
+        !settings.users.length &&
+        !settings.groups.length
+      ) {
+        settings.allUsers = true
+      }
     }
 
     // Normalize Manual User (INTERNAL_ACTOR) option-array fields to plain IDs
