@@ -1080,12 +1080,17 @@ def _kind_column(rows: list[Any], noun: str) -> Optional[str]:
     return next((by_name[key] for key in _FILE_KIND_COLUMNS if key in by_name), None)
 
 
-def _document_date_column(rows: list[Any], cols: dict[str, str]) -> Optional[str]:
-    """The documents' own date: the card's column, else a "…date" index field, never an upload or edit stamp."""
+def _document_date_column(rows: list[Any], cols: dict[str, str], designed: Any = None) -> Optional[str]:
+    """The documents' own date: the card's column, else a "…date" index field, never an upload or edit stamp.
+
+    ``designed`` is the card's ``data_field``: the designer names the date there and leaves ``columns`` empty.
+    """
+    stamp = re.compile(r"creat|modif|updat|upload|delet")
     named = [cols.get("date"), cols.get("value"), cols.get("column")]
+    if designed and "date" in _norm(str(designed)) and not stamp.search(_norm(str(designed))):
+        named.append(str(designed))
     named += sorted(
-        (name for name in _row_column_names(rows)
-         if "date" in _norm(name) and not re.search(r"creat|modif|updat|upload|delet", _norm(name))),
+        (name for name in _row_column_names(rows) if "date" in _norm(name) and not stamp.search(_norm(name))),
         key=lambda name: ("document" not in _norm(name), len(name)),
     )
     for column in named:
@@ -1144,7 +1149,7 @@ def _derived_kpi(rows: list[Any], item: dict[str, Any], today: date) -> Optional
         derived = {"kind": kind, "column": column}
     else:
         kind = "month" if month else ("oldest" if edge.group(1) in ("oldest", "earliest") else "newest")
-        column = _document_date_column(rows, cols)
+        column = _document_date_column(rows, cols, item.get("data_field"))
         derived = {"kind": kind, "column": column}
     if not column:
         return unmeasured

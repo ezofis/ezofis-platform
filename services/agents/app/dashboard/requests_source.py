@@ -197,7 +197,7 @@ async def fetch_requests(pool: Any, *, tenant_id: str, suffix: str) -> list[dict
             SELECT i.reference_number, i.status, i.created_at_utc, i.completed_at_utc,
                    i.started_by, i.assigned_to_user_id, {tx_columns}
             FROM {instances} i {tx_joins}
-            WHERE i.tenant_id::text = $1
+            WHERE i.tenant_id = $1::uuid
         ) q
         LEFT JOIN users."Users" a ON a."Id" = COALESCE(q.open_user, q.assigned_to_user_id)
         LEFT JOIN users."Users" s ON s."Id" = q.started_by
