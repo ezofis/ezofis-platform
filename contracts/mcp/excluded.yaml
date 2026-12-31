@@ -435,6 +435,10 @@ routes:
   - route: POST /api/portal-json/share-link
     include: false
     reason: Emails people the person names, who may be outside the organisation; sent from the app only
+  # ClassificationCategoriesController
+  - route: POST /api/workflows/classification/categories/tune
+    include: false
+    reason: Prepares a category for the Classification step in the workflow builder only (Admin); saves nothing
   # PromptAgentPromptsController
   - route: GET /api/workflows/{workflowId:guid}/prompt-agent/prompts/{step}
     include: false

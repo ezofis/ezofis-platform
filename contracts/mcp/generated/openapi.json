@@ -7243,6 +7243,49 @@
         }
       }
     },
+    "/api/workflows/classification/categories/tune": {
+      "post": {
+        "tags": [
+          "ClassificationCategories"
+        ],
+        "summary": "Finds the best question and threshold for a category (about half a minute), using made-up sample documents. Nothing is saved;\r\nthe step saves the result.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuneCategoryRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuneCategoryRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/TuneCategoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/connector/{id}/gmail-push/enable": {
       "post": {
         "tags": [
@@ -65972,6 +66015,20 @@
         ],
         "type": "integer",
         "format": "int32"
+      },
+      "TuneCategoryRequest": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
       },
       "TuneEmailCategoryRequest": {
         "type": "object",
