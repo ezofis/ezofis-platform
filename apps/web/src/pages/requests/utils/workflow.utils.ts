@@ -909,9 +909,10 @@ export const computeWorkflowStages = ({
     seenIds.add(String(currentBlock.id))
   }
 
-  if (!currentBlock && visitedBlocks.length > 0) {
-    currentBlock = visitedBlocks[visitedBlocks.length - 1]
-  }
+  // The next step follows the step marked current below (the last one reached).
+  // On a sent request `currentActivityId` is still the sender's own step, which
+  // would list the current step again as the next one.
+  currentBlock = visitedBlocks[visitedBlocks.length - 1] ?? currentBlock
 
   const result: WorkflowStageStep[] = visitedBlocks.map((b: any) => ({
     id: String(b.id),
