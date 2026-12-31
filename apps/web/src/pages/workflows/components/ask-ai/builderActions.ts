@@ -1,6 +1,7 @@
 import type { Edge, Node } from '@xyflow/react'
 import { generateId } from '../../utils/generateId'
 import { NODE_TOOL_TYPE } from '../../utils/nodeToolTypes'
+import newMailStepData from '../../utils/skipJunkEmails'
 
 /**
  * EZOFIS AI changes the canvas the way a click in the builder does: it adds,
@@ -272,6 +273,7 @@ export function runActions(
       )
       ns.push({
         data: {
+          ...newMailStepData(a.tool),
           ...(a.values || {}),
           icon: looks.icon,
           iconColor: looks.iconColor,

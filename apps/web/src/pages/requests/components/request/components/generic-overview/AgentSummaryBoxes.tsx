@@ -21,11 +21,11 @@ import { summarizeQuoteResult } from './quoteResultUtils'
 
 /**
  * Steps whose result is a stored run (summary row) shown with AgentSummaryCard:
- * Agent Builder agents (AGENT) and the coded Prompt agent (PROMPT_AGENT).
+ * Agent Builder agents (AGENT), the Classification step and the coded Prompt agent (PROMPT_AGENT).
  */
 export const isRunCardType = (type: unknown) => {
   const value = String(type ?? '').toUpperCase()
-  return value === 'AGENT' || value === 'PROMPT_AGENT'
+  return ['AGENT', 'DOCUMENT_CLASSIFICATION', 'PROMPT_AGENT'].includes(value)
 }
 
 export const formatAgentDisplayLabel = (blockOrLabel: any): string => {
