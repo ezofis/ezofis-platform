@@ -25,7 +25,11 @@ interface Props {
   defaultProvider: 'gmail' | 'outlook'
   workflowId: string
   /** A mailbox was disconnected here (its connector id), so the node can drop it too. */
-  onDisconnected?: (connectorIds: string[], email: string) => void
+  onDisconnected?: (
+    connectorIds: string[],
+    email: string,
+    nothingLeft: boolean,
+  ) => void
   onError: (error: unknown) => void
 }
 
@@ -120,6 +124,7 @@ export default function DirectMailboxPanel({
         onDisconnected?.(
           [String(gone.connectorId)],
           gone.externalAccountEmail || '',
+          mailboxes.every((mailbox) => mailbox.id === mailboxId),
         )
       void refresh()
     },
