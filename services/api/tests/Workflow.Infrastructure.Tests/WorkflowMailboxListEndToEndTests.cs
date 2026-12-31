@@ -93,6 +93,17 @@ public sealed class WorkflowMailboxListEndToEndTests
         await tx.RollbackAsync();
     });
 
+    [Fact]
+    public Task Assignee_top_up_needs_only_one_pooled_connection() => Run(async h =>
+    {
+        await h.AddTicket(1, finished: false, mailbox: "inbox", user: Me);
+        await h.List(LegacyMailboxTableKind.Inbox, page: 1, pageSize: 20); // adds the assignee columns
+        // A row naming someone its step doesn't assign is one the top-up has to re-sync.
+        await h.Exec($"UPDATE workflow.transaction_{Suffix} SET user_ids = '{Other}';");
+
+        await h.EnsureAssigneesWithOneConnection();
+    });
+
     private static string Ticket(int n) => $"f0000000-0000-0000-0000-{n:D12}";
 
     private static async Task Run(Func<Harness, Task> test)
@@ -141,6 +152,7 @@ public sealed class WorkflowMailboxListEndToEndTests
                 CREATE SCHEMA IF NOT EXISTS dbo;
                 CREATE TABLE users."Users" ("Id" uuid PRIMARY KEY, "Email" text, "IsDeleted" boolean NOT NULL DEFAULT false);
                 CREATE TABLE workflow."groupUser" ("GroupId" integer, "UserId" uuid, "IsDeleted" boolean NOT NULL DEFAULT false);
+                CREATE TABLE workflow."Workflows" ("Id" uuid PRIMARY KEY, "Name" text, "FormId" text, "IsDeleted" boolean NOT NULL DEFAULT false);
                 CREATE TABLE workflow."WorkflowSteps" ("Id" uuid PRIMARY KEY, "WorkflowId" uuid, "ActivityId" text, "ApproversJson" text, "AssignedToUserId" uuid, "IsDeleted" boolean NOT NULL DEFAULT false);
                 CREATE TABLE dbo."wFormControl" (id serial PRIMARY KEY, "parentId" integer, "wFormId" text, "jsonId" text, name text, type text, "isDeleted" boolean NOT NULL DEFAULT false);
                 INSERT INTO dbo."wFormControl" ("wFormId", "jsonId", name, type) VALUES ('{FormId}', '{FieldId}', 'Subject', 'SHORT_TEXT');
@@ -166,6 +178,16 @@ public sealed class WorkflowMailboxListEndToEndTests
                 sync,
                 DispatchProxy.Create<IWorkflowInsightService, EmptyProxy>());
             return h;
+        }
+
+        /// <summary>The inbox's assignee top-up with a tenant pool of one, so a second connection can't be had.</summary>
+        public Task EnsureAssigneesWithOneConnection()
+        {
+            var oneConnection = new NpgsqlConnectionStringBuilder(_connectionString)
+                { Pooling = true, MaxPoolSize = 1, Timeout = 3 }.ConnectionString;
+            var sync = new WorkflowLegacyMailboxSyncService(
+                new FakeTenant(oneConnection), new WorkflowTableCreator(), NullLogger<WorkflowLegacyMailboxSyncService>.Instance);
+            return sync.EnsureConfiguredAssigneesAsync(WorkflowId);
         }
 
         /// <summary>A ticket: its transactions (open or finished) and one mailbox row, created in ticket order.</summary>
