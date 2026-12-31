@@ -4,6 +4,8 @@ export const NODE_TOOL_TYPE = {
   CLASSIFICATION_AGENT: 'classification_agent',
   CONDITION: 'condition',
   DATA_SYNC: 'data_sync',
+  /** The Classification step (EZOFIS Decide). CLASSIFICATION_AGENT is the older MJB step. */
+  DOCUMENT_CLASSIFICATION: 'document_classification',
   DOCUMENT_GENERATE_AGENT: 'document_generate_agent',
   END: 'end',
   FORM_SUBMISSION: 'form_submission',

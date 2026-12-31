@@ -1591,8 +1591,8 @@ const Request = ({
   // Generic Agent nodes (type AGENT): header amount, score and insight come
   // from their stored run records (P2-G). Legacy tickets have none.
   const hasGenericAgentNodes = Boolean(
-    rawWorkflowData?.workflowJson?.blocks?.some?.(
-      (b: any) => b?.type === 'AGENT' || b?.type === 'PROMPT_AGENT',
+    rawWorkflowData?.workflowJson?.blocks?.some?.((b: any) =>
+      ['AGENT', 'DOCUMENT_CLASSIFICATION', 'PROMPT_AGENT'].includes(b?.type),
     ),
   )
   const genericAgentRuns = useAgentRuns(

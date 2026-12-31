@@ -487,6 +487,16 @@ const AddNodeMenu = () => {
       toolType: NODE_TOOL_TYPE.FTP_AGENT,
       type: 'popular',
     },
+    {
+      bgColor: 'bg-violet-2',
+      category: 'apps',
+      description: 'Sort requests into your own categories',
+      icon: 'lucide:list-tree',
+      iconColor: '#7c3aed',
+      label: 'Classification',
+      toolType: NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION,
+      type: 'popular',
+    },
     // Prompt agent: one coded agent; the prompt comes from the table by tenant, workflow and step.
     {
       bgColor: 'bg-violet-2',

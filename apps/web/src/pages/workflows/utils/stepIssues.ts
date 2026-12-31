@@ -2,6 +2,7 @@ import type { Edge, Node } from '@xyflow/react'
 import { isSubWorkflowIdSet } from '@/features/sub-workflow/utils/blockSettings'
 import { getHumanTaskIssues } from '../components/settings/manual-user/humanTaskIssues'
 import { readAgentNode, validateAgentNode } from './agentNode'
+import { classificationIssues, readClassification } from './classificationNode'
 import { getNodeToolType, NODE_TOOL_TYPE } from './nodeToolTypes'
 import { getReprocessStageOptions, type ReprocessSettings } from './reprocess'
 
@@ -59,7 +60,7 @@ export function countApAgentIssues(
 export function countStepIssues(
   node: Pick<Node, 'data' | 'id'>,
   nodes: Pick<Node, 'data' | 'id'>[],
-  edges: Pick<Edge, 'id' | 'source'>[],
+  edges: (Pick<Edge, 'id' | 'source'> & { target?: string })[],
   context: StepIssueContext = {},
 ): number {
   const data = (node.data || {}) as Record<string, unknown>
@@ -115,6 +116,9 @@ export function countStepIssues(
   if (toolType === NODE_TOOL_TYPE.AP_AGENT) {
     return countApAgentIssues(data, outgoing.length)
   }
+
+  if (toolType === NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION)
+    return classificationIssues(readClassification(data), outgoing).length
 
   // File steps (FTP, Google Drive, OneDrive): a connection, a folder and a route.
   if (
@@ -193,6 +197,7 @@ export function getStepKind(
     case NODE_TOOL_TYPE.AGENT:
     case NODE_TOOL_TYPE.AP_AGENT:
     case NODE_TOOL_TYPE.CLASSIFICATION_AGENT:
+    case NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION:
     case NODE_TOOL_TYPE.DOCUMENT_GENERATE_AGENT:
     case NODE_TOOL_TYPE.KYC_AGENT:
     case NODE_TOOL_TYPE.OCR_AGENT:
