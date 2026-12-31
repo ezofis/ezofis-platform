@@ -14,7 +14,7 @@ async def main():
     for r in M.STATE['inbox']:
         if r.get('referenceNumber') == 'REQ-194': r['formData'] = {'kv1': 'INV-FORM-0001'}
     async with async_playwright() as p:
-        b = await p.chromium.launch(); ctx = await b.new_context(viewport={'width': 360, 'height': 780}); await ctx.route('https://dev.ezofis.com/**', handler)
+        b = await p.chromium.launch(); ctx = await b.new_context(viewport={'width': 360, 'height': 780}); await ctx.route('https://app.ezofis.com/**', handler)
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL + '#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
         await pg.goto(URL + '#/app/inbox'); await pg.reload(); await pg.wait_for_timeout(1500)

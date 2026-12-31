@@ -15,7 +15,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(); errs = []
         for w in (320, 390):
-            ctx = await b.new_context(viewport={'width': w, 'height': 700}); await ctx.route('https://dev.ezofis.com/**', handler)
+            ctx = await b.new_context(viewport={'width': w, 'height': 700}); await ctx.route('https://app.ezofis.com/**', handler)
             pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
             await pg.goto(URL + '#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
             await pg.goto(URL + '#/app/new/' + M.EXP); await pg.reload(); await pg.wait_for_timeout(1800)
@@ -32,7 +32,7 @@ async def main():
             print(w, 'NOTIFS fit:', await pg.evaluate(FIT))
             await ctx.close()
         # Share on a repository file → EZOFIS share sheet → POST .../items/{id}/share
-        ctx = await b.new_context(viewport={'width': 390, 'height': 844}); await ctx.route('https://dev.ezofis.com/**', handler)
+        ctx = await b.new_context(viewport={'width': 390, 'height': 844}); await ctx.route('https://app.ezofis.com/**', handler)
         pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL + '#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
         await pg.goto(URL + '#/app/folders/r/repo-ap?tab=files'); await pg.reload(); await pg.wait_for_timeout(1800)

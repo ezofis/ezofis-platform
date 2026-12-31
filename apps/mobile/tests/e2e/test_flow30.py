@@ -9,7 +9,7 @@ from playwright.async_api import async_playwright
 def calls(pfx, method=None): return [c for c in M.STATE['calls'] if c[1].startswith(pfx) and (not method or c[0] == method)]
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://dev.ezofis.com/**',handler)
+        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://app.ezofis.com/**',handler)
         await ctx.add_init_script("window.__opened=[]; window.open=(u)=>{window.__opened.push(u); return {}};")
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         hs="document.documentElement.scrollWidth <= innerWidth"
@@ -28,7 +28,7 @@ async def main():
         print('MENU help → docs:', (await pg.evaluate("window.__opened"))[-1] == 'https://docs.ezofis.com/')
         await pg.click('.menu-btn'); await pg.wait_for_timeout(300); await pg.click('.drawer-item:has-text("Agents")'); await pg.wait_for_timeout(1000)
         t=await pg.inner_text('.screen')
-        print('HINT:', 'Create and manage agents on the web app (dev.ezofis.com).' in t)
+        print('HINT:', 'Create and manage agents on the web app (app.ezofis.com).' in t)
         print('AGENTS list:', 'Invoice check' in t, 'RFQ Qualify' in t, 'Leave request chat' in t, 'Version 6' in t, 'EZOFIS' in t, '3 ready to try' in t, '| no h-scroll:', await pg.evaluate(hs))
         await pg.screenshot(path=OUT+'agents-list.png')
         # Try it: message + a file, answer with checks and steps
@@ -100,7 +100,7 @@ async def main():
         M.MCP['slow']=False
         # Chat agent: no composer, sends to the web
         await pg.goto(URL+'#/app/agents/leave-chat'); await pg.wait_for_timeout(900)
-        t=await pg.inner_text('.screen'); print('CHAT agent:', 'chat agent' in t, 'dev.ezofis.com' in t, await pg.locator('.agent-compose').count() == 0)
+        t=await pg.inner_text('.screen'); print('CHAT agent:', 'chat agent' in t, 'app.ezofis.com' in t, await pg.locator('.agent-compose').count() == 0)
         # No permission to try
         M.MCP['agentStatus']['permissions']=['view']
         await pg.goto(URL+'#/welcome'); await pg.goto(URL+'#/app/agents'); await pg.reload(); await pg.wait_for_timeout(1000)
@@ -110,7 +110,7 @@ async def main():
         await pg.goto(URL+'#/app/home'); await pg.reload(); await pg.wait_for_timeout(1000)
         await pg.click('.asst-plus'); await pg.wait_for_timeout(300)
         await pg.click('.asst-act:has-text("Try an agent")'); await pg.wait_for_timeout(1000)
-        t=await pg.inner_text('.sheet'); print('CHAT picker:', 'Invoice check' in t and 'RFQ Qualify' in t, 'Leave request chat' not in t, 'dev.ezofis.com' in t)
+        t=await pg.inner_text('.sheet'); print('CHAT picker:', 'Invoice check' in t and 'RFQ Qualify' in t, 'Leave request chat' not in t, 'app.ezofis.com' in t)
         await pg.click('.sheet .ask-pick:has-text("Invoice check")'); await pg.wait_for_timeout(700)
         t=await pg.inner_text('.screen'); print('CHAT intro:', "You're now trying Invoice check" in t, 'Trying Invoice check' in t, await pg.locator('[data-testid=chat-agent-attach]').count() == 1)
         n0=len(M.MCP['tries'])
