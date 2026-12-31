@@ -20,7 +20,7 @@ async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(); errs = []
         for lang, w in RUNS:
-            ctx = await b.new_context(viewport={'width': w, 'height': 800 if w < 700 else 1000}); await ctx.route('https://dev.ezofis.com/**', handler)
+            ctx = await b.new_context(viewport={'width': w, 'height': 800 if w < 700 else 1000}); await ctx.route('https://app.ezofis.com/**', handler)
             pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
             await pg.goto(URL + '#/welcome'); await pg.evaluate(f"localStorage.clear(); localStorage.setItem('ezofis.lang', '{lang}')")
             for r in SIGNED_OUT + [None] + SIGNED_IN:

@@ -6,7 +6,7 @@ from test_flow1 import handler, SESSION, URL, OUT
 from playwright.async_api import async_playwright
 async def main():
     async with async_playwright() as p:
-        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://dev.ezofis.com/**',handler)
+        b=await p.chromium.launch(); ctx=await b.new_context(viewport={'width':390,'height':844}); await ctx.route('https://app.ezofis.com/**',handler)
         pg=await ctx.new_page(); errs=[]; pg.on('pageerror', lambda e: errs.append(str(e)))
         await pg.goto(URL+'#/welcome'); await pg.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
         await pg.goto(URL+'#/app/inbox/'+M.AP+'~inst-ap-1'); await pg.wait_for_timeout(1000)
@@ -35,7 +35,7 @@ async def main():
         link=await pg2.evaluate("()=>{const a=[...document.querySelectorAll('button,a')].find(x=>/\\.pdf/i.test(x.textContent)); if(a){a.click(); return a.textContent.slice(0,40)} return null}"); await pg2.wait_for_timeout(600)
         print('sample opened:', link, pg2.url.split('#')[1]); await pg2.screenshot(path=OUT+'fv-sample.png')
         # Test APK shell (Android WebView on file://): the file goes through prompt('ezofis:save', 'name\nmime\nbase64')
-        ctx3=await b.new_context(viewport={'width':390,'height':844}, user_agent='Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'); await ctx3.route('https://dev.ezofis.com/**',handler)
+        ctx3=await b.new_context(viewport={'width':390,'height':844}, user_agent='Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36'); await ctx3.route('https://app.ezofis.com/**',handler)
         pg3=await ctx3.new_page(); pg3.on('pageerror', lambda e: errs.append(str(e)))
         await pg3.goto(URL+'#/welcome'); await pg3.evaluate(f"localStorage.setItem('ezofis.session', {json.dumps(SESSION)})")
         await pg3.goto(URL+'#/app/inbox/'+M.AP+'~inst-ap-1'); await pg3.wait_for_timeout(1000)

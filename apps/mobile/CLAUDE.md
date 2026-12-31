@@ -17,10 +17,10 @@ tests/e2e/run_all.sh              # mock end-to-end checks (Playwright + Python)
 python3 apk-shell/build_apk.py dist-single/index.html apk-shell/ic_launcher.png /tmp/u.apk && \
 python3 apk-shell/sign_v2.py /tmp/u.apk EZOFIS-Mobile-test.apk apk-shell     # SDK-free test APK
 ```
-Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 47 / 6.3.5 (Android) and 6.3.5 (iOS, build number from the TestFlight workflow; minimum iOS 15.0).
+Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py` (`manifest_xml`). The current version is 48 / 6.3.6 (Android) and 6.3.6 (iOS, build number from the TestFlight workflow; minimum iOS 15.0).
 
 ## Code map
-- `src/api.js`: `API_BASE` (`https://dev.ezofis.com/api` for every build, store releases included, since 6.2.1, unless `VITE_API_BASE` is set; local dev uses `/api` through the Vite proxy; `WEB_HOST` is the matching web address shown in messages), sign-in (`loggedFrom: "MOBILE"`, 2FA, tenants), session storage, `authed()` (Bearer + `X-Tenant-Id`). Refresh tokens (API `EzofisAuth:RefreshTokens`): a mobile sign-in may return one; `refreshSession()` swaps it for a new pair shortly before the access token ends or on a 401 (one at a time; the request is retried once), and Sign out revokes it. Without one the session ends with the 1-day access token. A refused refresh or a 401 that can't be refreshed dispatches `SESSION_EXPIRED` (→ Welcome back).
+- `src/api.js`: `API_BASE` (`https://app.ezofis.com/api`, the live address, for every build, store releases included, since 6.3.6, unless `VITE_API_BASE` is set (`https://dev.ezofis.com/api` for a dev test build); local dev uses `/api` through the Vite proxy; `WEB_HOST` is the matching web address shown in messages), sign-in (`loggedFrom: "MOBILE"`, 2FA, tenants), session storage, `authed()` (Bearer + `X-Tenant-Id`). Refresh tokens (API `EzofisAuth:RefreshTokens`): a mobile sign-in may return one; `refreshSession()` swaps it for a new pair shortly before the access token ends or on a 401 (one at a time; the request is retried once), and Sign out revokes it. Without one the session ends with the 1-day access token. A refused refresh or a 401 that can't be refreshed dispatches `SESSION_EXPIRED` (→ Welcome back).
 - `src/wf.js`: Workflow API client `wfApi`. Also:
   - meta and form cache (`getMeta`, `getForm`);
   - `toCard`, `formView`, `actionsFor` (rules: `proceedAction`, `buttonColor`), `requestTitle` (the card / request title from `settings.general.requestTitleField(s)`, a field id or label; AP falls back to the invoice number);
@@ -61,7 +61,7 @@ Before a test APK, bump `versionCode` / `versionName` in `apk-shell/build_apk.py
   - Never store, log or show `databaseName` / `connectionString` from sign-in or tenant responses.
   - Never hard-code or commit credentials, tokens or signing keys. `apk-shell/*.pem|*.keystore|*.der` are git-ignored.
 - **This repo is public:** use only `@example.com`-style fake data in tests, fixtures and docs.
-- **No live writes from tooling:** never call move-next, comments, uploads or start against a real server (dev.ezofis.com, the app's default, or cloud.ezofis.com) from tests or scripts. Writes are tested with the mocks in `tests/e2e/wfmock.py`.
+- **No live writes from tooling:** never call move-next, comments, uploads or start against a real server (app.ezofis.com, the app's default and live, dev.ezofis.com or cloud.ezofis.com) from tests or scripts. Writes are tested with the mocks in `tests/e2e/wfmock.py`.
 - **Master-form rows:** these can include a plain-text `Password` column (backend issue). Keep only the columns the form references (`loadMaster`).
 - **Social login:** send only a provider-verified email, never a typed one. The backend must verify the provider token before release.
 - **Logos:** the sign-in buttons use the providers' own marks (Google "G", Microsoft four squares) in their official colours (`GoogleLogo` / `MicrosoftLogo` in `Onboarding.jsx`); don't restyle or recolour them.

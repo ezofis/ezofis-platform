@@ -5,7 +5,7 @@
 // "status" so Settings → Background check can show what happened ("status" event), and "testNotify" posts a test.
 // Default server (same as DEFAULT_API_BASE in src/api.js); the app sends its own base with the session (apiBase), so a
 // build made for another server checks that server.
-var API = 'https://dev.ezofis.com/api';
+var API = 'https://app.ezofis.com/api';
 
 function kvJson(key) {
   try { var r = CapacitorKV.get(key); return r && r.value ? JSON.parse(r.value) : null; } catch (e) { return null; }
