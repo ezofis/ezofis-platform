@@ -512,7 +512,7 @@ export default function PortalDetail({
         )}
 
         <div
-          className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-6 shadow-sm transition-shadow sm:px-8 sm:py-7'
+          className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-4 shadow-sm transition-shadow'
           id={PORTAL_SECTION_ATTACHMENTS}
         >
           <Attachments
@@ -545,7 +545,7 @@ export default function PortalDetail({
         </div>
 
         <div
-          className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-6 shadow-sm transition-shadow sm:px-8 sm:py-7'
+          className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-4 shadow-sm transition-shadow'
           id={PORTAL_SECTION_HISTORY}
         >
           <div className='mb-4 text-15 font-semibold text-gray-13'>
