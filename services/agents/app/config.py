@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     # Separate from DATABASE_URL and from per-tenant ezofis_Tenant_* DBs.
     # Example: postgresql://USER:PASSWORD@HOST:5432/ezofis_catalog_new?sslmode=require
     catalog_database_url: Optional[str] = None
+    # Startup tries the catalog DB this many times, waiting retry_s * n seconds after failure n (5 tries ~ 30 s), before
+    # falling back to DATABASE_URL (then /health says "degraded"; tenant lists and tenant model choices are unavailable).
+    catalog_connect_attempts: int = 5
+    catalog_connect_retry_s: float = 3.0
     # Keep the asyncpg pool tiny on shared Azure Flexible Server SKUs
     # (B1ms ≈ 50 max_connections server-wide). asyncpg's default min_size=10
     # exhausts the server when agents crash-restarts, taking the whole

@@ -128,6 +128,7 @@ Empty `OCR_EXTRACT_URL` means no OCR service: text PDFs and Word files are still
 | `AP_PIPELINE_FROM_DB` | `true` | Runner reads `platform_ap_pipeline` / `tenant_ap_pipeline` for skill order, enable, thresholds, flags. Set `false` only to roll back to code defaults. |
 | `DATABASE_URL` | Postgres host | Tenant AP tables in `ezofis_Tenant_{first8}` |
 | `CATALOG_DATABASE_URL` | Catalog DB | Pipeline + agent packs + tenant connection strings |
+| `CATALOG_CONNECT_ATTEMPTS` / `CATALOG_CONNECT_RETRY_S` | `5` / `3` (defaults) | Startup tries the catalog DB this many times, waiting `retry_s × n` s after failure n. If all fail the service runs on `DATABASE_URL` (no tenant lists, no tenant model choices) and `/health` says `"status": "degraded", "catalog": "fallback"`: restart the agents container once the database is reachable. |
 | `AZURE_STORAGE_CONNECTION_STRING` | Blob | Download for `filepath` OCR |
 | `REDIS_URL` | `redis://redis:6379/0` | Sessions / rate limit |
 
