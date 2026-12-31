@@ -71,7 +71,7 @@ public sealed class TwoFactorService : ITwoFactorService
         RandomNumberGenerator.Fill(secret);
         var base32Secret = Base32Encoding.ToString(secret).Replace("=", "");
 
-        const string issuer = "Ezofis";
+        const string issuer = "EZOFIS";
         var qrUri = $"otpauth://totp/{Uri.EscapeDataString(issuer)}:{Uri.EscapeDataString(accountName)}?secret={base32Secret}&issuer={Uri.EscapeDataString(issuer)}&algorithm=SHA1&digits=6&period=30";
         return new TotpSetupResult(qrUri, base32Secret);
     }
