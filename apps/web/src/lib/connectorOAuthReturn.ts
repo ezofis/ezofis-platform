@@ -180,10 +180,11 @@ const newId = () =>
 /**
  * Call straight from the click (before any await), or the browser blocks it. The tab stays blank until
  * sendSignInTab gives it the sign-in address. Null when the browser blocked it: sign in in this tab instead.
+ * `features` (window.open's) makes it a separate window.
  */
-export const openSignInTab = (): Window | null => {
+export const openSignInTab = (features?: string): Window | null => {
   try {
-    return window.open('', '_blank')
+    return window.open('', '_blank', features)
   } catch {
     return null
   }

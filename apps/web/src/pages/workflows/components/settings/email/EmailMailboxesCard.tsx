@@ -18,7 +18,10 @@ import InputText from '@/components/base/inputs/InputText'
 import Popover from '@/components/base/Popover'
 import showToast from '@/components/base/toast/showToast'
 import { isDisconnectedConnection } from '@/pages/workflows/utils/isDisconnectedConnection'
-import { startMailIntakeSignIn } from '@/pages/workflows/utils/mailIntakeSignIn'
+import {
+  SIGN_IN_BLOCKED,
+  startMailIntakeSignIn,
+} from '@/pages/workflows/utils/mailIntakeSignIn'
 import cn from '@/utils/cn'
 import PanelCard from '../../panel-shell/PanelCard'
 import MailboxConnectGuide from '../MailboxConnectGuide'
@@ -256,13 +259,17 @@ export default function EmailMailboxesCard({
     if (!savedId) return
     setSigningIn(provider)
     const error = await startMailIntakeSignIn(provider, savedId)
-    if (error) {
-      setSigningIn(null)
-      const name = providerName(provider)
-      onError(
-        new Error(t`We couldn't start the ${name} sign-in. Please try again.`),
-      )
-    }
+    setSigningIn(null)
+    // The sign-in is in its own window now; its result shows in a popup here.
+    if (!error) return setGuideProvider(null)
+    const name = providerName(provider)
+    onError(
+      new Error(
+        error === SIGN_IN_BLOCKED
+          ? t`Allow pop-ups for this site, then try again.`
+          : t`We couldn't start the ${name} sign-in. Please try again.`,
+      ),
+    )
   }
 
   const add = (provider: MailboxProvider) => {

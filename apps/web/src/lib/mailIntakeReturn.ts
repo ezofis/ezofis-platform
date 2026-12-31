@@ -8,6 +8,9 @@
 /** connectorType the Email watch panel passes to rememberConnectorOAuthReturn, so /auth knows the sign-in is its. */
 export const EMAIL_INTAKE_RETURN = 'EMAIL_INTAKE'
 
+/** Fired when a sign-in made in its own window has finished: read it with peekAnyMailIntakeDone. */
+export const MAIL_INTAKE_DONE_EVENT = 'ezofis:mail-intake-done'
+
 const PENDING_KEY = 'ezofis.mailIntakePending'
 const DONE_KEY = 'ezofis.mailIntakeDone'
 

@@ -8,7 +8,10 @@ import Badge from '@/components/base/Badge'
 import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
-import { usersConnectMailboxes } from '../../utils/stepIssues'
+import {
+  startAccessNeedsPeople,
+  usersConnectMailboxes,
+} from '../../utils/stepIssues'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import PlainWords from '../panel-shell/PlainWords'
@@ -81,6 +84,11 @@ export default function EmailPanelShell({
   )
     issues.push({
       message: t`Add a mailbox, or no email can start a request`,
+      tab: 'setup',
+    })
+  if (mode === 'read' && startAccessNeedsPeople(data))
+    issues.push({
+      message: t`Add at least one person under "Who can use these?"`,
       tab: 'setup',
     })
   if (nextSteps.length === 0)

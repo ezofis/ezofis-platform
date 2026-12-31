@@ -72,7 +72,7 @@ const STEP_LOOKS: Record<
     description: 'Gmail, Outlook (Microsoft 365) or IMAP',
     icon: 'lucide:mail',
     iconColor: '#8300e6',
-    label: 'Email intake',
+    label: 'Email',
   },
   [NODE_TOOL_TYPE.KYC_AGENT]: {
     description: 'Verify identity & compliance documents',
@@ -97,7 +97,7 @@ const STEP_LOOKS: Record<
     description: 'Gmail, Outlook (Microsoft 365) or IMAP',
     icon: 'lucide:mail',
     iconColor: '#8300e6',
-    label: 'Email intake',
+    label: 'Email',
   },
   [NODE_TOOL_TYPE.PROCUREMENT_AGENT]: {
     description: 'Automate requisitions & vendor POs',

@@ -1,6 +1,6 @@
 import { useLingui } from '@lingui/react/macro'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   connectEmailIntakeMailbox,
   disconnectEmailIntakeMailbox,
@@ -14,12 +14,16 @@ import showToast from '@/components/base/toast/showToast'
 import {
   clearMailIntakeDone,
   consumeMailIntakeCallback,
+  MAIL_INTAKE_DONE_EVENT,
   peekAnyMailIntakeDone,
 } from '@/lib/mailIntakeReturn'
 import ImapConnectForm from '@/pages/workflows/components/settings/email/ImapConnectForm'
 import MailboxProviderList from '@/pages/workflows/components/settings/email/MailboxProviderList'
 import MailIntakeReturnFlow from '@/pages/workflows/components/settings/MailIntakeReturnFlow'
-import { startMailIntakeSignIn } from '@/pages/workflows/utils/mailIntakeSignIn'
+import {
+  SIGN_IN_BLOCKED,
+  startMailIntakeSignIn,
+} from '@/pages/workflows/utils/mailIntakeSignIn'
 import cn from '@/utils/cn'
 
 /**
@@ -32,7 +36,7 @@ export default function MyMailboxes({ workflowId }: { workflowId: string }) {
   const [open, setOpen] = useState(false)
   const [imap, setImap] = useState(false)
   // Back from the Google or Microsoft sign-in: link that mailbox and show the result.
-  const [signInResult] = useState(() => {
+  const [signInResult, setSignInResult] = useState(() => {
     consumeMailIntakeCallback()
     const done = peekAnyMailIntakeDone()
     if (done?.shown) {
@@ -41,6 +45,16 @@ export default function MyMailboxes({ workflowId }: { workflowId: string }) {
     }
     return done?.workflowId === workflowId ? done : null
   })
+
+  // The same, for a sign-in that finished in its own window while this page stayed open.
+  useEffect(() => {
+    const onDone = () => {
+      const done = peekAnyMailIntakeDone()
+      if (done?.workflowId === workflowId) setSignInResult(done)
+    }
+    window.addEventListener(MAIL_INTAKE_DONE_EVENT, onDone)
+    return () => window.removeEventListener(MAIL_INTAKE_DONE_EVENT, onDone)
+  }, [workflowId])
 
   const queryKey = ['email-intake', 'mine', workflowId]
   const { data: mailboxes = [] } = useQuery({
@@ -69,7 +83,13 @@ export default function MyMailboxes({ workflowId }: { workflowId: string }) {
   const signIn = async (provider: 'gmail' | 'outlook') => {
     const error = await startMailIntakeSignIn(provider, workflowId, true)
     if (error)
-      onError(new Error(t`We couldn't start the sign-in. Please try again.`))
+      onError(
+        new Error(
+          error === SIGN_IN_BLOCKED
+            ? t`Allow pop-ups for this site, then try again.`
+            : t`We couldn't start the sign-in. Please try again.`,
+        ),
+      )
   }
 
   const count = mailboxes.length
@@ -196,6 +216,7 @@ export default function MyMailboxes({ workflowId }: { workflowId: string }) {
       {signInResult ? (
         <MailIntakeReturnFlow
           initial={signInResult}
+          key={signInResult.at}
           onFinished={() => void refresh()}
         />
       ) : null}
