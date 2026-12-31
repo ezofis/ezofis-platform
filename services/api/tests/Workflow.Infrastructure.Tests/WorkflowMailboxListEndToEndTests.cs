@@ -16,11 +16,11 @@ namespace SaaSApp.Workflow.Infrastructure.Tests;
 /// </summary>
 public sealed class WorkflowMailboxListEndToEndTests
 {
-    private const string Suffix = "e1f2a3b4";
+    private const string Suffix = "b7c8d9a1";
     private const string FormId = "cccccccc-0000-0000-0000-000000000001";
     private const string FieldId = "field-subject";
 
-    private static readonly Guid WorkflowId = Guid.Parse("e1f2a3b4-0000-0000-0000-000000000001");
+    private static readonly Guid WorkflowId = Guid.Parse("b7c8d9a1-0000-0000-0000-000000000001");
     private static readonly Guid TenantId = Guid.Parse("a0000000-0000-0000-0000-000000000009");
     private static readonly Guid Me = Guid.Parse("b0000000-0000-0000-0000-000000000011");
     private static readonly Guid Other = Guid.Parse("b0000000-0000-0000-0000-000000000012");
