@@ -1,5 +1,22 @@
-import { describe, expect, it } from 'vitest'
-import { classifyStatus, isOwnSubmission } from './portalSubmissions'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  classifyStatus,
+  isOwnSubmission,
+  listPortalSubmissions,
+} from './portalSubmissions'
+
+vi.mock('@/api/axios', () => ({
+  axiosV6: vi.fn(async ({ url }: { url: string }) => ({
+    data: {
+      items: url.endsWith('inbox')
+        ? [{ instanceId: 'theirs', requesterUserId: 'aaaa' }]
+        : url.endsWith('sent')
+          ? [{ instanceId: 'mine', requesterUserId: 'bbbb' }]
+          : [],
+    },
+    status: 200,
+  })),
+}))
 
 describe('classifyStatus', () => {
   it('does not call a waiting request approved', () => {
@@ -31,5 +48,18 @@ describe('isOwnSubmission', () => {
 
   it('keeps everything when the requester is not known', () => {
     expect(isOwnSubmission({}, 'sent', 'bbbb')).toBe(true)
+  })
+})
+
+describe('listPortalSubmissions', () => {
+  it('marks a request waiting for the user but raised by someone else', async () => {
+    const { submissions } = await listPortalSubmissions({
+      userId: 'bbbb',
+      workflows: [{ id: 'w1', name: 'Purchase' }],
+    } as Parameters<typeof listPortalSubmissions>[0])
+
+    expect(
+      Object.fromEntries(submissions.map((row) => [row.id, row.isOwn])),
+    ).toEqual({ mine: true, theirs: false })
   })
 })

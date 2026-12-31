@@ -220,7 +220,7 @@ export default function PortalHome({
       approved: submissions.filter((row) => row.status === 'Approved').length,
       pending: submissions.filter((row) => row.status === 'Pending').length,
       rejected: submissions.filter((row) => row.status === 'Rejected').length,
-      total: submissions.length,
+      total: submissions.filter((row) => row.isOwn !== false).length,
     }
   }, [showingWorkflows, submissions, workflows])
 
