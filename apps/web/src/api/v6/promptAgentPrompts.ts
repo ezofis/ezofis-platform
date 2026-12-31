@@ -1,5 +1,6 @@
 import type {
   PromptAgentFormat,
+  PromptAgentSample,
   PromptAgentSettings,
 } from '@/pages/workflows/utils/promptAgentNode'
 import authUserStore from '@/stores/authUserStore'
@@ -133,7 +134,7 @@ export const getPromptAgentFormat = async (
 /** POST .../prompts/own/try: runs the step as it is on screen on a sample file. Nothing is saved. */
 export const tryPromptAgent = async (
   workflowId: string,
-  settings: PromptAgentSettings,
+  settings: PromptAgentSettings & { sample?: PromptAgentSample },
   file: File | null,
 ): Promise<PromptAgentTryResult> => {
   const form = new FormData()

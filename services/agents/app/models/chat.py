@@ -95,6 +95,11 @@ class DocumentPayload(BaseModel):
     )
     # A Prompt agent step that keeps its own prompt sends it with its answer format (app/agents/prompt_format.py).
     prompt_text: Optional[str] = Field(default=None, max_length=60_000)
+    # What that prompt reads besides `filepath`: more files, the pages of each file, form fields and the email.
+    filepaths: Optional[list[str]] = Field(default=None, max_length=5)
+    pages: Optional[int] = None
+    form_fields: Optional[list[dict[str, Any]]] = None
+    email: Optional[dict[str, Any]] = None
     output_format: Optional[dict[str, Any]] = None
     prompt_step: Optional[str] = Field(
         default=None,

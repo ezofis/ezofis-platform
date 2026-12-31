@@ -117,11 +117,16 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
 
         await ReportAsync(hangfireJobId, $"{WorkflowPromptAgentStep.StatusLabel} ({promptStep}) started", cancellationToken);
 
-        var filePath = await LatestFilePathAsync(args, cancellationToken);
+        var reads = settings is { HasOwnPrompt: true } ? settings.Reads : null;
+        var filePaths = PickFiles(
+            await _attachments.GetAttachmentsAsync(args.WorkflowId, args.InstanceId, cancellationToken), reads?.AllFiles == true,
+            hasEmailText: reads?.Email == true);
+        var filePath = filePaths.Count > 0 ? filePaths[0] : null;
         await ReportAsync(hangfireJobId, filePath == null
             ? $"{WorkflowPromptAgentStep.StatusLabel} ({promptStep}): the ticket has no file; the prompt runs without document text"
-            : $"{WorkflowPromptAgentStep.StatusLabel} ({promptStep}): reading {Path.GetFileName(filePath)} and asking the model", cancellationToken);
-        var body = BuildChatBody(args, promptStep, filePath, settings);
+            : $"{WorkflowPromptAgentStep.StatusLabel} ({promptStep}): reading {string.Join(", ", filePaths.Select(Path.GetFileName))} and asking the model", cancellationToken);
+        var body = BuildChatBody(args, promptStep, filePath, settings, filePaths,
+            await TicketInputAsync(args, activityId, args.FormId ?? workflow.FormId, reads, cancellationToken));
         var (result, callError) = await CallAgentAsync(chatUrl, body, args, cancellationToken);
 
         var status = callError == null ? ReadString(result, "status") ?? "FAILED" : "FAILED";
@@ -385,7 +390,8 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
     }
 
     internal static string BuildChatBody(
-        WorkflowPromptAgentStepJobArgs args, string promptStep, string? filePath, WorkflowPromptAgentJson.PromptAgentSettings? settings = null)
+        WorkflowPromptAgentStepJobArgs args, string promptStep, string? filePath, WorkflowPromptAgentJson.PromptAgentSettings? settings = null,
+        IReadOnlyList<string>? filePaths = null, TicketInput? input = null)
     {
         var payload = new Dictionary<string, object?>
         {
@@ -401,6 +407,10 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
             payload["prompt_text"] = settings?.Prompt;
             payload["model"] = settings?.Model;
             payload["output_format"] = settings?.Format;
+            payload["filepaths"] = filePaths;
+            payload["pages"] = settings?.Reads?.Pages;
+            payload["form_fields"] = input?.FormFields.Select(f => new { label = f.Key, value = f.Value });
+            payload["email"] = input?.Email;
         }
 
         return JsonSerializer.Serialize(new Dictionary<string, object?>
@@ -465,14 +475,44 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
         return await client.PostAsync(url, lastContent, cancellationToken);
     }
 
-    private async Task<string?> LatestFilePathAsync(WorkflowPromptAgentStepJobArgs args, CancellationToken cancellationToken)
+    /// <summary>At most this many files are read in one run.</summary>
+    private const int MaxFiles = 5;
+
+    /// <summary>
+    /// The newest document of the ticket, or its newest five. The original email (.eml) is read only when there is no other file and
+    /// the step does not get the email's text already.
+    /// </summary>
+    internal static IReadOnlyList<string> PickFiles(IEnumerable<WorkflowAttachmentRowDto> rows, bool all, bool hasEmailText = false)
     {
-        var rows = await _attachments.GetAttachmentsAsync(args.WorkflowId, args.InstanceId, cancellationToken);
-        return rows
-            .Where(row => !string.IsNullOrWhiteSpace(row.FilePath))
-            .OrderByDescending(row => row.CreatedAtUtc)
-            .Select(row => row.FilePath)
-            .FirstOrDefault();
+        var files = rows.Where(row => !string.IsNullOrWhiteSpace(row.FilePath)).OrderByDescending(row => row.CreatedAtUtc).ToList();
+        var documents = files.Where(row => !IsEmail(row.FileName) && !IsEmail(row.FilePath)).Take(all ? MaxFiles : 1).ToList();
+        return (documents.Count > 0 || hasEmailText ? documents : files.Take(1)).Select(row => row.FilePath!).ToList();
+    }
+
+    private static bool IsEmail(string? name) => name?.EndsWith(".eml", StringComparison.OrdinalIgnoreCase) == true;
+
+    internal sealed record TicketInput(
+        IReadOnlyList<KeyValuePair<string, string>> FormFields, IReadOnlyDictionary<string, string>? Email);
+
+    private static readonly string[] EmailValues = ["subject", "from", "body"];
+
+    /// <summary>The form fields and the email of the ticket, when the step reads them.</summary>
+    private async Task<TicketInput?> TicketInputAsync(
+        WorkflowPromptAgentStepJobArgs args, string activityId, string? formId, WorkflowPromptAgentJson.Reads? reads, CancellationToken cancellationToken)
+    {
+        if (_env == null || reads is not ({ Form: true } or { Email: true })
+            || await _env.LoadAsync(args.WorkflowId, args.InstanceId, activityId, formId, cancellationToken) is not { } context)
+            return null;
+
+        var fields = reads.Form
+            ? WorkflowClassificationStepService.ChosenFields(
+                await _env.LoadFormAnswersAsync(context, args.WorkflowId, cancellationToken), reads.Fields)
+            : [];
+        if (!reads.Email)
+            return new TicketInput(fields, null);
+        var values = await _env.LoadTicketValuesAsync(
+            context, args.InstanceId, EmailValues.Select(name => "ticket." + name).ToArray(), cancellationToken);
+        return new TicketInput(fields, values.ToDictionary(v => v.Key["ticket.".Length..], v => v.Value));
     }
 
     private async Task SaveAnswerAsync(

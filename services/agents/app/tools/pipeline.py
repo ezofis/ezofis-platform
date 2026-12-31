@@ -84,6 +84,7 @@ class DispatcherOcrEngine:
         page_selection: Any = None,
         tenant_id: Optional[str] = None,
         layout: bool = False,
+        by_page: bool = False,
         **_: Any,
     ) -> dict[str, Any]:
         return await self._dispatcher.dispatch(
@@ -99,6 +100,7 @@ class DispatcherOcrEngine:
                 "page_end": page_selection.end,
                 "page_raw": page_selection.raw,
                 "layout": layout,
+                **({"by_page": True} if by_page else {}),
             },
         )
 

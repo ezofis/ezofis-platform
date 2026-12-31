@@ -1,4 +1,5 @@
 """A Prompt agent step that keeps its own prompt and answer format (no real LLM or OCR calls)."""
+import asyncio
 import json
 
 from fastapi import FastAPI
@@ -6,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.agents.prompt_agent import PromptAgent
 from app.agents.prompt_agent_prompts import router as prompts_router
+from app.agents.prompt_inputs import page_limit, read_files
 from app.agents.prompt_format import clean_fields, missing_required, sample_fields
 from tests.test_prompt_agent_step import FakeCatalog, FakeLlm, _fakes, _job, _run
 
@@ -139,3 +141,50 @@ def test_a_test_run_needs_a_prompt_and_a_filled_file(monkeypatch):
     assert _try(monkeypatch, llm, {"prompt": " "})[0].status_code == 400
     assert _try(monkeypatch, llm, {"prompt": "Read."}, ("a.pdf", b"", "application/pdf"))[0].status_code == 400
     assert llm.calls == []
+
+
+def test_the_step_reads_all_files_form_fields_and_the_email(monkeypatch):
+    llm = ScriptedLlm("Done.")
+    seen = _fakes(monkeypatch)
+    job = {
+        **_job("own"), "prompt_text": "Summarise.", "output_format": {"kind": "text"}, "pages": 2,
+        "filepaths": ["a/one.pdf", "a/two.pdf"], "form_fields": [{"label": "Amount", "value": "10"}, {"label": "Empty", "value": ""}],
+        "email": {"subject": "Hello", "from": "sam@example.com", "body": "Please check."},
+    }
+    result = _run(PromptAgent(llm, catalog_store=FakeCatalog(), dispatcher=object()), job)["prompt_result"]
+
+    assert result["status"] == "SUCCEEDED"
+    assert seen["max_pages"] == 2
+    asked = llm.calls[0][0][1]["content"]
+    for part in ("--- File 1: one.pdf ---", "--- File 2: two.pdf ---", "Amount: 10", "Subject: Hello", "From: sam@example.com"):
+        assert part in asked
+    assert "Empty" not in asked
+
+
+def test_one_unreadable_file_of_several_is_named_and_none_readable_fails(monkeypatch):
+    async def ocr(engine, *, filepath, **_):
+        return {"status": "FAILED", "error": "bad file"} if "bad" in filepath else {"status": "SUCCEEDED", "text": "Total 10"}
+
+    monkeypatch.setattr("app.tools.ocr_tool.run_ocr_tool", ocr)
+    read = lambda *paths: asyncio.run(read_files(object(), [{"filepath": p} for p in paths], 5, "t"))
+    text, error = read("bad.pdf", "good.pdf")
+    assert error is None and "Total 10" in text and "could not be read" in text
+    assert read("bad.pdf") == ("", "bad file")
+
+
+def test_pages_stay_between_1_and_20_and_are_5_when_not_set():
+    assert [page_limit(v) for v in (None, "x", 0, 2, 99)] == [5, 5, 1, 2, 20]
+
+
+def test_too_much_text_fails_without_asking_the_model(monkeypatch):
+    llm = ScriptedLlm()
+    result = _own(monkeypatch, llm, {"kind": "text"}, email={"body": "x" * 400_001})
+    assert "too much text" in result["error"]
+    assert llm.calls == []
+
+
+def test_a_test_run_uses_the_typed_form_fields_without_a_file(monkeypatch):
+    llm = ScriptedLlm("Done.")
+    settings = {"prompt": "Summarise.", "format": {"kind": "text"}, "sample": {"form_fields": [{"label": "Amount", "value": "10"}]}}
+    assert _try(monkeypatch, llm, settings)[0].json()["status"] == "SUCCEEDED"
+    assert llm.calls[0][0][1]["content"] == "Form Fields:\nAmount: 10"

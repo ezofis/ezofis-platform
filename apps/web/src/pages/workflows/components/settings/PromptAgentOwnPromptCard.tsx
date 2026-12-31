@@ -19,6 +19,7 @@ import AgentTextDiff from './common/AgentTextDiff'
 import PromptAgentFormatCard from './PromptAgentFormatCard'
 import PromptAgentModelCard from './PromptAgentModelCard'
 import { ACCEPT, messageOf, PLAIN_TEXT } from './promptAgentPromptFile'
+import PromptAgentReadsCard from './PromptAgentReadsCard'
 import PromptAgentTryCard from './PromptAgentTryCard'
 
 /** Reading and changing a prompt that is kept on the step needs no saved workflow. */
@@ -217,6 +218,10 @@ export default function PromptAgentOwnPromptCard({
           onChange={(format) => onChange({ format })}
         />
       ) : null}
+      <PromptAgentReadsCard
+        reads={settings.reads}
+        onChange={(reads) => onChange({ reads })}
+      />
       <PromptAgentModelCard
         model={settings.model}
         onChange={(model) => onChange({ model })}

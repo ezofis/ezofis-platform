@@ -13,6 +13,7 @@ import time
 from typing import Any, Optional
 
 from app.agents.prompt_format import clean_fields, instructions, missing_required
+from app.agents.prompt_inputs import MAX_FILES, MAX_INPUT_CHARS, page_limit, read_files, user_message
 from app.llm.adapter import LLMAdapter
 from app.llm.model_presets import apply_preset, get_preset
 from app.prompt_skills import rules as prompt_rules
@@ -145,17 +146,30 @@ class PromptAgent:
         text = ""
         filepath = (job.get("filepath") or "").strip()
         sample = job.get("sample_bytes")  # a test run's uploaded file, read exactly like a request's file
-        if filepath or sample:
+        if own_prompt:
+            from app.tools.pipeline import DispatcherOcrEngine
+
+            paths = [p for p in (job.get("filepaths") or [filepath]) if p][:MAX_FILES]
+            sources = [{"file_bytes": sample, "filename": job.get("sample_name")}] if sample else [{"filepath": p} for p in paths]
+            text, error = await read_files(DispatcherOcrEngine(self._dispatcher), sources, page_limit(job.get("pages")), tenant_id)
+            if error:
+                return failed(f"OCR failed: {error}")
+            asked = user_message(text, job.get("form_fields"), job.get("email"))
+            if len(asked) > MAX_INPUT_CHARS:
+                return failed("There is too much text for one run. Read fewer pages or files.")
+        elif filepath:
             from app.tools.ocr_tool import run_ocr_tool
             from app.tools.pipeline import DispatcherOcrEngine
 
             ocr = await run_ocr_tool(
-                DispatcherOcrEngine(self._dispatcher), pageno=job.get("pageno") or "-1", tenant_id=tenant_id,
-                **({"file_bytes": sample, "filename": job.get("sample_name")} if sample else {"filepath": filepath}),
+                DispatcherOcrEngine(self._dispatcher), filepath=filepath, pageno=job.get("pageno") or "-1",
+                tenant_id=tenant_id,
             )
             if ocr.get("status") == "FAILED":
                 return failed(f"OCR failed: {ocr.get('error')}")
             text = ocr.get("text") or ""
+        if not own_prompt:
+            asked = user_message(text, None, None)
 
         from app.llm.burgr_route import suppress_routing
         from app.llm.model_presets import resolve_preset_overrides
@@ -167,7 +181,7 @@ class PromptAgent:
         overrides.pop("api_style", None)
         messages = [
             {"role": "system", "content": saved["prompt"]},
-            {"role": "user", "content": f"Document Text:\n{text}" if text else "No document text was found."},
+            {"role": "user", "content": asked},
         ]
         wants_text = own_format is not None and own_format.get("kind") == "text"
         parsed: Any = None

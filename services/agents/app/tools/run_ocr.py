@@ -22,6 +22,7 @@ RUN_OCR_SCHEMA = ToolSchema(
             "scan_qr": {"type": "boolean", "description": "Also detect and decode QR codes on the same pages."},
             "scan_mrz": {"type": "boolean", "description": "Also locate and read passport/ID/visa MRZ bands on the page images."},
             "layout": {"type": "boolean", "description": "Always use the OCR service and return its layout-preserved text unchanged."},
+            "by_page": {"type": "boolean", "description": "Read a PDF page by page: its own text where it has some, else OCR."},
         },
         "required": [],
     },
@@ -44,6 +45,7 @@ def make_run_ocr_handler(ocr_engine_client: OcrEngineClient):
         scan_qr: bool = False,
         scan_mrz: bool = False,
         layout: bool = False,
+        by_page: bool = False,
         **_: Any,
     ) -> dict[str, Any]:
         pages = PageSelection(start=page_start, end=page_end, raw=page_raw)
@@ -58,6 +60,7 @@ def make_run_ocr_handler(ocr_engine_client: OcrEngineClient):
             scan_qr=scan_qr,
             scan_mrz=scan_mrz,
             layout=layout,
+            by_page=by_page,
         )
 
     return handler
