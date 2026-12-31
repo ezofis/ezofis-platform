@@ -170,9 +170,18 @@ public sealed class HanaCloudPurchaseOrderService : IHanaCloudPurchaseOrderServi
         return HanaDatabaseSettings.Parse(json);
     }
 
-    private static async Task EnsureColumnAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    internal static async Task EnsureColumnAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
-        const string sql = """ALTER TABLE dbo."connector" ADD COLUMN IF NOT EXISTS "HanaDatabaseJson" text NULL;""";
+        // ALTER takes an exclusive lock even when the column exists, so check first.
+        const string sql = """
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                               WHERE table_schema = 'dbo' AND table_name = 'connector' AND column_name = 'HanaDatabaseJson') THEN
+                    ALTER TABLE dbo."connector" ADD COLUMN IF NOT EXISTS "HanaDatabaseJson" text NULL;
+                END IF;
+            END $$;
+            """;
         await using var cmd = new NpgsqlCommand(sql, connection) { CommandTimeout = 60 };
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }

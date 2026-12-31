@@ -14,15 +14,24 @@ internal static class RepositoryPiiRedaction
 
     public static async Task EnsureColumnsAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
+        // ALTER takes an exclusive lock even when the column exists, and this runs on every call, so check first.
         const string sql = """
-            ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionEnabled" boolean NOT NULL DEFAULT false;
-            ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionFieldIds" text NULL;
-            ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionUsers" text NULL;
-            ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionLevel" varchar(32) NULL;
-            -- Not PII: the folder's version settings (RepositoryVersionDisplay, RepositoryVersionStrategy), kept here so every
-            -- path that reads the folder row already has the column.
-            ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "VersionDisplayMode" varchar(32) NULL;
-            ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "VersionStrategy" varchar(32) NULL;
+            DO $$
+            BEGIN
+                IF (SELECT count(*) FROM information_schema.columns
+                    WHERE table_schema = 'repository' AND table_name = 'Repositories'
+                      AND column_name IN ('PiiRedactionEnabled', 'PiiRedactionFieldIds', 'PiiRedactionUsers',
+                                          'PiiRedactionLevel', 'VersionDisplayMode', 'VersionStrategy')) < 6 THEN
+                    ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionEnabled" boolean NOT NULL DEFAULT false;
+                    ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionFieldIds" text NULL;
+                    ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionUsers" text NULL;
+                    ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "PiiRedactionLevel" varchar(32) NULL;
+                    -- Not PII: the folder's version settings (RepositoryVersionDisplay, RepositoryVersionStrategy), kept here so every
+                    -- path that reads the folder row already has the column.
+                    ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "VersionDisplayMode" varchar(32) NULL;
+                    ALTER TABLE repository."Repositories" ADD COLUMN IF NOT EXISTS "VersionStrategy" varchar(32) NULL;
+                END IF;
+            END $$;
             """;
         await using var cmd = new NpgsqlCommand(sql, connection);
         await cmd.ExecuteNonQueryAsync(cancellationToken);
