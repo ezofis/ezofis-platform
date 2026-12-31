@@ -4,6 +4,7 @@ import { getHumanTaskIssues } from '../components/settings/manual-user/humanTask
 import { readAgentNode, validateAgentNode } from './agentNode'
 import { classificationIssues, readClassification } from './classificationNode'
 import { getNodeToolType, NODE_TOOL_TYPE } from './nodeToolTypes'
+import { promptAgentIssues, readPromptAgent } from './promptAgentNode'
 import { getReprocessStageOptions, type ReprocessSettings } from './reprocess'
 
 /** Workflow-level settings some step checks need. */
@@ -119,6 +120,9 @@ export function countStepIssues(
 
   if (toolType === NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION)
     return classificationIssues(readClassification(data), outgoing).length
+
+  if (toolType === NODE_TOOL_TYPE.PROMPT_AGENT)
+    return promptAgentIssues(readPromptAgent(data), outgoing).length
 
   // File steps (FTP, Google Drive, OneDrive): a connection, a folder and a route.
   if (

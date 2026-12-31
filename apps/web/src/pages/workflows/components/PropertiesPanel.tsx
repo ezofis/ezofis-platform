@@ -82,6 +82,11 @@ import {
   type SlaSettings,
   validateSlaSettings,
 } from '../utils/slaSettings'
+import {
+  type PromptAgentIssue,
+  promptAgentIssues,
+  readPromptAgent,
+} from '../utils/promptAgentNode'
 import { hasFileConnection } from '../utils/stepIssues'
 import PanelResizeHandle from './PanelResizeHandle'
 import ConnectionsRouting from './settings/common/ConnectionsRouting'
@@ -730,21 +735,23 @@ function PropertiesPanel({
 
   // Prompt agent: a coded agent, shown with the same tabs as an agent step.
   if (toolType === NODE_TOOL_TYPE.PROMPT_AGENT) {
-    const promptStep = String(
-      (node.data as { promptAgent?: { step?: string } })?.promptAgent?.step ||
-        '',
-    )
+    const messages: Record<PromptAgentIssue, { message: string; tab: string }> =
+      {
+        failure: { message: t`set the Failure route`, tab: 'Outcome routes' },
+        format: { message: t`set the answer format`, tab: 'Prompt' },
+        prompt: { message: t`write the prompt`, tab: 'Prompt' },
+        success: { message: t`set the Success route`, tab: 'Outcome routes' },
+      }
     return shellPanel(
       <SectionTabsPanel
         chrome={chrome}
         node={node}
-        subtitle={t`Prompt agent · runs the saved prompt on the request file`}
+        subtitle={t`Prompt agent · runs your prompt on the request file`}
         agentTabs
-        extraIssues={
-          promptStep
-            ? []
-            : [{ message: t`choose the prompt step`, tab: 'Basic Setup' }]
-        }
+        extraIssues={promptAgentIssues(
+          readPromptAgent(node.data),
+          edges.filter((e) => e.source === node.id),
+        ).map((issue) => messages[issue])}
         sections={[
           { group: 'setup', label: t`Setup`, title: 'Basic Setup' },
           { group: 'agent', label: t`Prompt`, title: 'Prompt' },

@@ -93,6 +93,9 @@ class DocumentPayload(BaseModel):
         default=None,
         description="Page selector: omit/1..max for one page; -1 for pages 1..max.",
     )
+    # A Prompt agent step that keeps its own prompt sends it with its answer format (app/agents/prompt_format.py).
+    prompt_text: Optional[str] = Field(default=None, max_length=60_000)
+    output_format: Optional[dict[str, Any]] = None
     prompt_step: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices("prompt_step", "promptStep"),

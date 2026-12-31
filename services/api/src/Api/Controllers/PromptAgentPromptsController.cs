@@ -21,6 +21,8 @@ public sealed class PromptAgentPromptsController : ControllerBase
 {
     private const string AgentPath = "/api/agents/prompt-agent/prompt";
     private static readonly string[] Steps = ["classification", "ocr_to_json"];
+    /// <summary>A step that keeps its own prompt in the workflow: nothing is loaded or saved here, only read, changed or checked.</summary>
+    private const string OwnPrompt = "own";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     private readonly IHttpClientFactory _httpClientFactory;
@@ -47,6 +49,11 @@ public sealed class PromptAgentPromptsController : ControllerBase
     public sealed record PromptAgentPromptTextDto(string Text, int Chars);
 
     public sealed record ImprovePromptAgentPromptRequest(string? Prompt, string? Request);
+
+    public sealed record PromptAgentFormatRequest(string? Prompt);
+
+    /// <summary><c>Kind</c> is json or text; <c>Source</c> is sample (written in the prompt) or ai.</summary>
+    public sealed record PromptAgentFormatDto(string Kind, JsonElement Fields, string Source);
 
     private const long MaxFileBytes = 20 * 1024 * 1024;
 
@@ -133,7 +140,7 @@ public sealed class PromptAgentPromptsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> FromFile(Guid workflowId, string step, IFormFile? file, CancellationToken cancellationToken)
     {
-        if (Check(step) is { } bad)
+        if (Check(step, ownPrompt: true) is { } bad)
             return bad;
         if (file == null || file.Length == 0)
             return BadRequest(new { error = "Choose a file." });
@@ -167,7 +174,7 @@ public sealed class PromptAgentPromptsController : ControllerBase
     public async Task<IActionResult> Improve(
         Guid workflowId, string step, [FromBody] ImprovePromptAgentPromptRequest? body, CancellationToken cancellationToken)
     {
-        if (Check(step) is { } bad)
+        if (Check(step, ownPrompt: true) is { } bad)
             return bad;
         if (string.IsNullOrWhiteSpace(body?.Request))
             return BadRequest(new { error = "Say what to change." });
@@ -186,8 +193,36 @@ public sealed class PromptAgentPromptsController : ControllerBase
             cancellationToken);
     }
 
-    private IActionResult? Check(string step) =>
-        Steps.Contains(step, StringComparer.OrdinalIgnoreCase)
+    /// <summary>
+    /// The answer format for a prompt: from the JSON sample written in it, else worked out by EZOFIS AI. The user checks it before it is
+    /// saved with the workflow. Nothing is saved here.
+    /// </summary>
+    [HttpPost("format")]
+    [ProducesResponseType(typeof(PromptAgentFormatDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Format(
+        Guid workflowId, string step, [FromBody] PromptAgentFormatRequest? body, CancellationToken cancellationToken)
+    {
+        if (Check(step, ownPrompt: true) is { } bad)
+            return bad;
+        if (string.IsNullOrWhiteSpace(body?.Prompt))
+            return BadRequest(new { error = "The prompt is empty." });
+        var url = AgentUrl("/format");
+        if (url == null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The agents service is not configured." });
+
+        return await SendAsync(
+            () => _httpClientFactory.CreateClient(nameof(PromptAgentPromptsController)).PostAsJsonAsync(url, new { prompt = body.Prompt }, cancellationToken),
+            root => new PromptAgentFormatDto(
+                root.TryGetProperty("kind", out var k) ? k.GetString() ?? "json" : "json",
+                root.TryGetProperty("fields", out var f) ? f.Clone() : JsonSerializer.SerializeToElement(Array.Empty<object>()),
+                root.TryGetProperty("source", out var s) ? s.GetString() ?? "ai" : "ai"),
+            "EZOFIS AI could not work out the answer format.",
+            cancellationToken);
+    }
+
+    private IActionResult? Check(string step, bool ownPrompt = false) =>
+        Steps.Contains(step, StringComparer.OrdinalIgnoreCase) || (ownPrompt && string.Equals(step, OwnPrompt, StringComparison.OrdinalIgnoreCase))
             ? null
             : BadRequest(new { error = "The step must be classification or ocr_to_json." });
 

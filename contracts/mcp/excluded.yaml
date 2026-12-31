@@ -452,6 +452,13 @@ routes:
   - route: POST /api/workflows/{workflowId:guid}/prompt-agent/prompts/{step}/improve
     include: false
     reason: Prompt rewrite for the prompt box of the workflow builder only (Admin); saves nothing
+  - route: POST /api/workflows/{workflowId:guid}/prompt-agent/prompts/{step}/format
+    include: false
+    reason: Answer format for the prompt box of the workflow builder only (Admin); saves nothing
+  # PromptAgentRunsController
+  - route: POST /api/workflows/{workflowId:guid}/instances/{instanceId:guid}/prompt-agent/run-again
+    include: false
+    reason: Run again button on the request page only (Admin); it can move the request on
   # ReportBuilderDraftController
   - route: PUT /api/report-builder/drafts
     include: false

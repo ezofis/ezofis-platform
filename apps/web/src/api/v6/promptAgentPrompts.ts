@@ -1,3 +1,4 @@
+import type { PromptAgentFormat } from '@/pages/workflows/utils/promptAgentNode'
 import authUserStore from '@/stores/authUserStore'
 import { axiosV6 } from '../axios'
 import { getV6ApiErrorMessage } from './auth'
@@ -61,7 +62,7 @@ export const savePromptAgentPrompt = async (
 /** POST .../prompts/{step}/from-file: the text of a prompt file (text, Word, PDF or image, read with OCR). Nothing is saved. */
 export const readPromptAgentPromptFile = async (
   workflowId: string,
-  step: PromptAgentStep,
+  step: 'own' | PromptAgentStep,
   file: File,
 ): Promise<string> => {
   const form = new FormData()
@@ -81,7 +82,7 @@ export const readPromptAgentPromptFile = async (
 /** POST .../prompts/{step}/improve: EZOFIS AI changes the prompt as asked and returns the new text. Nothing is saved. */
 export const improvePromptAgentPrompt = async (
   workflowId: string,
-  step: PromptAgentStep,
+  step: 'own' | PromptAgentStep,
   prompt: string,
   request: string,
 ): Promise<string> => {
@@ -94,5 +95,41 @@ export const improvePromptAgentPrompt = async (
     return data.prompt
   } catch (error) {
     throw errorOf(error, 'EZOFIS AI could not change the prompt.')
+  }
+}
+
+/**
+ * POST .../prompts/own/format: what the answer of this prompt looks like, from the JSON sample in it or worked out by
+ * EZOFIS AI. Nothing is saved: the user checks it and it is saved with the workflow.
+ */
+export const getPromptAgentFormat = async (
+  workflowId: string,
+  prompt: string,
+): Promise<PromptAgentFormat> => {
+  try {
+    const { data } = await axiosV6.post<PromptAgentFormat>(
+      `/workflows/${workflowId}/prompt-agent/prompts/own/format`,
+      { prompt },
+      { headers: tenantHeaders(), timeout: 180_000 },
+    )
+    return data
+  } catch (error) {
+    throw errorOf(error, 'The answer format could not be worked out.')
+  }
+}
+
+/** POST .../instances/{id}/prompt-agent/run-again: queues a new run of the step the request waits on (admins only). */
+export const runPromptAgentAgain = async (
+  workflowId: string,
+  instanceId: string,
+): Promise<void> => {
+  try {
+    await axiosV6.post(
+      `/workflows/${workflowId}/instances/${instanceId}/prompt-agent/run-again`,
+      {},
+      { headers: tenantHeaders() },
+    )
+  } catch (error) {
+    throw errorOf(error, 'The Prompt agent could not be run again.')
   }
 }

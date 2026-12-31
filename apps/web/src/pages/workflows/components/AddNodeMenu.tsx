@@ -506,11 +506,11 @@ const AddNodeMenu = () => {
       toolType: NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION,
       type: 'popular',
     },
-    // Prompt agent: one coded agent; the prompt comes from the table by tenant, workflow and step.
+    // Prompt agent: runs the prompt written on the step.
     {
       bgColor: 'bg-violet-2',
       category: 'apps',
-      description: 'Run a saved prompt on the request file',
+      description: 'Run your own prompt on the request file',
       icon: 'lucide:message-square-code',
       iconColor: '#7c3aed',
       label: 'Prompt agent',
