@@ -3,6 +3,7 @@ import { isSubWorkflowIdSet } from '@/features/sub-workflow/utils/blockSettings'
 import { getHumanTaskIssues } from '../components/settings/manual-user/humanTaskIssues'
 import { readAgentNode, validateAgentNode } from './agentNode'
 import { getNodeToolType, NODE_TOOL_TYPE } from './nodeToolTypes'
+import { promptAgentIssues, readPromptAgent } from './promptAgentNode'
 import { getReprocessStageOptions, type ReprocessSettings } from './reprocess'
 
 /** Workflow-level settings some step checks need. */
@@ -59,7 +60,7 @@ export function countApAgentIssues(
 export function countStepIssues(
   node: Pick<Node, 'data' | 'id'>,
   nodes: Pick<Node, 'data' | 'id'>[],
-  edges: Pick<Edge, 'id' | 'source'>[],
+  edges: (Pick<Edge, 'id' | 'source'> & { target?: string })[],
   context: StepIssueContext = {},
 ): number {
   const data = (node.data || {}) as Record<string, unknown>
@@ -115,6 +116,9 @@ export function countStepIssues(
   if (toolType === NODE_TOOL_TYPE.AP_AGENT) {
     return countApAgentIssues(data, outgoing.length)
   }
+
+  if (toolType === NODE_TOOL_TYPE.PROMPT_AGENT)
+    return promptAgentIssues(readPromptAgent(data), outgoing).length
 
   // File steps (FTP, Google Drive, OneDrive): a connection, a folder and a route.
   if (

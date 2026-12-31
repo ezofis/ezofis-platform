@@ -3158,6 +3158,8 @@ async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResp
                 {
                     "prompt": None,
                     "prompt_step": payload.payload.prompt_step.strip(),
+                    "prompt_text": payload.payload.prompt_text,
+                    "output_format": payload.payload.output_format,
                     "tenant_id": payload.payload.tenant_id,
                     "workflow_id": payload.payload.workflow_id,
                     "instance_id": payload.payload.instance_id,

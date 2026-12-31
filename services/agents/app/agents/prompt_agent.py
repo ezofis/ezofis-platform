@@ -12,6 +12,7 @@ import re
 import time
 from typing import Any, Optional
 
+from app.agents.prompt_format import clean_fields, instructions, missing_required
 from app.llm.adapter import LLMAdapter
 from app.llm.model_presets import apply_preset, get_preset
 from app.prompt_skills import rules as prompt_rules
@@ -104,7 +105,10 @@ class PromptAgent:
 
 
     async def _run_step(self, job: dict[str, Any]) -> dict:
-        """Workflow step mode: prompt from the table (tenant, workflow, step), OCR of the file, one LLM call, JSON back.
+        """Workflow step mode: OCR of the file, the prompt, one LLM call and the answer back.
+
+        A step that keeps its own prompt sends it as `prompt_text` with its `output_format` (see `prompt_format`).
+        Older steps have neither: their prompt is in the table (tenant, workflow, step) and the answer is JSON.
 
         Never raises for a missing prompt, OCR failure or bad JSON: `prompt_result.status` is FAILED with `error` set.
         """
@@ -125,7 +129,16 @@ class PromptAgent:
 
         if not tenant_id or not workflow_id:
             return failed("tenant_id and workflow_id are required.")
-        saved = await self._catalog.get_prompt_agent_prompt(tenant_id, workflow_id, step) if self._catalog else None
+        own_prompt = str(job.get("prompt_text") or "").strip()
+        if own_prompt:
+            own_format = job.get("output_format") if isinstance(job.get("output_format"), dict) else {}
+            fields = clean_fields(own_format.get("fields"))
+            if own_format.get("kind") != "text" and not fields:
+                return failed("The answer format of the step is not set.")
+            saved = {"prompt": f"{own_prompt}\n\n{instructions(own_format)}", "model": job.get("model")}
+        else:
+            own_format, fields = None, []
+            saved = await self._catalog.get_prompt_agent_prompt(tenant_id, workflow_id, step) if self._catalog else None
         if not saved or not (saved.get("prompt") or "").strip():
             return failed(f"No prompt is saved for step '{step}' of this workflow.")
 
@@ -155,17 +168,26 @@ class PromptAgent:
             {"role": "system", "content": saved["prompt"]},
             {"role": "user", "content": f"Document Text:\n{text}" if text else "No document text was found."},
         ]
-        token = suppress_routing.set(True)  # use exactly the chosen model
-        try:
-            result = await self._llm.chat_completion(messages, **overrides)
-        finally:
-            suppress_routing.reset(token)
+        wants_text = own_format is not None and own_format.get("kind") == "text"
+        parsed: Any = None
+        for _ in range(2 if own_format is not None else 1):  # an own prompt gets a second try at an unusable answer
+            token = suppress_routing.set(True)  # use exactly the chosen model
+            try:
+                result = await self._llm.chat_completion(messages, **overrides)
+            finally:
+                suppress_routing.reset(token)
+            content = str(result.get("content") or "")
+            usage = result.get("usage")
+            parsed = None if wants_text else _parse_json(content)
+            if content.strip() if wants_text else isinstance(parsed, dict) or (own_format is None and parsed is not None):
+                break
+        else:
+            return failed("The model gave no answer." if wants_text else STEP_PARSE_ERROR, usage, content)
 
-        content = str(result.get("content") or "")
-        usage = result.get("usage")
-        parsed = _parse_json(content)
-        if parsed is None:
-            return failed(STEP_PARSE_ERROR, usage, content)
+        if missing := missing_required(fields, parsed):
+            answer = failed(f"Required but empty: {', '.join(missing)}", usage, content)
+            answer["prompt_result"]["json"] = parsed
+            return answer
         return {
             "reply": "Prompt executed successfully.",
             "usage": usage,

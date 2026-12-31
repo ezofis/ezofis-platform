@@ -111,4 +111,96 @@ public sealed class WorkflowPromptAgentStepTests
         Assert.Equal(args.WorkflowId.ToString("D"), payload.GetProperty("workflow_id").GetString());
         Assert.Equal("folder/file.pdf", payload.GetProperty("filepath").GetString());
     }
+
+    private const string OwnPromptJson = """
+        {"blocks":[{"id":"A1","type":"PROMPT_AGENT","settings":{"promptAgent":{"prompt":"Read the supplier.","model":"gpt-5.4-mini",
+          "format":{"kind":"json","fields":[{"name":"supplier","type":"text","required":true}]},"routes":[{"when":"*","to":"FIX"}]}}}]}
+        """;
+
+    [Fact]
+    public void A_step_with_its_own_prompt_sends_the_prompt_and_its_format()
+    {
+        var settings = WorkflowPromptAgentJson.TryRead(OwnPromptJson, "A1")!;
+        Assert.True(settings.HasOwnPrompt);
+        Assert.Null(settings.Step);
+        Assert.False(WorkflowPromptAgentJson.TryRead(WorkflowJson, "A1")!.HasOwnPrompt);
+
+        var args = new WorkflowPromptAgentStepJobArgs(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "A1");
+        using var body = JsonDocument.Parse(WorkflowPromptAgentStepService.BuildChatBody(args, WorkflowPromptAgentStepService.OwnPromptStep, null, settings));
+        var payload = body.RootElement.GetProperty("payload");
+        Assert.Equal("Read the supplier.", payload.GetProperty("prompt_text").GetString());
+        Assert.Equal("gpt-5.4-mini", payload.GetProperty("model").GetString());
+        Assert.Equal("supplier", payload.GetProperty("output_format").GetProperty("fields")[0].GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public void Own_answer_is_saved_as_the_result_and_success_does_not_look_at_the_values()
+    {
+        using var doc = JsonDocument.Parse("""{"decision":"REJECT","label":"credit note","line_items":[{"qty":1}]}""");
+
+        var (saved, outcome, _) = WorkflowPromptAgentStepService.BuildOwnAnswer("SUCCEEDED", null, doc.RootElement, "{}");
+
+        Assert.Equal("SUCCEEDED", outcome);
+        Assert.Equal("REJECT", saved.GetProperty("result").GetProperty("decision").GetString());
+        Assert.Equal("CREDIT NOTE", saved.GetProperty("classification").GetProperty("documentType").GetString());
+        Assert.Equal(1, saved.GetProperty("extraction").GetProperty("lineItems").GetArrayLength());
+    }
+
+    [Fact]
+    public void Own_text_answer_is_the_comment_and_a_failure_says_why()
+    {
+        var (saved, outcome, comment) = WorkflowPromptAgentStepService.BuildOwnAnswer("SUCCEEDED", null, null, "A short summary.");
+        Assert.Equal(("SUCCEEDED", "Prompt agent: A short summary."), (outcome, comment));
+        Assert.Equal("A short summary.", saved.GetProperty("text").GetString());
+
+        using var doc = JsonDocument.Parse("""{"supplier":null,"total":5}""");
+        (saved, outcome, comment) = WorkflowPromptAgentStepService.BuildOwnAnswer("FAILED", "Required but empty: supplier", doc.RootElement, null);
+        Assert.Equal("FAILED", outcome);
+        Assert.Equal(5, saved.GetProperty("result").GetProperty("total").GetInt32());
+        Assert.Contains("supplier", comment);
+    }
+
+    [Theory]
+    [InlineData(0, 1, false, true)]
+    [InlineData(0, 1, true, false)]
+    [InlineData(1, 1, false, false)]
+    [InlineData(0, 2, false, false)]
+    public void The_only_next_step_is_never_used_after_a_failed_run(int routes, int actions, bool failed, bool expected) =>
+        Assert.Equal(expected, WorkflowPromptAgentStepService.MayUseOnlyAction(routes, actions, failed));
+
+    [Theory]
+    [InlineData(new[] { 503, 200 }, 2, 200)]
+    [InlineData(new[] { 400 }, 1, 400)]
+    [InlineData(new[] { 0, 500, 502 }, 3, 502)]
+    public async Task A_server_error_is_tried_again_and_a_refusal_is_not(int[] answers, int calls, int last)
+    {
+        var handler = new ScriptedHandler(answers);
+        using var client = new HttpClient(handler);
+
+        using var response = await WorkflowPromptAgentStepService.PostWithRetryAsync(
+            client, "https://agents.example.com/chat", "{}", new NoWaitTime(), CancellationToken.None);
+
+        Assert.Equal(calls, handler.Calls);
+        Assert.Equal(last, (int)response.StatusCode);
+    }
+
+    /// <summary>Answers with the given status codes in order; 0 is "cannot be reached".</summary>
+    private sealed class ScriptedHandler(int[] answers) : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var status = answers[Calls++];
+            return status == 0
+                ? throw new HttpRequestException("no connection")
+                : Task.FromResult(new HttpResponseMessage((System.Net.HttpStatusCode)status));
+        }
+    }
+
+    private sealed class NoWaitTime : TimeProvider
+    {
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
+            base.CreateTimer(callback, state, TimeSpan.Zero, period);
+    }
 }

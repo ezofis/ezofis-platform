@@ -1,6 +1,7 @@
 import { Icon } from '@iconify/react'
 import { useLingui } from '@lingui/react/macro'
 import type { InstanceAgentRun } from '@/api/v6/agentRuns'
+import Button from '@/components/base/button/Button'
 import Tooltip from '@/components/base/Tooltip'
 import { useAgentRerunRunning } from '@/pages/requests/hooks/useAgentRerun'
 import cn from '@/utils/cn'
@@ -25,6 +26,8 @@ type Props = {
   /** The ticket is on this node and no run has been stored yet. */
   pending?: boolean
   run?: InstanceAgentRun
+  /** Shows a "Run again" button, for a finished step the request still waits on. */
+  onRunAgain?: () => void
 }
 
 /**
@@ -40,6 +43,7 @@ const AgentSummaryCard = ({
   label,
   pending,
   run,
+  onRunAgain,
 }: Props) => {
   const { t } = useLingui()
   const env = run?.run
@@ -107,6 +111,16 @@ const AgentSummaryCard = ({
           </Tooltip>
         )}
       </div>
+      {onRunAgain && !active ? (
+        <Button
+          color='gray'
+          icon='lucide:refresh-cw'
+          label={t`Run again`}
+          size='xs'
+          variant='outline'
+          onClick={onRunAgain}
+        />
+      ) : null}
     </div>
   )
 }

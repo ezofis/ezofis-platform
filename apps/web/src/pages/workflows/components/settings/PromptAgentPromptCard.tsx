@@ -16,14 +16,7 @@ import PanelCard from '../panel-shell/PanelCard'
 import StepTag from '../panel-shell/StepTag'
 import AgentLongText from './common/AgentLongText'
 import AgentTextDiff from './common/AgentTextDiff'
-
-/** Read in the browser; every other type is read by the server (Word, PDF, images with OCR). */
-const PLAIN_TEXT = /\.(txt|md|markdown|mdc|json|csv|xml|ya?ml|prompt)$/i
-const ACCEPT =
-  '.txt,.md,.markdown,.json,.csv,.xml,.yaml,.yml,.docx,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp'
-
-const messageOf = (error: unknown, fallback: string) =>
-  error instanceof Error && error.message ? error.message : fallback
+import { ACCEPT, messageOf, PLAIN_TEXT } from './promptAgentPromptFile'
 
 /**
  * The prompt of a Prompt agent step, laid out like the Agent Builder's

@@ -10,6 +10,9 @@ import {
 import cn from '@/utils/cn'
 import AgentSummaryCard from '../agent-result/AgentSummaryCard'
 import { collectFormFields } from './AgentEditableTables'
+import PromptAgentRunCard, {
+  canRunPromptAgentAgain,
+} from './PromptAgentRunCard'
 import {
   qualifyDecisionStyle,
   summarizeQualifierResult,
@@ -746,6 +749,20 @@ const AgentSummaryBoxes: React.FC<AgentSummaryBoxesProps> = ({
         const label = formatAgentDisplayLabel(block)
         const iconName = block.icon || 'lucide:cpu'
 
+        if (
+          block.type === 'PROMPT_AGENT' &&
+          canRunPromptAgentAgain(block.id, requestData, agentRuns)
+        ) {
+          return (
+            <PromptAgentRunCard
+              block={block}
+              key={block.id}
+              label={label}
+              requestData={requestData}
+              run={agentRuns?.[block.id]}
+            />
+          )
+        }
         if (isRunCardType(block.type)) {
           return (
             <AgentSummaryCard

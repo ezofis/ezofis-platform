@@ -22,11 +22,17 @@ namespace SaaSApp.Workflow.Infrastructure.Services;
 /// The ticket then moves along the Success route (<c>when</c> SUCCEEDED: an INVOICE, or invoice fields read) or the Failure route
 /// (<c>when</c> <c>*</c>: any other document type, or a failed run).
 /// </para>
+/// <para>
+/// A step that keeps its own prompt sends the prompt and its answer format along. Its answer is saved under <c>result</c> (or
+/// <c>text</c>); Success means the run worked and every required field was filled, not that something was approved.
+/// </para>
 /// </summary>
 public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepService
 {
     public const string ClassificationStep = "classification";
     public const string OcrToJsonStep = "ocr_to_json";
+    /// <summary>The step keeps its own prompt.</summary>
+    public const string OwnPromptStep = "own";
     public const string InvoiceLabel = "INVOICE";
     public const string Succeeded = "SUCCEEDED";
     public const string FailedOutcome = "FAILED";
@@ -106,8 +112,8 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
         var activityId = AgentStepDetector.ActivityIdOf(step);
         var settings = WorkflowPromptAgentJson.TryRead(
             await _workflowJson.GetWorkflowJsonAsync(args.WorkflowId, cancellationToken), activityId);
-        var promptStep = settings?.Step
-            ?? throw new InvalidOperationException($"No prompt step is set on the step '{step.Name}'.");
+        var promptStep = (settings is { HasOwnPrompt: true } ? OwnPromptStep : settings?.Step)
+            ?? throw new InvalidOperationException($"No prompt is set on the step '{step.Name}'.");
 
         await ReportAsync(hangfireJobId, $"{WorkflowPromptAgentStep.StatusLabel} ({promptStep}) started", cancellationToken);
 
@@ -115,7 +121,7 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
         await ReportAsync(hangfireJobId, filePath == null
             ? $"{WorkflowPromptAgentStep.StatusLabel} ({promptStep}): the ticket has no file; the prompt runs without document text"
             : $"{WorkflowPromptAgentStep.StatusLabel} ({promptStep}): reading {Path.GetFileName(filePath)} and asking the model", cancellationToken);
-        var body = BuildChatBody(args, promptStep, filePath);
+        var body = BuildChatBody(args, promptStep, filePath, settings);
         var (result, callError) = await CallAgentAsync(chatUrl, body, args, cancellationToken);
 
         var status = callError == null ? ReadString(result, "status") ?? "FAILED" : "FAILED";
@@ -124,7 +130,9 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
             ? json.Clone()
             : null;
 
-        var (saved, outcome, comment) = BuildAnswer(promptStep, status, error, answerJson);
+        var (saved, outcome, comment) = promptStep == OwnPromptStep
+            ? BuildOwnAnswer(status, error, answerJson, callError == null ? ReadString(result, "text") : null)
+            : BuildAnswer(promptStep, status, error, answerJson);
         saved = AgentStepService.WithFinishedAt(saved, _time.GetUtcNow());
         var succeeded = string.Equals(outcome, Succeeded, StringComparison.OrdinalIgnoreCase);
         // The card shows what was found (e.g. CREDIT_NOTE); routing uses SUCCEEDED / FAILED.
@@ -149,15 +157,17 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
         if (actions.Count == 0)
             await StopAsync(args, author, comment, $"the step '{step.Name}' has no next step to move the ticket to", cancellationToken);
 
-        var targetId = settings.TargetFor(outcome);
+        // A document that is not an invoice is a Failure of the older classification step, but its run did work.
+        var runFailed = !succeeded && ReadString(saved, "Classification Status") != Succeeded;
+        var targetId = settings!.TargetFor(outcome);
         var action = targetId != null
             ? actions.FirstOrDefault(item => string.Equals(item.ToBlockId, targetId, StringComparison.OrdinalIgnoreCase))
             : null;
         if (action == null)
         {
-            if (settings.Routes.Count > 0 || actions.Count > 1)
+            if (!MayUseOnlyAction(settings.Routes.Count, actions.Count, runFailed))
                 await StopAsync(args, author, comment,
-                    $"no {(succeeded ? "Success" : "Failure")} route is set. Set it in the step's Guardrails tab (Outcome routes), then retry the job", cancellationToken);
+                    $"no {(succeeded ? "Success" : "Failure")} route is set. Set it in the step's Outcome routes, then use Run again on the request", cancellationToken);
             action = actions[0];
         }
 
@@ -189,6 +199,53 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
             "Prompt agent step {Step} ({PromptStep}) answered '{Outcome}' for {InstanceId}; moved to {NextStep}.",
             step.Name, promptStep, outcome, args.InstanceId, moved.NextStepName);
     }
+
+    /// <summary>With no routes set the step's only next step is used, but never after a failed run.</summary>
+    internal static bool MayUseOnlyAction(int routes, int actions, bool runFailed) => routes == 0 && actions == 1 && !runFailed;
+
+    /// <summary>
+    /// The saved answer of a step with its own prompt. <c>classification</c> and <c>extraction</c> are added when the answer has them,
+    /// so a later FTP step can read it like the older steps' answers.
+    /// </summary>
+    internal static (JsonElement Saved, string Outcome, string Comment) BuildOwnAnswer(
+        string status, string? error, JsonElement? json, string? text)
+    {
+        var ok = string.Equals(status, Succeeded, StringComparison.OrdinalIgnoreCase);
+        var outcome = ok ? Succeeded : FailedOutcome;
+        var answer = json is { ValueKind: JsonValueKind.Object } ? json : null;
+        var saved = new Dictionary<string, object?>
+        {
+            ["agent"] = "PROMPT_AGENT",
+            ["step"] = OwnPromptStep,
+            ["Status"] = outcome,
+            ["result"] = answer,
+            ["text"] = ok && answer == null ? text : null,
+            ["ERROR CODE"] = ok ? null : error ?? "The run failed."
+        };
+        if (ok && answer is { } value)
+        {
+            if (FirstString(value, "label", "documentType", "document_type", "doc_type") is { } label)
+                saved["classification"] = new Dictionary<string, object?>
+                {
+                    ["documentType"] = label.Trim().ToUpperInvariant(),
+                    ["reason"] = FirstString(value, "reason")
+                };
+            var header = FirstObject(value, "invoice_header", "invoiceHeader");
+            var lines = FirstArray(value, "line_items", "lineItems", "Line Item");
+            if (header != null || lines != null)
+            {
+                saved["Extraction Status"] = Succeeded;
+                saved["extraction"] = new Dictionary<string, object?> { ["invoiceHeader"] = header, ["lineItems"] = lines };
+            }
+        }
+
+        var comment = !ok ? $"Prompt agent failed: {error ?? "The run failed."}"
+            : answer is { } fields ? $"Prompt agent: answered {fields.EnumerateObject().Count()} field(s)."
+            : $"Prompt agent: {(text is { Length: > MaxCommentText } ? text[..MaxCommentText] + "..." : text)}";
+        return (JsonSerializer.SerializeToElement(saved, JsonOptions), outcome, comment);
+    }
+
+    private const int MaxCommentText = 4000;
 
     /// <summary>The saved answer (FTP step shape), the routing outcome and the ticket comment.</summary>
     internal static (JsonElement Saved, string Outcome, string Comment) BuildAnswer(
@@ -327,22 +384,33 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
         throw new InvalidOperationException($"{WorkflowPromptAgentStep.StatusLabel}: {reason}. {comment}");
     }
 
-    internal static string BuildChatBody(WorkflowPromptAgentStepJobArgs args, string promptStep, string? filePath) =>
-        JsonSerializer.Serialize(new Dictionary<string, object?>
+    internal static string BuildChatBody(
+        WorkflowPromptAgentStepJobArgs args, string promptStep, string? filePath, WorkflowPromptAgentJson.PromptAgentSettings? settings = null)
+    {
+        var payload = new Dictionary<string, object?>
+        {
+            ["prompt_step"] = promptStep,
+            ["tenant_id"] = args.TenantId.ToString("D"),
+            ["workflow_id"] = args.WorkflowId.ToString("D"),
+            ["instance_id"] = args.InstanceId.ToString("D"),
+            ["filepath"] = filePath,
+            ["pageno"] = "-1"
+        };
+        if (promptStep == OwnPromptStep)
+        {
+            payload["prompt_text"] = settings?.Prompt;
+            payload["model"] = settings?.Model;
+            payload["output_format"] = settings?.Format;
+        }
+
+        return JsonSerializer.Serialize(new Dictionary<string, object?>
         {
             ["session_id"] = $"prompt-agent-{args.InstanceId:N}",
             ["intent"] = "prompt",
             ["message"] = $"Run the {promptStep} prompt.",
-            ["payload"] = new Dictionary<string, object?>
-            {
-                ["prompt_step"] = promptStep,
-                ["tenant_id"] = args.TenantId.ToString("D"),
-                ["workflow_id"] = args.WorkflowId.ToString("D"),
-                ["instance_id"] = args.InstanceId.ToString("D"),
-                ["filepath"] = filePath,
-                ["pageno"] = "-1"
-            }
+            ["payload"] = payload
         }, JsonOptions);
+    }
 
     private async Task<(JsonElement Result, string? Error)> CallAgentAsync(
         string chatUrl,
@@ -353,8 +421,7 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
         try
         {
             var client = _httpClientFactory.CreateClient(nameof(WorkflowPromptAgentStepService));
-            using var content = new StringContent(body, Encoding.UTF8, "application/json");
-            using var response = await client.PostAsync(chatUrl, content, cancellationToken);
+            using var response = await PostWithRetryAsync(client, chatUrl, body, _time, cancellationToken);
             var text = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
                 throw new InvalidOperationException($"agents returned {(int)response.StatusCode}: {(text.Length > 300 ? text[..300] : text)}");
@@ -370,6 +437,32 @@ public sealed class WorkflowPromptAgentStepService : IWorkflowPromptAgentStepSer
             var message = ex is TaskCanceledException ? "no answer in time" : ex.Message;
             return (default, message.Length > 300 ? message[..300] : message);
         }
+    }
+
+    /// <summary>Tries again (after 2 and 8 seconds) when the agents service cannot be reached or answers with a server error.</summary>
+    internal static async Task<HttpResponseMessage> PostWithRetryAsync(
+        HttpClient client, string url, string body, TimeProvider time, CancellationToken cancellationToken)
+    {
+        foreach (var wait in new[] { 2, 8 })
+        {
+            try
+            {
+                using var content = new StringContent(body, Encoding.UTF8, "application/json");
+                var response = await client.PostAsync(url, content, cancellationToken);
+                if ((int)response.StatusCode < 500)
+                    return response;
+                response.Dispose();
+            }
+            catch (HttpRequestException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // Not reachable right now: the next try, or the last one below, reports it.
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(wait), time, cancellationToken);
+        }
+
+        using var lastContent = new StringContent(body, Encoding.UTF8, "application/json");
+        return await client.PostAsync(url, lastContent, cancellationToken);
     }
 
     private async Task<string?> LatestFilePathAsync(WorkflowPromptAgentStepJobArgs args, CancellationToken cancellationToken)
