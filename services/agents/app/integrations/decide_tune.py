@@ -9,6 +9,8 @@ From a name and one sentence:
      the fewest false alarms, and up to three exclusion questions that remove the remaining false alarms.
 
 Only invented and built-in sample emails are used: no real email is sent to the LLM. Takes about half a minute.
+
+``kind="document"`` tunes a category of the workflow's Classification step the same way, on sample documents.
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ import re
 from typing import Any, Optional, Sequence
 
 from app.integrations.decide import DecideUnavailable, decide
+from app.integrations.decide_document_library import DOCUMENT_INFO, DOCUMENTS
 from app.integrations.decide_library import CATEGORY_INFO, LIBRARY
 
 logger = logging.getLogger("orchestrator.decide_tune")
@@ -50,6 +53,17 @@ _STYLE = (
 )
 
 
+DOCUMENT_EXCLUSION_BANK = [
+    "Is this document an invoice or bill asking for payment?",
+    "Is this document a receipt or proof that a payment was made?",
+    "Is this document a purchase order?",
+    "Is this document a quotation or price offer?",
+    "Is this document a contract or agreement?",
+    "Is this document an account or bank statement?",
+    "Is this document only a covering letter, reminder or notice?",
+]
+
+
 class TuneError(Exception):
     """The category could not be tuned (bad input, LLM or Decide failed). The caller keeps the untuned question."""
 
@@ -71,6 +85,18 @@ def candidate_wordings(label: str, description: str, extra: Sequence[str] = ()) 
             seen.add(q)
             out.append(q)
     return out[: MAX_QUESTIONS - len(EXCLUSION_BANK)]
+
+
+def candidate_document_wordings(label: str, description: str, extra: Sequence[str] = ()) -> list[str]:
+    d = description.strip().rstrip(".")
+    base = [
+        f"Is this document about: {d}?",
+        f"Is this document a {label.lower()}: {d}?",
+        f"Is the main purpose of this document the following: {d}?",
+        f"Would an employee file this document under '{label}' ({d})?",
+    ]
+    wordings = dict.fromkeys(q.strip() for q in list(extra) + base if q and q.strip())
+    return list(wordings)[: MAX_QUESTIONS - len(DOCUMENT_EXCLUSION_BANK)]
 
 
 def auc(pos: Sequence[float], neg: Sequence[float]) -> float:
@@ -150,17 +176,38 @@ async def draft(llm: Any, label: str, description: str) -> tuple[list[Example], 
     return _emails(d.get("positives"), 10), _emails(d.get("negatives"), 10), wordings, similar
 
 
-async def _score(examples: Sequence[Example], questions: Sequence[str], tenant_id: Optional[str]) -> list[list[float]]:
-    """scores[email][question]: one Decide call per email, a few at a time."""
+async def draft_documents(llm: Any, label: str, description: str) -> tuple[list[Example], list[Example], list[str], list[str]]:
+    """The same as :func:`draft`, for documents."""
+    kinds = "\n".join(f"{k}: {v}" for k, v in DOCUMENT_INFO.items())
+    prompt = (
+        f"Type name: {label}\nWhat counts: {description}\n\n"
+        "1. Write the text of 10 documents that clearly match this type and 10 look-alike documents that must NOT match: same "
+        "vocabulary, but a different kind of document. Write them as text read from a scan: different layouts, lengths and "
+        "industries, a few with small reading mistakes.\n"
+        "2. Write 5 different yes/no questions about a document whose answer is yes exactly for this type. Each starts with "
+        "'Is' or 'Does'.\n"
+        f"3. From these kinds of document, list the ids that are the same as, a part of, or very close to this type:\n{kinds}\n\n"
+        'Return {"positives": [{"body":..}], "negatives": [...], "wordings": [..], "kinds": [ids]}.'
+    )
+    d = await _ask_llm(llm, prompt)
+    wordings = [w.strip() for w in d.get("wordings", []) if isinstance(w, str) and w.strip()][:6]
+    similar = [k for k in d.get("kinds", []) if isinstance(k, str) and k in DOCUMENT_INFO]
+    return _emails(d.get("positives"), 10), _emails(d.get("negatives"), 10), wordings, similar
+
+
+async def _score(
+    examples: Sequence[Example], questions: Sequence[str], tenant_id: Optional[str], document: bool = False
+) -> list[list[float]]:
+    """scores[email or document][question]: one Decide call per example, a few at a time."""
     qs = {f"q{i}": {"type": "noul", "instructions": q} for i, q in enumerate(questions)}
     gate = asyncio.Semaphore(CONCURRENCY)
 
     async def one(ex: Example) -> list[float]:
-        state = {"subject": ex[0] or "(no subject)", "sender": ex[1], "body": ex[2]}
+        state = {"document_text": ex[2]} if document else {"subject": ex[0] or "(no subject)", "sender": ex[1], "body": ex[2]}
         async with gate:
             for attempt in range(3):
                 try:
-                    result = await decide(state, qs, tenant_id=tenant_id, caller="email_category_tune")
+                    result = await decide(state, qs, tenant_id=tenant_id, caller="document_category_tune" if document else "email_category_tune")
                     return [result.score(f"q{i}", "noul") or 0.0 for i in range(len(questions))]
                 except DecideUnavailable as exc:
                     if exc.reason in {"off", "not_configured"} or attempt == 2:
@@ -171,30 +218,32 @@ async def _score(examples: Sequence[Example], questions: Sequence[str], tenant_i
     return list(await asyncio.gather(*(one(ex) for ex in examples)))
 
 
-async def tune(llm: Any, label: str, description: str, tenant_id: Optional[str] = None) -> dict[str, Any]:
-    """Tune a custom category. Returns question, threshold, excludes and a short report."""
+async def tune(llm: Any, label: str, description: str, tenant_id: Optional[str] = None, kind: str = "email") -> dict[str, Any]:
+    """Tune a custom category of emails or documents. Returns question, threshold, excludes and a short report."""
+    document = kind == "document"
+    bank = DOCUMENT_EXCLUSION_BANK if document else EXCLUSION_BANK
     label, description = label.strip()[:60], description.strip()[:500]
     if not label or len(description) < 10:
         raise TuneError("Give the category a name and describe it in a sentence.")
 
     try:
-        made_pos, made_neg, wordings, similar = await draft(llm, label, description)
+        made_pos, made_neg, wordings, similar = await (draft_documents if document else draft)(llm, label, description)
     except Exception as exc:  # the LLM is optional help: tune on the library and the templates alone
         logger.warning("decide_tune_draft_failed", extra={"error_type": type(exc).__name__})
         made_pos, made_neg, wordings, similar = [], [], [], []
     if len(made_pos) < 3:
-        raise TuneError("Could not write enough example emails for this category. Try again or describe it more clearly.")
+        raise TuneError("Could not write enough examples for this category. Try again or describe it more clearly.")
 
     pos = list(made_pos)
-    lib = [(c, (s, f, b)) for c, s, f, b in LIBRARY]
+    lib = [(c, ("", "", b)) for c, b in DOCUMENTS] if document else [(c, (s, f, b)) for c, s, f, b in LIBRARY]
     neg = [e for _, e in lib] + list(made_neg)
     kind_of: list[Optional[str]] = [c for c, _ in lib] + [None] * len(made_neg)
 
-    questions = candidate_wordings(label, description, wordings)
-    allq = questions + EXCLUSION_BANK
+    questions = (candidate_document_wordings if document else candidate_wordings)(label, description, wordings)
+    allq = questions + bank
     try:
-        P = await _score(pos, allq, tenant_id)
-        N = await _score(neg, allq, tenant_id)
+        P = await _score(pos, allq, tenant_id, document)
+        N = await _score(neg, allq, tenant_id, document)
     except DecideUnavailable as exc:
         raise TuneError(f"EZOFIS Decide is not available ({exc.reason}).") from exc
     nq = len(questions)
@@ -206,7 +255,7 @@ async def tune(llm: Any, label: str, description: str, tenant_id: Optional[str] 
     dropped = list(dict.fromkeys(c for c in similar if c in kind_of))
     for c in sorted({c for c in kind_of if c and c not in dropped}):
         rows_c = [N[i][k0] for i, kc in enumerate(kind_of) if kc == c]
-        name = CATEGORY_INFO.get(c, (c, ""))[0]
+        name = DOCUMENT_INFO.get(c, c) if document else CATEGORY_INFO.get(c, (c, ""))[0]
         if (own & _words(name)) or (_median(rows_c) > 0.5 and _median(rows_c) >= pm):
             dropped.append(c)
     keep = [i for i, c in enumerate(kind_of) if c not in dropped]
@@ -227,7 +276,7 @@ async def tune(llm: Any, label: str, description: str, tenant_id: Optional[str] 
     removed: set[int] = set()
     for _ in range(3):
         best = None
-        for e, q in enumerate(EXCLUSION_BANK):
+        for e, q in enumerate(bank):
             col = nq + e
             for et in (0.4, 0.5, 0.6, 0.7):
                 if any(P[i][col] >= et for i in range(len(P)) if P[i][k] >= threshold):
