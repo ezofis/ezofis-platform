@@ -1,4 +1,3 @@
-import { addAPIProvider } from '@iconify/react'
 import { i18n } from '@lingui/core'
 import { I18nProvider } from '@lingui/react'
 import { MantineProvider } from '@mantine/core'
@@ -37,9 +36,6 @@ const installBrowserStubs = () => {
 }
 
 installBrowserStubs()
-// Icons are fetched over the network in the app; in tests there is no API, so
-// register an empty provider to stop Iconify scheduling loads that outlive a test.
-addAPIProvider('', { resources: [] })
 i18n.load('en', {})
 i18n.activate('en')
 
