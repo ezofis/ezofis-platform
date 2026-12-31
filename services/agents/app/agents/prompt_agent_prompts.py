@@ -249,7 +249,7 @@ async def try_prompt(
     settings: str = Form(""),
     file: Optional[UploadFile] = File(None),
 ):
-    """`settings` is the step's `promptAgent` JSON. The answer is the run's `prompt_result`, made the same way as on a request."""
+    """`settings` is the step's `promptAgent` JSON, with the typed form fields and email in `sample`. The answer is the run's `prompt_result`, made the same way as on a request."""
     from app.agents.prompt_agent import PromptAgent
 
     try:
@@ -261,6 +261,8 @@ async def try_prompt(
         return JSONResponse(status_code=400, content={"error": "The prompt is empty."})
     if len(prompt) > MAX_PROMPT_CHARS:
         return JSONResponse(status_code=400, content={"error": "The prompt is too long."})
+    reads = step.get("reads") if isinstance(step.get("reads"), dict) else {}
+    sample = step.get("sample") if isinstance(step.get("sample"), dict) else {}
     data = await file.read() if file is not None else b""
     if file is not None and not data:
         return JSONResponse(status_code=400, content={"error": "The file is empty."})
@@ -272,6 +274,7 @@ async def try_prompt(
         "prompt_step": "own", "tenant_id": tenant_id, "workflow_id": workflow_id, "prompt_text": prompt,
         "model": step.get("model"), "output_format": step.get("format"),
         "sample_bytes": data or None, "sample_name": file.filename if file is not None else None,
+        "pages": reads.get("pages"), "form_fields": sample.get("form_fields"), "email": sample.get("email"),
     }
     try:
         result = await agent.handle(session_id="prompt-agent-try", message="Test run.", history=[], document_job=job)

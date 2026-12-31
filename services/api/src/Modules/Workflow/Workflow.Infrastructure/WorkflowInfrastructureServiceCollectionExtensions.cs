@@ -259,7 +259,7 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<RunWorkflowFtpStepJob>();
         services.AddHttpClient(nameof(WorkflowPromptAgentStepService), client =>
         {
-            client.Timeout = TimeSpan.FromMinutes(5);
+            client.Timeout = TimeSpan.FromMinutes(10);
         });
         services.AddScoped<IWorkflowPromptAgentStepService, WorkflowPromptAgentStepService>();
         services.AddScoped<IWorkflowPromptAgentStepJobClient, WorkflowPromptAgentStepJobClient>();

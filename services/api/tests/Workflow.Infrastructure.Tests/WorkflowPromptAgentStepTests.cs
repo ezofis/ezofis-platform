@@ -134,6 +134,41 @@ public sealed class WorkflowPromptAgentStepTests
     }
 
     [Fact]
+    public void What_the_step_reads_comes_from_its_settings_and_is_sent_along()
+    {
+        var json = OwnPromptJson.Replace("\"routes\"", "\"reads\":{\"allFiles\":true,\"pages\":2,\"form\":true,\"fields\":[\"Amount\"],\"email\":true},\"routes\"");
+        var settings = WorkflowPromptAgentJson.TryRead(json, "A1")!;
+        Assert.True(settings.Reads is { AllFiles: true, Pages: 2, Form: true, Email: true });
+        Assert.Equal(["Amount"], settings.Reads!.Fields!);
+        Assert.Null(WorkflowPromptAgentJson.TryRead(OwnPromptJson, "A1")!.Reads);
+
+        var args = new WorkflowPromptAgentStepJobArgs(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "A1");
+        var input = new WorkflowPromptAgentStepService.TicketInput(
+            [KeyValuePair.Create("Amount", "10")], new Dictionary<string, string> { ["subject"] = "Hello" });
+        using var body = JsonDocument.Parse(WorkflowPromptAgentStepService.BuildChatBody(
+            args, WorkflowPromptAgentStepService.OwnPromptStep, "a.pdf", settings, ["a.pdf", "b.pdf"], input));
+        var payload = body.RootElement.GetProperty("payload");
+        Assert.Equal(2, payload.GetProperty("filepaths").GetArrayLength());
+        Assert.Equal(2, payload.GetProperty("pages").GetInt32());
+        Assert.Equal("Amount", payload.GetProperty("form_fields")[0].GetProperty("label").GetString());
+        Assert.Equal("Hello", payload.GetProperty("email").GetProperty("subject").GetString());
+    }
+
+    [Fact]
+    public void The_original_email_is_read_only_when_there_is_no_other_file()
+    {
+        static WorkflowAttachmentRowDto Row(string name, int minute) => new(
+            Guid.NewGuid(), Guid.NewGuid(), name, "folder/" + name, 1, null, new DateTime(2026, 1, 1, 0, minute, 0, DateTimeKind.Utc),
+            Guid.NewGuid(), null, null, null, null, null);
+        var rows = Enumerable.Range(1, 6).Select(i => Row($"{i}.pdf", i)).Append(Row("mail.eml", 30)).ToList();
+
+        Assert.Equal(["folder/6.pdf"], WorkflowPromptAgentStepService.PickFiles(rows, all: false));
+        Assert.Equal(5, WorkflowPromptAgentStepService.PickFiles(rows, all: true).Count);
+        Assert.Equal(["folder/mail.eml"], WorkflowPromptAgentStepService.PickFiles([Row("mail.eml", 1)], all: false));
+        Assert.Empty(WorkflowPromptAgentStepService.PickFiles([Row("mail.eml", 1)], all: true, hasEmailText: true));
+    }
+
+    [Fact]
     public void Own_answer_is_saved_as_the_result_and_success_does_not_look_at_the_values()
     {
         using var doc = JsonDocument.Parse("""{"decision":"REJECT","label":"credit note","line_items":[{"qty":1}]}""");

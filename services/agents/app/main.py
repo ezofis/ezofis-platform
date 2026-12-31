@@ -3178,6 +3178,10 @@ async def _chat(request: Request, background_tasks: BackgroundTasks) -> ChatResp
                     "instance_id": payload.payload.instance_id,
                     "filepath": payload.payload.filepath,
                     "pageno": payload.payload.pageno,
+                    "filepaths": payload.payload.filepaths,
+                    "pages": payload.payload.pages,
+                    "form_fields": payload.payload.form_fields,
+                    "email": payload.payload.email,
                 }
             )
     elif intent == Intent.PDF:

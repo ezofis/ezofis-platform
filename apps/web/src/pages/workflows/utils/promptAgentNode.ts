@@ -30,6 +30,27 @@ export type PromptAgentFormSettings = NonNullable<AgentNodeSettings['form']>
 
 export type PromptAgentIssue = 'failure' | 'format' | 'prompt' | 'success'
 
+export interface PromptAgentReads {
+  /** All attachments (the newest 5) instead of the newest one. */
+  allFiles?: boolean
+  /** The email's subject, sender and body. */
+  email?: boolean
+  /** Labels of the form fields to read; empty means every filled field. */
+  fields?: string[]
+  form?: boolean
+  /** Pages of each file, from the first. */
+  pages?: number
+}
+
+/** Typed on "Try it" in place of a request's form fields and email. Never saved. */
+export interface PromptAgentSample {
+  email?: { body: string; subject: string }
+  form_fields?: { label: string; value: string }[]
+}
+
+export const DEFAULT_PAGES = 5
+export const MAX_PAGES = 20
+
 /** Saved on the node as `promptAgent` and written to the workflow JSON block settings as is. */
 export interface PromptAgentSettings {
   /** Answer -> request form fields, in the Agent node's form mapping shape. */
@@ -38,6 +59,8 @@ export interface PromptAgentSettings {
   model?: string
   /** The step's own prompt. Steps without one are older and use the prompt saved by `step`. */
   prompt?: string
+  /** What the prompt reads; not set means the newest file only, its first 5 pages. */
+  reads?: PromptAgentReads
   /** Answer -> next block: `when` SUCCEEDED is the Success route, "*" the Failure route. */
   routes?: { to: string; when: string }[]
   /** Older steps only, the saved prompt they use: `classification` or `ocr_to_json`. */

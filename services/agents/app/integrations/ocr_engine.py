@@ -88,6 +88,7 @@ class OcrEngineClient:
         scan_qr: bool = False,
         scan_mrz: bool = False,
         layout: bool = False,
+        by_page: bool = False,
     ) -> dict[str, Any]:
         """Extract text for a document job or legacy reference string.
 
@@ -99,7 +100,9 @@ class OcrEngineClient:
         bands are located on the page images, OCR'd on their own and the
         best-validated result is returned as `mrz`. With layout, PDFs skip the
         local embedded-text shortcut so the OCR service's column-aligned text
-        is returned exactly as the service sent it.
+        is returned exactly as the service sent it. With by_page, a PDF is
+        read page by page (see `_pdf_by_page`): the OCR service itself reads
+        one page per call.
         """
         settings = self._cfg()
         pages = page_selection or PageSelection(start=1, end=1, raw="1")
@@ -156,6 +159,16 @@ class OcrEngineClient:
         if bytes_look_like_eml(data):
             logger.info("ocr_content_is_email", extra={"file_name": name})
             return self._eml_result(data, name, source)
+
+        if by_page and (data or b"")[:1024].lstrip().startswith(b"%PDF"):
+            return {
+                "source_reference": source,
+                "text": await self._pdf_by_page(data, pages, extract_url),
+                "confidence": None,
+                "mock": False,
+                "filename": name,
+                "pages": pages.label(),
+            }
 
         qr_task = None
         if scan_qr and settings.ocr_qr_enabled and data:
@@ -215,6 +228,49 @@ class OcrEngineClient:
             fallback_url = "" if text_mrz and text_mrz["valid"] else extract_url
             result["mrz"] = await self._resolve_image_mrz(await mrz_task, fallback_url)
         return result
+
+    async def _pdf_by_page(self, data: bytes, pages: PageSelection, extract_url: str) -> str:
+        """The text of each chosen page: its own text when it has some, else OCR of that page, one at a time."""
+        import pymupdf as fitz
+
+        from app.ftl.page_text import _page_has_images, _single_page_pdf, text_is_usable
+
+        settings = self._cfg()
+        texts: list[str] = []
+        failure: Optional[OcrEngineError] = None
+        try:
+            doc = fitz.open(stream=data, filetype="pdf")
+        except Exception as exc:  # noqa: BLE001
+            raise OcrEngineError("This PDF could not be opened.") from exc
+        try:
+            if doc.needs_pass:
+                raise OcrEngineError("This PDF is protected with a password.")
+            for index in range(pages.start - 1, min(pages.end, doc.page_count)):
+                page = doc[index]
+                text = (page.get_text("text", sort=True) or "").strip()
+                if extract_url and not text_is_usable(text) and (not text or _page_has_images(page)):
+                    try:
+                        read = await self._call_extract_text(
+                            url=extract_url,
+                            engine=settings.ocr_engine or "paddle",
+                            data=_single_page_pdf(doc, index),
+                            filename=f"page-{index + 1}.pdf",
+                            content_type="application/pdf",
+                            page_selection=PageSelection(start=1, end=1, raw="1"),
+                            timeout=settings.ocr_download_timeout_seconds,
+                            preserve_layout=True,
+                        )
+                        text = read if read.strip() else text
+                    except OcrEngineError as exc:
+                        logger.warning("ocr_page_failed", extra={"page": index + 1})
+                        failure = exc
+                if text.strip():
+                    texts.append(text)
+        finally:
+            doc.close()
+        if failure and not texts:
+            raise failure
+        return "\n\n".join(texts)
 
     @staticmethod
     def _eml_result(data: bytes, name: str, source: str) -> dict[str, Any]:

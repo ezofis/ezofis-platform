@@ -15,8 +15,15 @@ public static class WorkflowPromptAgentJson
 {
     public sealed record Route(string When, string To);
 
+    /// <summary>
+    /// What a step with its own prompt reads (<c>reads</c>): the newest file or all of them, the pages of each file, the form fields
+    /// (all filled ones when <c>Fields</c> is empty) and the email. Not set: the newest file only.
+    /// </summary>
+    public sealed record Reads(bool AllFiles = false, int? Pages = null, bool Form = false, IReadOnlyList<string>? Fields = null, bool Email = false);
+
     public sealed record PromptAgentSettings(string? Step, IReadOnlyList<Route> Routes, AgentNodeForm? Form = null,
-        string? Prompt = null, string? Model = null, JsonElement? Format = null)
+        string? Prompt = null, string? Model = null, JsonElement? Format = null,
+        Reads? Reads = null)
     {
         /// <summary>The step keeps its own prompt; older steps use the prompt saved in the agents' table by <see cref="Step"/>.</summary>
         public bool HasOwnPrompt => !string.IsNullOrWhiteSpace(Prompt);
@@ -90,7 +97,8 @@ public static class WorkflowPromptAgentJson
                 return new PromptAgentSettings(
                     string.IsNullOrWhiteSpace(step) ? null : step.Trim(), routes, form,
                     ReadString(prompt, "prompt"), ReadString(prompt, "model"),
-                    TryGet(prompt, "format", out var format) && format.ValueKind == JsonValueKind.Object ? format.Clone() : null);
+                    TryGet(prompt, "format", out var format) && format.ValueKind == JsonValueKind.Object ? format.Clone() : null,
+                    TryGet(prompt, "reads", out var reads) ? ReadReads(reads) : null);
             }
         }
         catch (JsonException)
@@ -99,6 +107,18 @@ public static class WorkflowPromptAgentJson
         }
 
         return null;
+    }
+
+    private static Reads? ReadReads(JsonElement reads)
+    {
+        if (reads.ValueKind != JsonValueKind.Object)
+            return null;
+        bool On(string name) => TryGet(reads, name, out var value) && value.ValueKind == JsonValueKind.True;
+        var fields = TryGet(reads, "fields", out var list) && list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Where(f => f.ValueKind == JsonValueKind.String).Select(f => f.GetString()!).ToList()
+            : null;
+        var pages = TryGet(reads, "pages", out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var n) ? n : (int?)null;
+        return new Reads(On("allFiles"), pages, On("form"), fields, On("email"));
     }
 
     private static bool TryGet(JsonElement obj, string name, out JsonElement value)

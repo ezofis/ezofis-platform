@@ -5,12 +5,26 @@ import {
   tryPromptAgent,
 } from '@/api/v6/promptAgentPrompts'
 import Button from '@/components/base/button/Button'
-import type { PromptAgentSettings } from '../../utils/promptAgentNode'
+import InputText from '@/components/base/inputs/InputText'
+import InputTextarea from '@/components/base/inputs/InputTextarea'
+import type {
+  PromptAgentSample,
+  PromptAgentSettings,
+} from '../../utils/promptAgentNode'
 import PanelCard from '../panel-shell/PanelCard'
 import StepTag from '../panel-shell/StepTag'
 import { messageOf } from './promptAgentPromptFile'
 
 const ACCEPT = '.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp'
+
+/** "Label: value" lines as form fields. */
+const formFieldsOf = (lines: string) =>
+  lines.split('\n').flatMap((line) => {
+    const at = line.indexOf(':')
+    const label = line.slice(0, at).trim()
+    const value = line.slice(at + 1).trim()
+    return at > 0 && label && value ? [{ label, value }] : []
+  })
 
 /** "Try it": runs the step as it is on screen on a sample file, before the workflow is saved or published. */
 export default function PromptAgentTryCard({
@@ -33,19 +47,29 @@ export default function PromptAgentTryCard({
     key: string
     result: PromptAgentTryResult
   } | null>(null)
-  const key = JSON.stringify([settings.prompt, settings.format, settings.model])
+  const [formLines, setFormLines] = useState('')
+  const [subject, setSubject] = useState('')
+  const [body, setBody] = useState('')
+  const { format, model, prompt, reads } = settings
+  const formFields = reads?.form ? formFieldsOf(formLines) : []
+  const withEmail = Boolean(reads?.email && (subject.trim() || body.trim()))
+  const sample: PromptAgentSample = {
+    ...(formFields.length && { form_fields: formFields }),
+    ...(withEmail && { email: { body, subject } }),
+  }
+  const hasInput = Boolean(file) || formFields.length > 0 || withEmail
+  const key = JSON.stringify([prompt, format, model, reads, sample])
 
   const start = async () => {
     setRunning(true)
     setError(null)
     setRun(null)
     try {
-      const { format, model, prompt } = settings
       setRun({
         key,
         result: await tryPromptAgent(
           workflowId,
-          { format, model, prompt },
+          { format, model, prompt, reads, sample },
           file,
         ),
       })
@@ -95,13 +119,39 @@ export default function PromptAgentTryCard({
           {file ? file.name : t`PDF or image`}
         </span>
         <Button
-          disabled={!ready || !file}
+          disabled={!ready || !hasInput}
           label={t`Run test`}
           loading={running}
           size='sm'
           onClick={() => void start()}
         />
       </div>
+      {reads?.form ? (
+        <InputTextarea
+          label={t`Sample form fields`}
+          minRows={2}
+          placeholder={t`One per line, such as Amount: 250`}
+          value={formLines}
+          autosize
+          onChange={setFormLines}
+        />
+      ) : null}
+      {reads?.email ? (
+        <>
+          <InputText
+            label={t`Sample email subject`}
+            value={subject}
+            onChange={setSubject}
+          />
+          <InputTextarea
+            label={t`Sample email body`}
+            minRows={2}
+            value={body}
+            autosize
+            onChange={setBody}
+          />
+        </>
+      ) : null}
       {!ready ? (
         <p className='text-12 text-wf-muted'>
           {t`Save the prompt and set the answer format first.`}

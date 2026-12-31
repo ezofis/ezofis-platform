@@ -46,6 +46,8 @@ async def run_ocr_tool(
     content_type: Optional[str] = None,
     filepath: Optional[str] = None,
     pageno: Optional[str] = None,
+    max_pages: Optional[int] = None,
+    by_page: bool = False,
     layout: bool = True,
     tenant_id: Optional[str] = None,
     settings: Optional[Settings] = None,
@@ -53,6 +55,7 @@ async def run_ocr_tool(
     """Run OCR on an uploaded file (`file_bytes`) or a blob `filepath`.
 
     Never raises: bad input and OCR failures come back as status FAILED with `error` set.
+    `max_pages` replaces the service's page limit for this file; `by_page` reads a PDF page by page.
     `layout=True` keeps Paddle's layout spacing untouched; `False` strips the text.
     """
     started = time.perf_counter()
@@ -63,7 +66,7 @@ async def run_ocr_tool(
         return _result(status="FAILED", started=started, error=NO_INPUT_ERROR)
 
     try:
-        pages = resolve_pageno(pageno, max_pages=settings.ocr_max_pages)
+        pages = resolve_pageno(pageno, max_pages=max_pages or settings.ocr_max_pages)
     except InvalidOcrPageError as exc:
         return _result(status="FAILED", started=started, error=str(exc))
 
@@ -87,6 +90,7 @@ async def run_ocr_tool(
             page_selection=pages,
             tenant_id=(tenant_id or "").strip() or None,
             layout=layout,
+            **({"by_page": True} if by_page else {}),
         )
     except Exception as exc:
         logger.warning("ocr_tool_failed", extra={"error_type": type(exc).__name__})

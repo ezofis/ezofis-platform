@@ -117,7 +117,7 @@ describe('PromptAgentNodeSettings', () => {
     })
 
     expect(vi.mocked(tryPromptAgent).mock.calls[0].slice(1)).toEqual([
-      { format, model: 'gpt-5.4-mini', prompt: 'Read it.' },
+      { format, model: 'gpt-5.4-mini', prompt: 'Read it.', sample: {} },
       file,
     ])
     expect(screen.getByText('Failure route')).toBeTruthy()
@@ -127,6 +127,44 @@ describe('PromptAgentNodeSettings', () => {
     fireEvent.click(screen.getByText('Fast'))
     expect(saved().model).toBeUndefined()
     expect(screen.getByText(/The step changed after this test/)).toBeTruthy()
+  })
+
+  it('reads what is chosen, and the test takes typed form fields and email', async () => {
+    vi.mocked(tryPromptAgent).mockReset()
+    vi.mocked(tryPromptAgent).mockResolvedValue({
+      error: null,
+      json: null,
+      ms: 10,
+      status: 'SUCCEEDED',
+      text: 'Done.',
+    })
+    show({ format: { fields: [], kind: 'text' }, prompt: 'Read it.' })
+    fireEvent.click(screen.getByText('All attachments'))
+    fireEvent.click(screen.getByLabelText('Form fields'))
+    fireEvent.click(screen.getByLabelText('Email subject, sender and body'))
+    fireEvent.change(screen.getByLabelText('Pages of each file'), {
+      target: { value: '2' },
+    })
+    const reads = { allFiles: true, email: true, form: true, pages: 2 }
+    expect(saved().reads).toEqual(reads)
+
+    fireEvent.change(screen.getByLabelText('Sample form fields'), {
+      target: { value: 'Amount: 250\nno value' },
+    })
+    fireEvent.change(screen.getByLabelText('Sample email subject'), {
+      target: { value: 'Hello' },
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Run test' }))
+    })
+    const [, sent, file] = vi.mocked(tryPromptAgent).mock.calls[0]
+    expect(file).toBeNull()
+    expect(sent.reads).toEqual(reads)
+    expect(sent.sample).toEqual({
+      email: { body: '', subject: 'Hello' },
+      form_fields: [{ label: 'Amount', value: '250' }],
+    })
+    expect(screen.getByText('Success route')).toBeTruthy()
   })
 
   it('leaves an older step on its saved prompt', () => {
