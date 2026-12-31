@@ -1099,7 +1099,7 @@ def _derived_kpi(rows: list[Any], item: dict[str, Any], today: date) -> Optional
     label = str(item.get("label") or item.get("title") or "").lower()
     cols = _spec_cols(item)
     unmeasured = {"value": None, "unmeasured": True}
-    share = re.search(r"\b(?:share|percentage|percent)\b.*\bby\s+([a-z ]+)$", label)
+    share = re.search(r"\b(?:share|percentage|percent)\b.*\bby\s+(?:(?:a|any|one|the) )?(?:single )?([a-z ]+)$", label)
     per = re.search(r"^(?:average|avg)\b.*\bper\s+([a-z ]+)$", label)
     edge = re.search(r"\b(oldest|earliest|newest|latest)\b.*\bdate\b", label)
     month = re.search(r"\bthis month\b", label) and re.search(r"\bdated\b", label)
@@ -1110,14 +1110,28 @@ def _derived_kpi(rows: list[Any], item: dict[str, Any], today: date) -> Optional
     of_format = re.search(
         r"^(?:number of )?(non[- ]?)?(pdf|image|word|excel) (?:documents?|files?)(?: count)?$", label
     )
-    if not (share or per or edge or month or kinds or most or of_format):
+    format_share = re.search(r"^(non[- ]?)?(pdf|image|word|excel) (?:documents?|files?) share$", label)
+    having = re.search(r"^(?:active |unique )?([a-z]+) with at least one (?:document|file|record)$", label)
+    peak = re.search(
+        r"^(?:highest|largest|maximum|max) (?:document|file|record) count (?:for|by|per) "
+        r"(?:(?:a|any|one) )?(?:single )?([a-z]+)$", label
+    )
+    of_format = of_format or format_share
+    if not (share or per or edge or month or kinds or most or of_format or having or peak):
         return None
     if of_format:
         kind, column = "format", _kind_column(rows, "file type")
         derived = {
             "kind": kind, "column": column,
             "parts": list(_FILE_FORMATS[of_format.group(2)]), "negate": bool(of_format.group(1)),
+            "percent": bool(format_share),
         }
+    elif having:
+        kind, column = "kinds", _column_named(rows, having.group(1))
+        derived = {"kind": kind, "column": column}
+    elif peak:
+        kind, column = "peak", _column_named(rows, peak.group(1))
+        derived = {"kind": kind, "column": column}
     elif kinds:
         kind, column = "kinds", _kind_column(rows, kinds.group(1))
         derived = {"kind": kind, "column": column}
@@ -1148,8 +1162,13 @@ def _derived_kpi(rows: list[Any], item: dict[str, Any], today: date) -> Optional
         return unmeasured
     if of_format:
         matching = sum(1 for value in values if any(part in value.lower() for part in derived["parts"]))
-        return {"value": len(values) - matching if derived["negate"] else matching, "derived": derived}
-    if kinds:
+        matching = len(values) - matching if derived["negate"] else matching
+        if derived["percent"]:
+            return {"value": round(matching / len(values) * 100, 1), "unit": "%", "derived": derived}
+        return {"value": matching, "derived": derived}
+    if kind == "peak":
+        return {"value": max(Counter(values).values()), "derived": derived}
+    if kind == "kinds":
         return {"value": len({value.lower() for value in values}), "derived": derived}
     if most:
         counts = Counter(values)

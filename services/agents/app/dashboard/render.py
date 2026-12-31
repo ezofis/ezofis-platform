@@ -1415,7 +1415,14 @@ function derivedKPI(d, rows) {{
   if (d.kind === 'format') {{
     if (!texts.length) return '—';
     const matching = texts.filter(t => d.parts.some(p => t.toLowerCase().includes(p))).length;
-    return fmtKpi(d.negate ? texts.length - matching : matching);
+    const count = d.negate ? texts.length - matching : matching;
+    return d.percent ? fmtKpi(Math.round(count / texts.length * 1000) / 10) + '%' : fmtKpi(count);
+  }}
+  if (d.kind === 'peak') {{
+    if (!texts.length) return '—';
+    const seen = {{}};
+    texts.forEach(t => seen[t] = (seen[t] || 0) + 1);
+    return fmtKpi(Math.max(...Object.values(seen)));
   }}
   if (d.kind === 'kinds') return texts.length ? fmtKpi(new Set(texts.map(t => t.toLowerCase())).size) : '—';
   if (d.kind === 'most') {{

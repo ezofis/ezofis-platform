@@ -11,6 +11,7 @@ import { useAttachments } from '@/pages/requests/hooks/useAttachments'
 import { useComments } from '@/pages/requests/hooks/useComments'
 import { useHistory } from '@/pages/requests/hooks/useHistory'
 import { useHeaderBudget } from '@/pages/requests/hooks/useMasterFormValue'
+import { isRaisedByEmail } from '@/pages/requests/utils/emailRequest'
 import { getStageReadOnlyFieldIds } from '@/pages/requests/utils/stageFormAccess'
 import {
   computeWorkflowStages,
@@ -29,6 +30,7 @@ import {
   PORTAL_SECTION_HISTORY,
   submissionInstanceIds,
 } from '../helpers/portalDetail'
+import { getPortalFormProblem } from '../helpers/portalRequiredFields'
 import {
   loadPortalWizard,
   type PortalWizardSource,
@@ -249,6 +251,28 @@ export default function PortalDetail({
       showToast({
         message: t`This request is missing an instance id.`,
         variant: 'error',
+      })
+      return
+    }
+
+    // A request raised by email never had the form, so it is not checked.
+    const problem = isRaisedByEmail(workflowData, attachmentList)
+      ? null
+      : getPortalFormProblem({
+          blockSettings: currentBlockSettings,
+          formModel,
+          panels,
+          userId: String(userId || ''),
+          workflow: workflowData,
+        })
+    if (problem) {
+      const detail = 'field' in problem ? problem.field : problem.table
+      showToast({
+        message:
+          'field' in problem
+            ? t`Please complete "${detail}" before continuing.`
+            : t`Please correct ${detail}`,
+        variant: 'info',
       })
       return
     }

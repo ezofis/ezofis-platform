@@ -51,3 +51,11 @@ def test_pdf_and_non_pdf_counts_follow_the_file_type():
     assert _value("Non-PDF document count", ROWS[:2])["value"] == 0
     assert _value("Image files")["value"] == 1
     assert _value("PDF document count", [{"EmployeeID": "EMP-1"}])["unmeasured"] is True
+
+
+def test_cards_the_ai_words_itself_are_worked_out():
+    assert _value("Active employees with at least one document")["value"] == 2
+    assert _value("Highest document count for a single employee")["value"] == 2
+    share = _value("PDF document share")
+    assert (share["value"], share["unit"]) == (66.7, "%")
+    assert _value("Largest document share held by a single employee")["value"] == 66.7
