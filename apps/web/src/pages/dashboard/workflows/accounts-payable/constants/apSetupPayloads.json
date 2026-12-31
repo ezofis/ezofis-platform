@@ -698,7 +698,7 @@
                 ],
                 "matrixType": "SHORT_TEXT",
                 "matrixTypeSettings": {},
-                "textContent": "<p><strong><span style=\"color: #2196f3\">Invoice Upload *</span></strong></p><p><br><strong><em><span style=\"color: #64748b\">[Please upload a single, clear copy of the invoice related to the form. Only one invoice should be submitted at a time to ensure proper processing.]</span></em></strong></p>",
+                "textContent": "<p><strong><span style=\"color: #2196f3\">Invoice Upload *</span></strong></p><p><strong><em><span style=\"color: #64748b\">[Please upload a single, clear copy of the invoice related to the form. Only one invoice should be submitted at a time to ensure proper processing.]</span></em></strong></p>",
                 "fibFields": [],
                 "tabList": [
                   {
@@ -2006,7 +2006,7 @@
                 ],
                 "matrixType": "SHORT_TEXT",
                 "matrixTypeSettings": {},
-                "textContent": "<p><strong>Note:</strong></p><p><br><strong><em><span style=\"color: #f44336\">[After uploading the invoice, please submit the form to the AP Agent for verification and further processing.]</span></em></strong></p>",
+                "textContent": "<p><strong>Note:</strong></p><p><strong><em><span style=\"color: #f44336\">[After uploading the invoice, please submit the form to the AP Agent for verification and further processing.]</span></em></strong></p>",
                 "fibFields": [],
                 "tabList": [
                   {

@@ -816,7 +816,7 @@ const WorkflowFormRenderer = ({
 
     return (
       <div
-        className='-mx-2 -mb-4 flex max-w-full min-w-0 flex-wrap'
+        className='-mx-2 -mb-4 flex min-w-0 flex-wrap'
         data-form-fields
       >
         {visibleFields.map((field: any) => {

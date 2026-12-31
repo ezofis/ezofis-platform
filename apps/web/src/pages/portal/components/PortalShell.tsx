@@ -8,6 +8,11 @@ import IconButton from '@/components/base/button/IconButton'
 import Icon from '@/components/base/icon/Icon'
 import Tooltip from '@/components/base/Tooltip'
 import { AnimateFadeIn } from '@/components/common/animations'
+import {
+  ACTION_BORDER_CLASS,
+  getActionIcon,
+  resolveActionColor,
+} from '@/pages/requests/components/request/components/actionButtonStyle'
 import StageTrail from '@/pages/requests/components/request/components/StageTrail'
 import cn from '@/utils/cn'
 import type { DraftSaveStatus } from '../hooks/usePortalDraftAutoSave'
@@ -315,19 +320,21 @@ export default function PortalShell({
               {detail.actions?.length ? (
                 <div className='flex shrink-0 flex-wrap items-center gap-2 max-sm:w-full max-sm:justify-end'>
                   {(detail.actions || []).map((action) => {
-                    const label = action.label.toLowerCase()
-                    const color = label.includes('reject')
-                      ? 'red'
-                      : label.includes('approve')
-                        ? 'green'
-                        : 'primary'
+                    // Same look as the buttons on the request page
+                    const color = resolveActionColor(action)
                     return (
                       <Button
-                        className='rounded-lg'
                         color={color}
+                        icon={getActionIcon(action.label)}
+                        iconClass='size-4'
                         key={action.value}
                         label={action.label}
                         loading={Boolean(detail.acting)}
+                        variant='subtle'
+                        className={cn(
+                          ACTION_BORDER_CLASS[color],
+                          'h-8 justify-center rounded-lg px-3.5 text-[13px] font-semibold',
+                        )}
                         onClick={() => detail.onAction?.(action.value)}
                       />
                     )
