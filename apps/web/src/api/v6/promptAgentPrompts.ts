@@ -1,4 +1,7 @@
-import type { PromptAgentFormat } from '@/pages/workflows/utils/promptAgentNode'
+import type {
+  PromptAgentFormat,
+  PromptAgentSettings,
+} from '@/pages/workflows/utils/promptAgentNode'
 import authUserStore from '@/stores/authUserStore'
 import { axiosV6 } from '../axios'
 import { getV6ApiErrorMessage } from './auth'
@@ -11,6 +14,15 @@ export interface PromptAgentPrompt {
 
 /** The two prompts a Prompt agent step can use. */
 export type PromptAgentStep = 'classification' | 'ocr_to_json'
+
+/** What a test run answered; SUCCEEDED takes the Success route. */
+export interface PromptAgentTryResult {
+  error: null | string
+  json: unknown
+  ms: number
+  status: string
+  text: null | string
+}
 
 const tenantHeaders = () => {
   const tenantId = authUserStore.getState().session?.tenantId || ''
@@ -115,6 +127,27 @@ export const getPromptAgentFormat = async (
     return data
   } catch (error) {
     throw errorOf(error, 'The answer format could not be worked out.')
+  }
+}
+
+/** POST .../prompts/own/try: runs the step as it is on screen on a sample file. Nothing is saved. */
+export const tryPromptAgent = async (
+  workflowId: string,
+  settings: PromptAgentSettings,
+  file: File | null,
+): Promise<PromptAgentTryResult> => {
+  const form = new FormData()
+  form.append('settings', JSON.stringify(settings))
+  if (file) form.append('file', file)
+  try {
+    const { data } = await axiosV6.post<PromptAgentTryResult>(
+      `/workflows/${workflowId}/prompt-agent/prompts/own/try`,
+      form,
+      { headers: tenantHeaders(), timeout: 210_000 },
+    )
+    return data
+  } catch (error) {
+    throw errorOf(error, 'The test run failed.')
   }
 }
 

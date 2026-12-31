@@ -111,3 +111,31 @@ def test_format_comes_from_ai_without_a_sample(monkeypatch):
 def test_format_errors(monkeypatch):
     assert _format(monkeypatch, " ")[0].status_code == 400
     assert _format(monkeypatch, "Find it.", "no idea")[0].status_code == 502
+
+
+def _try(monkeypatch, llm, settings, file=None):
+    seen = _fakes(monkeypatch)
+    app = FastAPI()
+    app.state.llm_adapter, app.state.dispatcher = llm, object()
+    app.include_router(prompts_router)
+    data = {"tenant_id": "t", "workflow_id": "w", "settings": json.dumps(settings)}
+    files = {"file": file} if file else None
+    return TestClient(app).post("/api/agents/prompt-agent/prompt/try", data=data, files=files), seen
+
+
+def test_a_test_run_reads_the_sample_like_a_request_file(monkeypatch):
+    llm = ScriptedLlm('{"supplier": "", "total": 5}')
+    settings = {"prompt": "Read the supplier.", "model": "gpt-5.4-mini", "format": {"kind": "json", "fields": FIELDS}}
+    response, seen = _try(monkeypatch, llm, settings, ("sample.pdf", b"%PDF", "application/pdf"))
+
+    body = response.json()
+    assert (body["status"], body["error"], body["json"]["total"]) == ("FAILED", "Required but empty: supplier", 5)
+    assert (seen["file_bytes"], seen["filename"]) == (b"%PDF", "sample.pdf")
+    assert llm.calls[0][1]["model"] == "azure/gpt-5.4-mini"
+
+
+def test_a_test_run_needs_a_prompt_and_a_filled_file(monkeypatch):
+    llm = ScriptedLlm()
+    assert _try(monkeypatch, llm, {"prompt": " "})[0].status_code == 400
+    assert _try(monkeypatch, llm, {"prompt": "Read."}, ("a.pdf", b"", "application/pdf"))[0].status_code == 400
+    assert llm.calls == []

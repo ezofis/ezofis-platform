@@ -17,7 +17,9 @@ import StepTag from '../panel-shell/StepTag'
 import AgentLongText from './common/AgentLongText'
 import AgentTextDiff from './common/AgentTextDiff'
 import PromptAgentFormatCard from './PromptAgentFormatCard'
+import PromptAgentModelCard from './PromptAgentModelCard'
 import { ACCEPT, messageOf, PLAIN_TEXT } from './promptAgentPromptFile'
+import PromptAgentTryCard from './PromptAgentTryCard'
 
 /** Reading and changing a prompt that is kept on the step needs no saved workflow. */
 const NEW_WORKFLOW = '00000000-0000-0000-0000-000000000000'
@@ -215,6 +217,15 @@ export default function PromptAgentOwnPromptCard({
           onChange={(format) => onChange({ format })}
         />
       ) : null}
+      <PromptAgentModelCard
+        model={settings.model}
+        onChange={(model) => onChange({ model })}
+      />
+      <PromptAgentTryCard
+        ready={Boolean(saved && settings.format) && !changed && busy === null}
+        workflowId={id}
+        settings={settings}
+      />
     </div>
   )
 }
