@@ -103,7 +103,31 @@ public sealed class WorkflowEmailDispatcher
         var scores = questions.Count == 0
             ? new Dictionary<string, double>()
             : await _laya.ScoreAsync(facts.Subject, facts.Body, facts.From, questions, cancellationToken);
-        return EmailFilterRules.Decide(filter, words, scores, facts);
+        var decision = EmailFilterRules.Decide(filter, words, scores, facts);
+        if (!decision.PickUp || !filter.ChecksJunk)
+            return decision;
+        var junk = await JunkReasonAsync(email, facts, cancellationToken);
+        return junk == null ? decision : new EmailFilterDecision(false, junk, null);
+    }
+
+    /// <summary>
+    /// Why the email is junk, or null. When EZOFIS Decide cannot answer, the email is let through: the check is on by default,
+    /// so an outage must not stop every mail workflow.
+    /// </summary>
+    private async Task<string?> JunkReasonAsync(IncomingEmail email, EmailFacts facts, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return EmailFilterRules.JunkReason(
+                await _laya.ScoreAsync(facts.Subject, facts.Body, facts.From, EmailFilterRules.JunkQuestions(), cancellationToken));
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(
+                "Email {EventKey} for workflow {WorkflowId}: junk check not available, email let through ({Error}).",
+                email.EventKey, email.WorkflowId, ex.Message);
+            return null;
+        }
     }
 
     /// <summary>From, To, Subject, plain-text body and attachment names of the email (body empty without an .eml).</summary>

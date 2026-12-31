@@ -135,6 +135,7 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
   const conds = readEmailConditions(data)
   const match: EmailMatchMode = data.emailMatchMode === 'any' ? 'any' : 'all'
   const keepAttachments = data.keepAttachments !== false
+  const skipJunk = data.skipJunkEmails === true
 
   const patch = (next: Data) =>
     setNodes((nodes) =>
@@ -203,7 +204,9 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
     .join(match === 'all' ? ` ${t`and`} ` : ` ${t`or`} `)
   const summary = filled.length
     ? t`Pick up emails where ${joined}.`
-    : t`Every new email starts a request.`
+    : skipJunk
+      ? t`Every new email that is not junk starts a request.`
+      : t`Every new email starts a request.`
 
   const addCondition = () =>
     saveConds([
@@ -335,6 +338,24 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
 
   return (
     <>
+      <section className='animate-in fade-in flex shrink-0 items-center gap-4 rounded-xl border border-wf-line bg-surface p-4 duration-200'>
+        <div className='flex min-w-0 flex-1 flex-col gap-0.5'>
+          <span className='text-14 font-semibold text-wf-ink'>
+            {t`Skip junk emails`}
+          </span>
+          <span className='text-12 text-gray-10'>
+            {categories.length
+              ? t`Only emails of your categories are picked up, so junk is already left out.`
+              : t`AI leaves out marketing, newsletters, auto-replies and sales emails. Invoices and receipts are kept.`}
+          </span>
+        </div>
+        <InputSwitch
+          aria-label={t`Skip junk emails`}
+          checked={skipJunk}
+          onChange={(checked) => patch({ skipJunkEmails: checked })}
+        />
+      </section>
+
       <PanelCard
         description={t`Only matching emails are read. Subject and body "contains" also match by meaning with AI, so similar wording counts. Each email starts a request and moves on to the next step on the canvas.`}
         title={t`Which emails to pick up?`}
@@ -433,7 +454,9 @@ export default function EmailConditionsCard({ node }: { node: Node }) {
           ))}
           {conds.length === 0 && (
             <div className='rounded-lg border border-dashed border-gray-5 p-3 text-center text-12 text-gray-10'>
-              {t`No conditions — every new email starts a request.`}
+              {skipJunk
+                ? t`No conditions — every new email that is not junk starts a request.`
+                : t`No conditions — every new email starts a request.`}
             </div>
           )}
         </div>

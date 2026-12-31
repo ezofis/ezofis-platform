@@ -8,15 +8,22 @@ public sealed record EmailFilterCondition(string Id, string Field, string Op, st
 
 /// <summary>
 /// The step's conditions and the AI categories. Empty = every email is picked up. <paramref name="Custom"/>: the step's
-/// own categories (id <c>custom:…</c>), tuned like WatchFox's custom types.
+/// own categories (id <c>custom:…</c>), tuned like WatchFox's custom types. <paramref name="SkipJunk"/>: junk emails are not
+/// picked up (<see cref="EmailFilterRules.JunkReason"/>).
 /// </summary>
 public sealed record EmailFilter(
     bool MatchAll,
     IReadOnlyList<EmailFilterCondition> Conditions,
     IReadOnlyList<string> Categories,
-    IReadOnlyDictionary<string, EmailCategorySpec>? Custom = null)
+    IReadOnlyDictionary<string, EmailCategorySpec>? Custom = null,
+    bool SkipJunk = false)
 {
-    public bool IsEmpty => Conditions.Count == 0 && Categories.Count == 0;
+    public bool IsEmpty => Conditions.Count == 0 && Categories.Count == 0 && !SkipJunk;
+
+    /// <summary>
+    /// Junk is asked only without categories: an email of a chosen category is wanted, and any other email is already skipped.
+    /// </summary>
+    public bool ChecksJunk => SkipJunk && Categories.Count == 0;
 }
 
 /// <summary>One category: the yes/no question asked to Laya, the score from which it counts, and exclusion questions.</summary>
@@ -75,6 +82,19 @@ public static class EmailFilterRules
             "Is this email about: A resume or application for a job?", 0.609, []),
     };
 
+    // "Skip junk emails": WatchFox's exclusion questions and thresholds (presets.py, tuner.py), with the reason shown for each.
+    private static readonly (string Question, double Threshold, string Reason)[] Junk =
+    [
+        ("Is this email an unsolicited marketing message, newsletter, advertisement or automated notification?", 0.5, "marketing, newsletter or notification"),
+        ("Is the sender trying to sell us something or promote their own services?", 0.6, "someone selling to us"),
+        ("Is this an automatic reply, delivery failure or system message?", 0.6, "automatic reply or system message"),
+    ];
+
+    // Bills are often sent by a system, so an email that looks like one is never junk.
+    private const string BillQuestion = "Is this an invoice, bill, receipt or payment notice?";
+    private const double BillThreshold = 0.6;
+    private const string BillId = "junk:bill";
+
     private static readonly Dictionary<string, string[]> AttachTypeExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ["PDF"] = [".pdf"],
@@ -108,7 +128,8 @@ public static class EmailFilterRules
         {
             if (Get(block, "settings") is not JsonObject s)
                 continue;
-            if (Get(s, "emailConditions") is JsonArray || Get(s, "emailCategories") is JsonArray || Get(s, "emailCustomCategories") is JsonArray)
+            if (Get(s, "emailConditions") is JsonArray || Get(s, "emailCategories") is JsonArray || Get(s, "emailCustomCategories") is JsonArray
+                || Flag(s, "skipJunkEmails"))
             {
                 settings = s;
                 break;
@@ -147,7 +168,7 @@ public static class EmailFilterRules
 
         // "All conditions" unless the step says "any".
         var matchAll = !string.Equals(Text(settings, "emailMatchMode").Trim(), "any", StringComparison.OrdinalIgnoreCase);
-        return new EmailFilter(matchAll, conditions, categories, custom);
+        return new EmailFilter(matchAll, conditions, categories, custom, Flag(settings, "skipJunkEmails"));
     }
 
     /// <summary>
@@ -274,6 +295,23 @@ public static class EmailFilterRules
         return new EmailFilterDecision(true, $"category {label} ({bestScore:0.00})", label);
     }
 
+    /// <summary>The questions of the junk check, asked about the whole email.</summary>
+    public static IReadOnlyList<LayaQuestion> JunkQuestions() =>
+        [.. Junk.Select((q, i) => new LayaQuestion($"junk:{i}", q.Question, false)), new LayaQuestion(BillId, BillQuestion, false)];
+
+    /// <summary>Why the email is junk, or null when it is not. A question without a score never makes an email junk.</summary>
+    public static string? JunkReason(IReadOnlyDictionary<string, double> scores)
+    {
+        if (Score(scores, BillId) >= BillThreshold)
+            return null;
+        for (var i = 0; i < Junk.Length; i++)
+        {
+            if (Score(scores, $"junk:{i}") >= Junk[i].Threshold)
+                return $"junk email: {Junk[i].Reason}";
+        }
+        return null;
+    }
+
     private static EmailCategorySpec Spec(EmailFilter filter, string id) =>
         filter.Custom != null && filter.Custom.TryGetValue(id, out var custom) ? custom : Presets[id];
 
@@ -374,6 +412,9 @@ public static class EmailFilterRules
         Get(node, name) is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number && v.TryGetValue<double>(out var d)
             ? Math.Clamp(d, 0, 1)
             : null;
+
+    private static bool Flag(JsonNode? node, string name) =>
+        Get(node, name) is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.True;
 
     private static string Text(JsonNode? node, string name) =>
         Get(node, name) is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.String

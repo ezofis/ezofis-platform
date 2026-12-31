@@ -15,6 +15,7 @@ import useWorkflowStore from '../stores/useWorkflowStore'
 import { createAgentNode } from '../utils/agentNode'
 import { generateId } from '../utils/generateId'
 import { NODE_TOOL_TYPE, type NodeToolType } from '../utils/nodeToolTypes'
+import newMailStepData from '../utils/skipJunkEmails'
 import { getStepKind } from '../utils/stepIssues'
 import { uniqueStepLabel } from '../utils/uniqueStepLabel'
 import { WORKFLOW_CONNECTOR_NODE } from '../utils/workflowConnector'
@@ -127,7 +128,15 @@ const AddNodeMenu = () => {
     const initialData: Record<string, unknown> =
       item.toolType === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR
         ? { subWorkflowId: '', subWorkflowName: '', warning: true }
-        : { ...extra }
+        : {
+            ...newMailStepData(
+              item.toolType,
+              nodeId
+                ? getNodes().find((node) => node.id === nodeId)?.data
+                : undefined,
+            ),
+            ...extra,
+          }
     const stepLabel =
       item.toolType === NODE_TOOL_TYPE.MANUAL_USER
         ? uniqueStepLabel(item.label, getNodes(), nodeId)
