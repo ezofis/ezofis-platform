@@ -5,6 +5,7 @@ import {
   keepCorrections,
   promptAgentIssues,
   type PromptAgentSettings,
+  toOwnPrompt,
 } from './promptAgentNode'
 import { countStepIssues } from './stepIssues'
 
@@ -100,5 +101,28 @@ describe('answerSchema', () => {
     )
     const text = flattenOutput(answerSchema({ fields: [], kind: 'text' }))
     expect(text.map((r) => r.path)).toContain('text')
+  })
+})
+
+describe('toOwnPrompt', () => {
+  it('fills a field that took Extraction Status from Status', () => {
+    const own = toOwnPrompt(
+      {
+        form: {
+          formId: 'f',
+          mapping: [
+            { controlJsonId: 'a', kind: 'field', path: 'Extraction Status' },
+            { controlJsonId: 'b', kind: 'field', path: 'finished_at' },
+          ],
+        },
+        step: 'ocr_to_json',
+      },
+      { format: { fields: [], kind: 'text' }, prompt: 'Read it.' },
+    )
+    expect(own.step).toBeUndefined()
+    expect(own.form?.mapping.map((m) => m.path)).toEqual([
+      'Status',
+      'finished_at',
+    ])
   })
 })

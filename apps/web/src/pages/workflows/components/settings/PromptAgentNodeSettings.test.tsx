@@ -24,7 +24,15 @@ vi.mock('@xyflow/react', async (original) => ({
 }))
 vi.mock('./common/ConnectionsRouting', () => ({ default: () => null }))
 vi.mock('./PromptAgentPromptCard', () => ({
-  default: () => <div>older prompt card</div>,
+  default: ({ onMove }: { onMove: (own: object) => void }) => (
+    <button
+      onClick={() =>
+        onMove({ format: { fields: [], kind: 'text' }, prompt: 'Read it.' })
+      }
+    >
+      older prompt card
+    </button>
+  ),
 }))
 vi.mock('@/api/v6/promptAgentPrompts', () => ({
   improvePromptAgentPrompt: vi.fn(),
@@ -89,5 +97,19 @@ describe('PromptAgentNodeSettings', () => {
     show({ step: 'classification' })
     expect(screen.getByText('older prompt card')).toBeTruthy()
     expect(screen.queryByTestId('prompt-agent-own-prompt')).toBeNull()
+    expect(screen.queryByText('Which prompt runs here?')).toBeNull()
+  })
+
+  it('moves an older prompt onto the step and keeps its routes', () => {
+    const routes = [{ to: 'next', when: 'SUCCEEDED' }]
+    show({ routes, step: 'ocr_to_json' })
+    fireEvent.click(screen.getByText('older prompt card'))
+
+    expect(saved()).toEqual({
+      format: { fields: [], kind: 'text' },
+      prompt: 'Read it.',
+      routes,
+    })
+    expect(screen.getByTestId('prompt-agent-own-prompt')).toBeTruthy()
   })
 })

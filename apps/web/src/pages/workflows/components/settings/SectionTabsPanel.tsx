@@ -16,6 +16,14 @@ export interface SectionTab {
   group?: Exclude<AgentTabId, 'page'>
 }
 
+/** A tab that shows several sections and routing parts. */
+export interface TabGroup {
+  id: string
+  label: string
+  /** SettingsSection titles and ROUTING_TABS ids, exactly as the panel sets them. */
+  show: string[]
+}
+
 type AgentTabId = 'agent' | 'guardrails' | 'page' | 'setup' | 'tools'
 
 interface Props {
@@ -23,8 +31,6 @@ interface Props {
   children: ReactNode
   chrome: PanelChrome
   node: Node
-  /** Its sections, in tab order. Request page, data sync and routes follow. */
-  sections: SectionTab[]
   subtitle: string
   /**
    * Use the AI agent's five tabs (Setup, Agent, Tools, Guardrails, User
@@ -42,6 +48,10 @@ interface Props {
   routeRequired?: boolean
   /** Label of the routes tab (default "Routes"). */
   routesLabel?: string
+  /** Its sections, in tab order. Request page, data sync and routes follow. */
+  sections?: SectionTab[]
+  /** The step's own tabs, used instead of `sections` and `agentTabs`. */
+  tabGroups?: TabGroup[]
   /** Show the request page tab; only agent steps have one (default yes). */
   withPage?: boolean
 }
@@ -62,16 +72,19 @@ export default function SectionTabsPanel({
   note,
   routeRequired = true,
   routesLabel,
-  sections,
+  sections = [],
   subtitle,
+  tabGroups,
   withPage = true,
 }: Props) {
   const { t } = useLingui()
   const liveEdges = useEdges()
   const [activeTab, setActiveTab] = useState<string>(
-    agentTabs
-      ? 'setup'
-      : (sections[0]?.title ??
+    tabGroups
+      ? tabGroups[0].id
+      : agentTabs
+        ? 'setup'
+        : (sections[0]?.title ??
           (withPage ? ROUTING_TABS.page : ROUTING_TABS.data)),
   )
   const data = (node.data || {}) as Record<string, unknown>
@@ -90,44 +103,46 @@ export default function SectionTabsPanel({
     (data.endSync as { enabled?: boolean } | undefined)?.enabled,
   )
   // Agent layout: each tab shows its sections plus one routing part.
-  const routingOf: Record<AgentTabId, string[]> = {
-    agent: [],
-    guardrails: [ROUTING_TABS.routes],
-    page: [ROUTING_TABS.page],
-    tools: [],
-    setup: [ROUTING_TABS.data],
-  }
-  const groupOf = (s: SectionTab) => s.group ?? 'setup'
-  const agentIssues = issues.map((issue) => ({
-    ...issue,
-    tab:
-      issue.tab === ROUTING_TABS.routes
-        ? 'guardrails'
-        : issue.tab === ROUTING_TABS.data
-          ? 'setup'
-          : issue.tab === ROUTING_TABS.page
-            ? 'page'
-            : (sections.find((s) => s.title === issue.tab)?.group ?? 'setup'),
-  }))
-  const agentTabList: PanelTab<string>[] = [
-    { id: 'setup', label: t`Setup`, state: syncOn ? 'done' : undefined },
-    { id: 'agent', label: t`Agent` },
-    { id: 'tools', label: t`Tools` },
-    // No route count here: as in the design, Guardrails only gets a badge when something needs fixing.
-    { id: 'guardrails', label: t`Guardrails` },
-    { id: 'page', label: t`User view` },
-  ]
-  const openSections = agentTabs
-    ? [
-        ...sections.filter((s) => groupOf(s) === activeTab).map((s) => s.title),
-        ...routingOf[activeTab as AgentTabId],
-      ]
+  const agentGroup = (id: AgentTabId, label: string, routing: string[]) => ({
+    id,
+    label,
+    show: [
+      ...sections
+        .filter((s) => (s.group ?? 'setup') === id)
+        .map((s) => s.title),
+      ...routing,
+    ],
+  })
+  const groups: null | TabGroup[] =
+    tabGroups ??
+    (agentTabs
+      ? [
+          agentGroup('setup', t`Setup`, [ROUTING_TABS.data]),
+          agentGroup('agent', t`Agent`, []),
+          agentGroup('tools', t`Tools`, []),
+          agentGroup('guardrails', t`Guardrails`, [ROUTING_TABS.routes]),
+          agentGroup('page', t`User view`, [ROUTING_TABS.page]),
+        ]
+      : null)
+  const groupIssues = groups
+    ? issues.map((issue) => ({
+        ...issue,
+        tab: (groups.find((g) => g.show.includes(issue.tab)) ?? groups[0]).id,
+      }))
+    : issues
+  const openSections = groups
+    ? (groups.find((g) => g.id === activeTab)?.show ?? [])
     : activeTab
-  const emptyAgentTab =
-    agentTabs && activeTab !== 'page' && (openSections as string[]).length === 0
+  const emptyAgentTab = groups !== null && openSections.length === 0
 
-  const tabs: PanelTab<string>[] = agentTabs
-    ? agentTabList
+  // No route count on a group: it only gets a badge when something needs fixing.
+  const tabs: PanelTab<string>[] = groups
+    ? groups.map((g) => ({
+        id: g.id,
+        label: g.label,
+        state:
+          syncOn && g.show.includes(ROUTING_TABS.data) ? 'done' : undefined,
+      }))
     : [
         ...sections.map((s) => ({ id: s.title, label: s.label })),
         ...(withPage ? [{ id: ROUTING_TABS.page, label: t`Page` }] : []),
@@ -150,7 +165,7 @@ export default function SectionTabsPanel({
       activeTab={activeTab}
       chrome={chrome}
       edited={edited}
-      issues={agentTabs ? agentIssues : issues}
+      issues={groupIssues}
       subtitle={subtitle}
       tabs={tabs}
       onTabChange={setActiveTab}
