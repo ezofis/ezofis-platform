@@ -167,6 +167,24 @@ describe('PromptAgentNodeSettings', () => {
     expect(screen.getByText('Success route')).toBeTruthy()
   })
 
+  it('starts from an example and asks before replacing a prompt', async () => {
+    show()
+    const box = () =>
+      screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Prompt' })
+    const pick = async (name: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Examples' }))
+      fireEvent.click(await screen.findByText(name))
+    }
+    await pick('Invoice fields')
+    expect(box().value).toContain('"invoice_number"')
+
+    await pick('Email reply')
+    expect(box().value).toContain('"invoice_number"')
+    fireEvent.click(await screen.findByRole('button', { name: 'Replace' }))
+    expect(box().value).toContain('Write a reply to the email.')
+    expect(saved().reads?.email).toBe(true)
+  })
+
   it('leaves an older step on its saved prompt', () => {
     show({ step: 'classification' })
     expect(screen.getByText('older prompt card')).toBeTruthy()
