@@ -738,6 +738,9 @@ export const importWorkflow = (
         ...(block.settings?.emailMatchMode && {
           emailMatchMode: block.settings.emailMatchMode,
         }),
+        ...(typeof block.settings?.skipJunkEmails === 'boolean' && {
+          skipJunkEmails: block.settings.skipJunkEmails,
+        }),
         ...(typeof block.settings?.keepAttachments === 'boolean' && {
           keepAttachments: block.settings.keepAttachments,
         }),

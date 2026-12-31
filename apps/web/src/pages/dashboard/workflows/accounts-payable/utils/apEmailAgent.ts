@@ -98,6 +98,8 @@ export const applyEmailAgentSettings = <T>(
       ...block.settings,
       label,
       mailInitiate: { ...block.settings.mailInitiate, connectorType },
+      // A new mail step skips junk emails, as in the builder.
+      skipJunkEmails: true,
       toolType,
     }
     if (!connectorId) continue
