@@ -111,7 +111,7 @@ public static class WorkflowDesignChecks
         }
 
         var otherChoice = new[] { "isManagerEnabled", "isToRequesterEnabled", "isMasterUserEnabled", "isActedActivityEnabled", "isCoordinatorEnabled" }.Any(o => On(settings, o));
-        if (!Has(settings, "users") && !Has(settings, "groups") && !dynamicField)
+        if (!On(settings, "allUsers") && !Has(settings, "users") && !Has(settings, "groups") && !dynamicField)
         {
             issues.Add(otherChoice
                 ? new DesignIssue(id, "assignees", $"\"{name}\" names nobody directly.", "Check who acts on it in the workflow editor.", "warning")

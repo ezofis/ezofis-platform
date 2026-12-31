@@ -34,6 +34,7 @@ import { parseListReportButtons } from '../workflows/utils/listReportButtons'
 import AllWorkflowsInbox from './components/AllWorkflowsInbox'
 import Header from './components/Header'
 import InboxList from './components/InboxList'
+import MyMailboxes from './components/MyMailboxes'
 import { ProcessingBackgroundManager } from './components/ProcessingBackgroundManager'
 import Request from './components/request/Request'
 import { transformProcess, useInboxData } from './hooks/useInboxData'
@@ -46,6 +47,7 @@ import {
   queueNeighbours,
 } from './utils/inboxQueue'
 import {
+  canConnectMailbox,
   getNewRequestAccess,
   isStartedFromDocument,
 } from './utils/newRequestAccess'
@@ -1323,6 +1325,19 @@ const RequestsPage = () => {
 
   const isPortalOnlyWorkflow = startAccess === 'portal'
 
+  const mayConnectMailbox = useMemo(() => {
+    if (!selectedWorkflow) return false
+    const startBlock = extractBlocks(selectedWorkflow).find(
+      (b: any) => String(b.type || '').toUpperCase() === 'START',
+    )
+    return canConnectMailbox(
+      startBlock?.settings,
+      session?.id ||
+        (session as any)?.userId ||
+        (typeof user?.id === 'string' ? user.id : null),
+    )
+  }, [selectedWorkflow, session, user])
+
   useEffect(() => {
     if (!pendingNewWorkflowId || showAllWorkflows) return
     if (
@@ -2276,6 +2291,14 @@ const RequestsPage = () => {
                 activeTab === 'Inbox' || activeTab === 'Exceptions'
                   ? inboxResult?.exceptionsCount
                   : (exceptionsCountRef.current ?? undefined)
+              }
+              extra={
+                mayConnectMailbox ? (
+                  <MyMailboxes
+                    key={String(selectedWorkflow?.id)}
+                    workflowId={String(selectedWorkflow?.id)}
+                  />
+                ) : null
               }
               hideListTabs={
                 viewMode === 'kanban' || workflow?.id === 'procurement'

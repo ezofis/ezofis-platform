@@ -780,7 +780,10 @@ public sealed partial class WorkflowsController : ControllerBase
 
             whereParts.Add("""
                 (
-                    EXISTS (SELECT 1 FROM workflow."WorkflowSecurity" s WHERE s."WorkflowId" = w."Id" AND s."UserId" = @CurrentUserId AND s."IsDeleted" = false)
+                """ + 
+                WorkflowAllUsers.CanSeeSql("w", "@CurrentUserId") + """
+
+                    OR EXISTS (SELECT 1 FROM workflow."WorkflowSecurity" s WHERE s."WorkflowId" = w."Id" AND s."UserId" = @CurrentUserId AND s."IsDeleted" = false)
                     OR EXISTS (SELECT 1 FROM workflow."WorkflowUsers" u WHERE u."WorkflowId" = w."Id" AND u."UserId" = @CurrentUserId AND u."IsDeleted" = false)
                     OR (w."CreatedBy" = @CurrentUserId)
                 )
@@ -899,7 +902,10 @@ public sealed partial class WorkflowsController : ControllerBase
         {
             whereSql += """
                 AND (
-                    EXISTS (SELECT 1 FROM workflow."WorkflowUsers" wu WHERE wu."WorkflowId" = w."Id" AND wu."UserId" = @CurrentUserId AND wu."IsDeleted" = false)
+                """ + 
+                WorkflowAllUsers.CanSeeSql("w", "@CurrentUserId") + """
+
+                    OR EXISTS (SELECT 1 FROM workflow."WorkflowUsers" wu WHERE wu."WorkflowId" = w."Id" AND wu."UserId" = @CurrentUserId AND wu."IsDeleted" = false)
                     OR EXISTS (SELECT 1 FROM workflow."WorkflowSecurity" ws WHERE ws."WorkflowId" = w."Id" AND ws."UserId" = @CurrentUserId AND ws."IsDeleted" = false)
                     OR w."CreatedBy" = @CurrentUserId
                 )

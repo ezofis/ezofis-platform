@@ -50,7 +50,10 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
   )
   const stepKind = getStepKind(data)
   const kind = stepKind === 'human' && isFirstStep ? 'start' : stepKind
+  // The Email step is named "Email intake", so the line under it says what it does instead of "Email" again.
+  const startsByEmail = stepKind === 'email' && isFirstStep
   const kindLine =
+    (startsByEmail && t`Starts this workflow`) ||
     (kind && kindLabels[kind]) ||
     (data.subLabel as string) ||
     t`Click to configure`
@@ -228,7 +231,9 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
             </span>
             <span
               className='flex min-w-0 items-center gap-1.5 text-12 text-wf-muted'
-              title={(data.subLabel as string) || kindLine}
+              title={
+                startsByEmail ? kindLine : (data.subLabel as string) || kindLine
+              }
             >
               <span className='truncate'>{kindLine}</span>
               {Boolean(data.SlaSettings) && (

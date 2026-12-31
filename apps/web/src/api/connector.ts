@@ -144,7 +144,8 @@ export interface AuthorizeOAuthPayload {
   /** Existing connector to reconnect (keeps its id, so folders using it keep working). */
   connectorId?: string
   /** 'EmailIntake' for MailOwl: its Gmail / Outlook app comes from catalog.EmailIntakeProviders. */
-  purpose?: 'EmailIntake'
+  /** 'UserMailbox': the same sign-in, for a mailbox only its owner sees. */
+  purpose?: 'EmailIntake' | 'UserMailbox'
 }
 
 export type OAuthProviderCode =

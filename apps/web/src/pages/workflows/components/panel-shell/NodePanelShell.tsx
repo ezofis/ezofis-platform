@@ -36,8 +36,6 @@ interface Props<TabId extends string> {
   footerActions?: ReactNode
   /** Colours the header icon square by outcome (End steps: completed green, rejected red) instead of the step colour. */
   iconTone?: 'green' | 'red'
-  /** Show "This step is ready to run" as a full-width green bar instead of the small badge (the email step's design). */
-  readyBanner?: boolean
   /** When set, "Save step" is greyed out and this short reason replaces "Edited" in the footer. */
   saveBlockedReason?: string
   onTabChange: (tab: TabId) => void
@@ -57,7 +55,6 @@ export default function NodePanelShell<TabId extends string>({
   footerActions,
   iconTone,
   issues,
-  readyBanner = false,
   saveBlockedReason,
   subtitle,
   tabs,
@@ -112,7 +109,7 @@ export default function NodePanelShell<TabId extends string>({
             <div className='flex min-w-0 items-center gap-1.5'>
               <StepTitle title={chrome.title} onRename={chrome.onRename} />
               {/* Ready is a small badge by the title; only problems get the full-width banner. */}
-              {!firstIssue && !readyBanner && (
+              {!firstIssue && (
                 <span
                   className='animate-in fade-in flex shrink-0 items-center gap-1 rounded-full border border-green-6 bg-green-2 px-2 py-0.5 text-12 font-medium text-green-11'
                   title={t`This step is ready to run`}
@@ -178,52 +175,50 @@ export default function NodePanelShell<TabId extends string>({
             <span className='flex-1'>{issueText}</span>
             <span className='font-semibold underline'>{t`Fix it`}</span>
           </button>
-        ) : readyBanner ? (
-          <div className='animate-in fade-in flex items-center gap-2.5 rounded-lg border border-green-6 bg-green-2 px-3 py-2.5 text-13 font-medium text-green-11'>
-            <Icon className='size-4.5 shrink-0' name='lucide:circle-check' />
-            {t`This step is ready to run`}
-          </div>
         ) : null}
       </header>
 
       <div
         className={cn('shrink-0 border-b border-gray-3', focused && 'hidden')}
       >
-        <Tabs
-          color='primary'
-          listClassName='flex-nowrap gap-1 overflow-x-auto px-3 [scrollbar-width:none]'
-          tabClassName='h-11 !px-2.5 whitespace-nowrap !text-wf-ink data-[active]:!text-wf-brand data-[active]:font-semibold'
-          value={activeTab}
-          onChange={(value) => value && onTabChange(value as TabId)}
-        >
-          {tabs.map((tab) => {
-            const fixCount = issues.filter((i) => i.tab === tab.id).length
-            return (
-              <Tab
-                key={tab.id}
-                value={tab.id}
-                label={
-                  <span
-                    className={cn(
-                      'flex items-center gap-1.5',
-                      fixCount > 0 && 'text-wf-warning',
-                    )}
-                  >
-                    {tab.label}
-                    {fixCount > 0 ? (
-                      <StepTag color='warning'>{t`Fix ${fixCount}`}</StepTag>
-                    ) : tab.count !== undefined ? (
-                      <Badge
-                        className='h-5 rounded-full px-1.5 text-11 font-semibold'
-                        label={tab.count}
-                      />
-                    ) : null}
-                  </span>
-                }
-              />
-            )
-          })}
-        </Tabs>
+        {/* One tab is no choice: its strip would only take room. */}
+        {tabs.length > 1 && (
+          <Tabs
+            color='primary'
+            listClassName='flex-nowrap gap-1 overflow-x-auto px-3 [scrollbar-width:none]'
+            tabClassName='h-11 !px-2.5 whitespace-nowrap !text-wf-ink data-[active]:!text-wf-brand data-[active]:font-semibold'
+            value={activeTab}
+            onChange={(value) => value && onTabChange(value as TabId)}
+          >
+            {tabs.map((tab) => {
+              const fixCount = issues.filter((i) => i.tab === tab.id).length
+              return (
+                <Tab
+                  key={tab.id}
+                  value={tab.id}
+                  label={
+                    <span
+                      className={cn(
+                        'flex items-center gap-1.5',
+                        fixCount > 0 && 'text-wf-warning',
+                      )}
+                    >
+                      {tab.label}
+                      {fixCount > 0 ? (
+                        <StepTag color='warning'>{t`Fix ${fixCount}`}</StepTag>
+                      ) : tab.count !== undefined ? (
+                        <Badge
+                          className='h-5 rounded-full px-1.5 text-11 font-semibold'
+                          label={tab.count}
+                        />
+                      ) : null}
+                    </span>
+                  }
+                />
+              )
+            })}
+          </Tabs>
+        )}
       </div>
 
       <div

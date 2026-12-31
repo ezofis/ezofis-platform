@@ -2,6 +2,7 @@ using Npgsql;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Text.Json.Nodes;
 using System.Text.Json;
 using SaaSApp.Catalog;
 using SaaSApp.Catalog.Entities;
@@ -83,9 +84,11 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         var adapter = RequireAdapter(provider.ProviderCode);
         ValidateProviderConfigured(provider, emailIntake);
         // MailOwl connections are marked, so a later token refresh uses the same provider table.
-        var configJson = emailIntake && string.IsNullOrWhiteSpace(request.ConfigJson)
-            ? EmailIntakeMarkerJson
-            : request.ConfigJson;
+        var configJson = string.Equals(request.Purpose, UserMailbox.Purpose, StringComparison.OrdinalIgnoreCase)
+            ? UserMailboxMarkerJson
+            : emailIntake && string.IsNullOrWhiteSpace(request.ConfigJson)
+                ? EmailIntakeMarkerJson
+                : request.ConfigJson;
 
         var tenantId = RequireTenantId();
         var userId = _currentUserProvider.GetUserId()
@@ -411,6 +414,15 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
     public async Task<ConnectorGmailMessageListResponse> ListGmailMessagesAsync(
         Guid connectorId, int maxResults, string? query, bool unreadOnly = false, CancellationToken cancellationToken = default)
     {
+        if (await LoadImapSettingsAsync(connectorId, cancellationToken) is { } imap)
+        {
+            // IMAP has no provider search syntax: the caller filters by date.
+            var found = await ImapMailboxClient.ListAsync(imap, maxResults, unreadOnly, cancellationToken);
+            return new ConnectorGmailMessageListResponse(found.Select(m => new ConnectorGmailMessageDto(
+                m.Id, m.Id, m.Subject, m.From, string.Empty, m.ReceivedAtUtc,
+                new List<ConnectorGmailAttachmentDto>(), m.IsUnread)).ToList());
+        }
+
         var (adapter, accessToken, _) = await PrepareOpsAsync(connectorId, files: false, gmail: true, quickBooks: false, cancellationToken);
         var items = await adapter.ListGmailMessagesAsync(accessToken, maxResults, query, unreadOnly, cancellationToken);
         return new ConnectorGmailMessageListResponse(items.Select(m =>
@@ -456,6 +468,12 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
     public async Task MarkMailMessageReadAsync(
         Guid connectorId, string messageId, CancellationToken cancellationToken = default)
     {
+        if (await LoadImapSettingsAsync(connectorId, cancellationToken) is { } imap)
+        {
+            await ImapMailboxClient.MarkReadAsync(imap, messageId, cancellationToken);
+            return;
+        }
+
         var (adapter, accessToken, _) = await PrepareOpsAsync(connectorId, files: false, gmail: true, quickBooks: false, cancellationToken);
         await adapter.MarkMailMessageReadAsync(accessToken, messageId, cancellationToken);
     }
@@ -814,6 +832,101 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
         await cmd.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task<byte[]> GetImapMessageRawAsync(
+        Guid connectorId, string messageId, CancellationToken cancellationToken = default)
+    {
+        var imap = await LoadImapSettingsAsync(connectorId, cancellationToken)
+            ?? throw new InvalidOperationException("IMAP mailbox not found.");
+        return await ImapMailboxClient.GetRawAsync(imap, messageId, cancellationToken);
+    }
+
+    public async Task<Guid> ConnectImapAsync(
+        string email,
+        string username,
+        string password,
+        string host,
+        int port,
+        bool privateToOwner = false,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_secrets.IsEnabled)
+            throw new InvalidOperationException("IMAP mailboxes cannot be saved on this server: password encryption is not set up.");
+
+        var settings = new ImapSettings(host, port, username, password);
+        await ImapMailboxClient.TestAsync(settings, cancellationToken);
+
+        await using var connection = await OpenTenantConnectionAsync(cancellationToken);
+        await EnsureOAuthColumnsAsync(connection, cancellationToken);
+
+        var userId = _currentUserProvider.GetUserId();
+        Guid? existing = null;
+        await using (var find = new NpgsqlCommand(
+            """
+            SELECT "Id", "ConfigJson"::text, "CreatedBy" FROM dbo."connector"
+            WHERE "IsDeleted" = false AND "ProviderCode" = 'IMAP' AND lower("ExternalAccountEmail") = lower(@Email)
+            ORDER BY "CreatedAtUtc";
+            """,
+            connection))
+        {
+            find.Parameters.AddWithValue("@Email", email);
+            await using var reader = await find.ExecuteReaderAsync(cancellationToken);
+            while (existing is null && await reader.ReadAsync(cancellationToken))
+            {
+                // A sign-in updates only its own kind: a user's mailbox never takes over a shared one, or the reverse.
+                var isPrivate = !reader.IsDBNull(1) && UserMailbox.IsPrivate(reader.GetString(1));
+                var mine = !reader.IsDBNull(2) && reader.GetGuid(2) == userId;
+                if (isPrivate == privateToOwner && (!isPrivate || mine))
+                    existing = reader.GetGuid(0);
+            }
+        }
+
+        var config = settings.ToConfigJson();
+        if (privateToOwner)
+        {
+            var marked = JsonNode.Parse(config)!.AsObject();
+            marked[UserMailbox.PrivateProperty] = true;
+            config = marked.ToJsonString();
+        }
+
+        var configJson = ConnectorConfigSecrets.ProtectForStorage(
+            config, null, _secrets, ImapSettings.ProviderCode);
+        var id = existing ?? Guid.NewGuid();
+        var sql = existing is null
+            ? """
+              INSERT INTO dbo."connector"
+                  ("Id", "Name", "ProviderCode", "ConfigJson", "OAuthStatus", "ExternalAccountEmail",
+                   "IsDefault", "CreatedAtUtc", "CreatedBy", "IsDeleted")
+              VALUES
+                  (@Id, 'Email Intake IMAP', 'IMAP', @ConfigJson, 'Connected', @Email, false, @Now, @UserId, false);
+              """
+            : """
+              UPDATE dbo."connector"
+              SET "ConfigJson" = @ConfigJson, "OAuthStatus" = 'Connected', "ModifiedAtUtc" = @Now, "ModifiedBy" = @UserId
+              WHERE "Id" = @Id;
+              """;
+        await using var save = new NpgsqlCommand(sql, connection);
+        save.Parameters.AddWithValue("@Id", id);
+        save.Parameters.AddWithValue("@ConfigJson", configJson!);
+        save.Parameters.AddWithValue("@Now", DateTime.UtcNow);
+        save.Parameters.AddWithValue("@UserId", (object?)_currentUserProvider.GetUserId() ?? DBNull.Value);
+        if (existing is null)
+            save.Parameters.AddWithValue("@Email", email);
+        await save.ExecuteNonQueryAsync(cancellationToken);
+        return id;
+    }
+
+    /// <summary>The sign-in details when the connector is an IMAP mailbox, otherwise null.</summary>
+    private async Task<ImapSettings?> LoadImapSettingsAsync(Guid connectorId, CancellationToken cancellationToken)
+    {
+        var row = await LoadTokenRowAsync(connectorId, cancellationToken);
+        if (!string.Equals(row?.ProviderCode, ImapSettings.ProviderCode, StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (string.Equals(row!.OAuthStatus, "Revoked", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("This mailbox is disconnected. Add it again to read its mail.");
+        return ImapSettings.Parse(row.ConfigJson)
+            ?? throw new InvalidOperationException("The IMAP settings are incomplete. Add the mailbox again.");
+    }
+
     private async Task<TokenRow?> LoadTokenRowAsync(Guid connectorId, CancellationToken cancellationToken)
     {
         await using var connection = await OpenTenantConnectionAsync(cancellationToken);
@@ -1008,8 +1121,12 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
     private const string EmailIntakePurpose = "EmailIntake";
     private const string EmailIntakeMarkerJson = "{\"oauthSource\":\"EmailIntake\"}";
 
+    // One's own mailbox: the Email intake sign-in, kept to its owner.
+    private const string UserMailboxMarkerJson = "{\"oauthSource\":\"EmailIntake\",\"privateToOwner\":true}";
+
     private static bool IsEmailIntake(string? purpose) =>
-        string.Equals(purpose?.Trim(), EmailIntakePurpose, StringComparison.OrdinalIgnoreCase);
+        string.Equals(purpose?.Trim(), EmailIntakePurpose, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(purpose?.Trim(), UserMailbox.Purpose, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A connector made by MailOwl's sign-in (marked in its ConfigJson).</summary>
     private static bool IsEmailIntakeConnector(string? configJson)

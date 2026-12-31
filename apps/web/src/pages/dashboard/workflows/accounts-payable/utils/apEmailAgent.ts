@@ -14,14 +14,14 @@ const MAIL_PROVIDERS: Record<
 > = {
   gmail: {
     connectorType: 'GMAIL',
-    icon: 'logos:google-gmail',
-    label: 'Gmail',
+    icon: 'lucide:mail',
+    label: 'Email',
     toolType: 'gmail',
   },
   outlook: {
     connectorType: 'OUTLOOK',
-    icon: 'vscode-icons:file-type-outlook',
-    label: 'Outlook',
+    icon: 'lucide:mail',
+    label: 'Email',
     toolType: 'outlook',
   },
 }

@@ -94,6 +94,13 @@ public sealed class WorkflowStep : Entity<Guid>
     /// <summary>Prefix of a stage group in <see cref="ApproversJson"/> ("group:{groupId}").</summary>
     public const string GroupApproverPrefix = "group:";
 
+    /// <summary>Entry in <see cref="ApproversJson"/> for a step assigned to all users. They are looked up live.</summary>
+    public const string AllUsersApprover = "all:users";
+
+    /// <summary>The step is assigned to all users of the organization.</summary>
+    public bool IsForAllUsers() =>
+        ApproversJson?.Contains($"\"{AllUsersApprover}\"", StringComparison.Ordinal) == true;
+
     /// <summary>Group IDs assigned to this step ("group:{id}" entries in ApproversJson). Members are looked up live.</summary>
     public IReadOnlyList<Guid> GetApproverGroupIds()
     {

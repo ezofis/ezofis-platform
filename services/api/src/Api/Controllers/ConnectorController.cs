@@ -10,6 +10,7 @@ namespace SaaSApp.Api.Controllers;
 [ApiController]
 [Route("api/connector")]
 [Authorize(Policy = AuthorizationPolicies.TenantUser)]
+[TypeFilter(typeof(PrivateConnectorFilter))]
 public sealed class ConnectorController : ControllerBase
 {
     private readonly IConnectorService _connectorService;

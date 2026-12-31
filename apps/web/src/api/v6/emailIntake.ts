@@ -71,6 +71,32 @@ export const connectEmailIntakeMailbox = (
     'Could not connect the mailbox.',
   )
 
+/** Signs in to an IMAP mailbox and saves it as a connection; link it with `connectEmailIntakeMailbox`. */
+export const connectEmailIntakeImap = (data: {
+  email: string
+  /** A user's own mailbox, seen and used by them only. */
+  forSelf?: boolean
+  host: string
+  password: string
+  port: number
+  username?: string
+}) =>
+  request<{ connectorId: string; email: string }>(
+    { data, method: 'POST', url: `${BASE_URL}/intake/imap` },
+    'Could not connect the mailbox.',
+  )
+
+/** The mailboxes the signed-in user connected for themselves on a workflow. */
+export const listMyMailboxes = (workflowId: string) =>
+  request<EmailIntakeMailbox[]>(
+    {
+      method: 'GET',
+      params: { workflowId },
+      url: `${BASE_URL}/intake/mailboxes/mine`,
+    },
+    'Could not load your mailboxes.',
+  )
+
 export const listEmailIntakeMailboxes = (workflowId?: string) =>
   request<EmailIntakeMailbox[]>(
     {

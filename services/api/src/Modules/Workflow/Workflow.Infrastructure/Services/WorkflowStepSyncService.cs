@@ -66,7 +66,8 @@ public sealed class WorkflowStepSyncService : IWorkflowStepSyncService
                 label = block.Type;
 
             var stepUsers = WithCoordinators(block.Settings, workflowJson.Settings?.General?.Coordinator);
-            var (assignedToUserId, approversJson) = ResolveAssignees(stepUsers, block.Settings?.Groups);
+            var (assignedToUserId, approversJson) = ResolveAssignees(
+                stepUsers, block.Settings?.Groups, block.Settings?.AllUsers == true);
             var actionsJson = BuildActionsJsonForBlock(block.Id, workflowJson.Rules);
             var step = WorkflowStep.Create(
                 workflowId,
@@ -327,7 +328,8 @@ WHERE si.id = i.id
 
     internal static (Guid? AssignedToUserId, string? ApproversJson) ResolveAssignees(
         string[]? users,
-        string[]? groups = null)
+        string[]? groups = null,
+        bool allUsers = false)
     {
         // Stage groups are stored as "group:{id}" and expanded to their members when the stage is
         // reached and on every inbox sync, so group membership changes apply right away.
@@ -337,6 +339,10 @@ WHERE si.id = i.id
             .Select(e => e!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+
+        // "All users" is stored as a mark only, never as ids: the users are looked up when they are needed.
+        if (allUsers)
+            return (null, JsonSerializer.Serialize(new[] { WorkflowStep.AllUsersApprover }));
 
         if ((users == null || users.Length == 0) && groupEntries.Count == 0)
             return (null, null);

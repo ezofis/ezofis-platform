@@ -164,7 +164,10 @@ public record WorkflowBlockSettingsDto(
     bool? IsCoordinatorEnabled = null,
     /// <summary>Coordinators picked on the step (user ids); none picked means every workflow coordinator.</summary>
     [property: JsonPropertyName("selectedCoordinators")]
-    string[]? SelectedCoordinators = null
+    string[]? SelectedCoordinators = null,
+    /// <summary>"All users" is picked on the step: everyone in the organization, people added later included.</summary>
+    [property: JsonPropertyName("allUsers")]
+    bool? AllUsers = null
 );
 
 public record WorkflowEndSyncSettingsDto(

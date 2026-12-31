@@ -49,7 +49,7 @@ describe('applyEmailAgentSettings', () => {
       provider: 'outlook',
     })
     const start = startOf(payload)
-    expect(start.icon).toBe('vscode-icons:file-type-outlook')
+    expect(start.icon).toBe('lucide:mail')
     expect(start.settings.toolType).toBe('outlook')
     expect(start.settings.connectorId).toBe('abc-123')
     expect(start.settings.connectionLabel).toBe('ap@example.com')
@@ -68,7 +68,7 @@ describe('applyEmailAgentSettings', () => {
       provider: 'gmail',
     })
     const start = startOf(payload)
-    expect(start.icon).toBe('logos:google-gmail')
+    expect(start.icon).toBe('lucide:mail')
     expect(start.settings.toolType).toBe('gmail')
     expect(start.settings.mailInitiate.connectorType).toBe('GMAIL')
     expect(start.settings.mailInitiate.conditions).toEqual(

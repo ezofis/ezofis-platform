@@ -12,6 +12,7 @@ import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputText from '@/components/base/inputs/InputText'
+import Popover from '@/components/base/Popover'
 import showToast from '@/components/base/toast/showToast'
 import { startMailIntakeSignIn } from '@/pages/workflows/utils/mailIntakeSignIn'
 import cn from '@/utils/cn'
@@ -19,6 +20,10 @@ import PanelCard from '../../panel-shell/PanelCard'
 import MailboxConnectGuide from '../MailboxConnectGuide'
 import MailboxConnectStep from '../MailboxConnectStep'
 import { MAIL_INTAKE_RETRY_EVENT } from '../MailIntakeReturnFlow'
+import ImapConnectForm from './ImapConnectForm'
+import MailboxProviderList, {
+  type MailboxProvider,
+} from './MailboxProviderList'
 
 /** A mailbox already connected in Integrations, ready to be watched by this workflow. */
 export interface IntegrationMailbox {
@@ -33,6 +38,8 @@ interface Connection {
   name?: string
 }
 
+type OAuthProvider = 'gmail' | 'outlook'
+
 interface Props {
   workflowId: null | string
   /** A mailbox was removed here (its connector ids and address), so the node can drop it too. */
@@ -40,14 +47,20 @@ interface Props {
   /** A mailbox from Integrations is now watched, so the node can use it when it has none yet. */
   onWatched?: (mailbox: IntegrationMailbox) => void
 }
-
-type Provider = 'gmail' | 'outlook'
+type Provider = 'imap' | OAuthProvider
 
 const isOutlookCode = (code?: null | string) =>
   /outlook|microsoft|office/i.test(code || '')
 
 const providerName = (provider: Provider) =>
-  provider === 'outlook' ? 'Microsoft 365' : 'Gmail'
+  provider === 'imap'
+    ? 'IMAP'
+    : provider === 'outlook'
+      ? 'Microsoft 365'
+      : 'Gmail'
+
+const providerOf = (code?: null | string): Provider =>
+  /imap/i.test(code || '') ? 'imap' : isOutlookCode(code) ? 'outlook' : 'gmail'
 
 const emailKey = (email?: null | string) => (email || '').trim().toLowerCase()
 
@@ -66,7 +79,7 @@ const timeAgo = (iso: string, locale?: string) => {
 /**
  * "Mailboxes to watch" on the Gmail / Outlook step: one searchable list, one row per address. Mailboxes whose new
  * emails start a request in this workflow come first (with Remove), then those connected in Integrations (with Watch).
- * A new mailbox is signed in from the buttons under the list.
+ * A new mailbox is signed in from "Add mailbox" beside the title.
  */
 export default function EmailMailboxesCard({
   workflowId,
@@ -77,9 +90,11 @@ export default function EmailMailboxesCard({
   const queryClient = useQueryClient()
   const [search, setSearch] = useState('')
   const [onlyWatching, setOnlyWatching] = useState(false)
-  const [signingIn, setSigningIn] = useState<null | Provider>(null)
+  const [signingIn, setSigningIn] = useState<null | OAuthProvider>(null)
   // The step-by-step connect guide, opened by "Connect new" and by "Try again".
-  const [guideProvider, setGuideProvider] = useState<null | Provider>(null)
+  const [guideProvider, setGuideProvider] = useState<null | OAuthProvider>(null)
+  const [showImap, setShowImap] = useState(false)
+  const [adding, setAdding] = useState(false)
   const savedId = workflowId && workflowId !== 'new' ? workflowId : null
   const queryKey = ['email-intake', 'mailboxes', String(savedId)]
 
@@ -96,6 +111,11 @@ export default function EmailMailboxesCard({
   })
   const { data: outlookConnections } = useQuery({
     ...getConnectionQueryOptions('outlook'),
+    enabled: Boolean(savedId),
+  })
+
+  const { data: imapConnections } = useQuery({
+    ...getConnectionQueryOptions('imap'),
     enabled: Boolean(savedId),
   })
 
@@ -146,6 +166,7 @@ export default function EmailMailboxesCard({
   }
   collect(gmailConnections, 'gmail')
   collect(outlookConnections, 'outlook')
+  collect(imapConnections, 'imap')
 
   const watch = useMutation({
     mutationFn: (mailbox: IntegrationMailbox) =>
@@ -172,7 +193,7 @@ export default function EmailMailboxesCard({
       ),
   })
 
-  const signIn = async (provider: Provider) => {
+  const signIn = async (provider: OAuthProvider) => {
     if (!savedId) return
     setSigningIn(provider)
     const error = await startMailIntakeSignIn(provider, savedId)
@@ -185,11 +206,17 @@ export default function EmailMailboxesCard({
     }
   }
 
+  const add = (provider: MailboxProvider) => {
+    setAdding(false)
+    setShowImap(provider === 'imap')
+    if (provider !== 'imap') setGuideProvider(provider)
+  }
+
   // "Try again" in the sign-in result popup reopens the guide on the provider that failed.
   useEffect(() => {
     const retry = (event: Event) => {
-      const provider = (event as CustomEvent<{ provider?: Provider }>).detail
-        ?.provider
+      const provider = (event as CustomEvent<{ provider?: OAuthProvider }>)
+        .detail?.provider
       setGuideProvider(provider === 'outlook' ? 'outlook' : 'gmail')
     }
     window.addEventListener(MAIL_INTAKE_RETRY_EVENT, retry)
@@ -249,6 +276,34 @@ export default function EmailMailboxesCard({
     <PanelCard
       description={t`Every new email in a watched mailbox can start a request.`}
       title={t`Mailboxes to watch`}
+      action={
+        savedId ? (
+          <Popover
+            opened={adding}
+            position='bottom-end'
+            width={320}
+            target={
+              <Button
+                aria-expanded={adding}
+                className='shrink-0 rounded-md font-semibold'
+                color='primary'
+                icon='lucide:plus'
+                label={t`Add mailbox`}
+                size='sm'
+                suffixIcon='lucide:chevron-down'
+                suffixIconClass='size-3.5'
+                variant='subtle'
+                onClick={() => setAdding((shown) => !shown)}
+              />
+            }
+            onChange={setAdding}
+          >
+            <div className='flex flex-col p-1.5'>
+              <MailboxProviderList onPick={add} />
+            </div>
+          </Popover>
+        ) : undefined
+      }
     >
       {!savedId ? (
         <p className='text-13 text-gray-10'>
@@ -278,11 +333,7 @@ export default function EmailMailboxesCard({
 
           <div className='max-h-55 overflow-y-auto'>
             {shownWatched.map((mailbox) => {
-              const provider: Provider = isOutlookCode(
-                mailbox.connectorProviderCode,
-              )
-                ? 'outlook'
-                : 'gmail'
+              const provider = providerOf(mailbox.connectorProviderCode)
               const state = status(mailbox)
               return (
                 <MailboxRow
@@ -340,20 +391,18 @@ export default function EmailMailboxesCard({
             )}
           </div>
 
-          <div className='flex flex-wrap items-center gap-2 border-t border-gray-3 bg-gray-1 px-3 py-2'>
-            <span className='text-12 text-gray-10'>{t`Connect new:`}</span>
-            {(['gmail', 'outlook'] as Provider[]).map((id) => (
-              <Button
-                color='gray'
-                icon={providerIcon(id)}
-                key={id}
-                label={providerName(id)}
-                size='sm'
-                variant='outline'
-                onClick={() => setGuideProvider(id)}
-              />
-            ))}
-          </div>
+          {showImap && (
+            <ImapConnectForm
+              onCancel={() => setShowImap(false)}
+              onConnected={(mailbox) => {
+                setShowImap(false)
+                void queryClient.invalidateQueries({
+                  queryKey: getConnectionQueryOptions('imap').queryKey,
+                })
+                watch.mutate({ ...mailbox, provider: 'imap' })
+              }}
+            />
+          )}
         </div>
       )}
       {guideProvider && savedId ? (
@@ -378,9 +427,11 @@ export default function EmailMailboxesCard({
 
 /** The provider's own icon, the same ones the canvas steps use. */
 const providerIcon = (provider: Provider) =>
-  provider === 'outlook'
-    ? 'vscode-icons:file-type-outlook'
-    : 'logos:google-gmail'
+  provider === 'imap'
+    ? 'lucide:server'
+    : provider === 'outlook'
+      ? 'vscode-icons:file-type-outlook'
+      : 'logos:google-gmail'
 
 function MailboxAvatar({ provider }: { provider: Provider }) {
   return (

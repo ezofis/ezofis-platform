@@ -17,7 +17,7 @@ public sealed class EmailIngestSchemaPostgresTests
 
     // Schema setup only touches the connection.
     private static EmailIngestService Service() => new(
-        null!, new Connection(), null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
+        null!, new Connection(), null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
 
     [PostgresFact]
     public async Task Concurrent_calls_do_not_deadlock_and_extensions_are_still_topped_up()

@@ -1,3 +1,5 @@
+using SaaSApp.Workflow.Infrastructure.Services;
+using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using SaaSApp.Workflow.Application.Contracts;
 using SaaSApp.Workflow.Domain.Entities;
@@ -153,5 +155,12 @@ public sealed class WorkflowRepository : IWorkflowRepository
     public async Task<(List<WorkflowInstance> Items, int TotalCount)> GetMyCompletedAsync(Guid userId, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
     {
         return await _instanceStore.GetMyCompletedAsync(userId, pageNumber, pageSize, cancellationToken);
+    }
+
+    public async Task<int> CountAllUsersAsync(Guid workflowId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = new NpgsqlConnection(_context.Database.GetConnectionString());
+        await connection.OpenAsync(cancellationToken);
+        return (await WorkflowAllUsers.ListAsync(connection, workflowId, cancellationToken)).Count;
     }
 }

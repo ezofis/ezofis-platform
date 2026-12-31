@@ -446,6 +446,36 @@ public sealed class EmailIngestController : ControllerBase
     /// workflow for Email Intake (whole emails as .eml) and, for Gmail, start the new-mail watch.
     /// Calling it again for the same mailbox and workflow just turns it back on.
     /// </summary>
+    /// <summary>
+    /// Signs in to an IMAP mailbox and saves it as a connection. The builder then links it with
+    /// <c>POST intake/mailboxes</c>, like a Gmail or Microsoft 365 one.
+    /// </summary>
+    [HttpPost("intake/imap")]
+    public async Task<IActionResult> ConnectImapMailbox(
+        [FromBody] ImapConnectRequest request,
+        CancellationToken cancellationToken)
+    {
+        var email = request.Email?.Trim() ?? string.Empty;
+        var host = request.Host?.Trim() ?? string.Empty;
+        var username = string.IsNullOrWhiteSpace(request.Username) ? email : request.Username.Trim();
+        if (CurrentTenantId is not { } tenantId || tenantId == Guid.Empty)
+            return BadRequest(new { error = "Tenant is required." });
+        if (!email.Contains('@') || host.Length == 0 || string.IsNullOrEmpty(request.Password))
+            return BadRequest(new { error = "Email, password and IMAP server are required." });
+
+        try
+        {
+            var connectorId = await _services.GetRequiredService<IConnectorOAuthService>()
+                .ConnectImapAsync(
+                    email, username, request.Password, host, request.Port ?? 993, request.ForSelf ?? false, cancellationToken);
+            return Ok(new { connectorId, email });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
+    }
+
     [HttpPost("intake/mailboxes")]
     public async Task<IActionResult> ConnectIntakeMailbox(
         [FromBody] EmailIntakeConnectRequest request,
@@ -471,6 +501,25 @@ public sealed class EmailIngestController : ControllerBase
             }
 
             var mailboxes = await EmailIngest.ListMailboxesAsync(cancellationToken);
+            if (UserMailbox.IsPrivate(requested.ConfigJson))
+            {
+                if (requested.CreatedBy != CurrentUserId)
+                    return NotFound();
+                var json = await _services.GetRequiredService<IWorkflowJsonStorageService>()
+                    .GetWorkflowJsonAsync(request.WorkflowId, cancellationToken);
+                if (!UserMailbox.Allows(json, requested.CreatedBy))
+                    return StatusCode(StatusCodes.Status403Forbidden, new { error = "This workflow does not let you connect your mailbox." });
+
+                // Linking merges copies of one address, so a user's sign-in must not replace someone else's link.
+                var address = requested.ExternalAccountEmail?.Trim();
+                if (!string.IsNullOrEmpty(address)
+                    && mailboxes.Any(m => m.WorkflowId == request.WorkflowId
+                        && m.ConnectorId != request.ConnectorId
+                        && string.Equals(m.ExternalAccountEmail?.Trim(), address, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return Conflict(new { error = "This mailbox is already watched by this workflow." });
+                }
+            }
             var existing = mailboxes
                 .FirstOrDefault(m => m.ConnectorId == request.ConnectorId && m.WorkflowId == request.WorkflowId);
             if (existing == null)
@@ -564,6 +613,33 @@ public sealed class EmailIngestController : ControllerBase
         {
             return BadRequest(new { error = ex.Message });
         }
+    }
+
+    /// <summary>
+    /// A user's own mailbox is shown to (and removable by) its owner, and to administrators so they can stop it.
+    /// Other mailboxes are unchanged.
+    /// </summary>
+    private async Task<IReadOnlyList<EmailIngestMailboxDto>> VisibleMailboxesAsync(
+        IReadOnlyList<EmailIngestMailboxDto> items,
+        CancellationToken cancellationToken)
+    {
+        if (items.Count == 0
+            || (await _services.GetRequiredService<IAuthorizationService>()
+                .AuthorizeAsync(User, AuthorizationPolicies.Admin)).Succeeded)
+        {
+            return items;
+        }
+
+        var connectors = _services.GetRequiredService<IConnectorService>();
+        var visible = new List<EmailIngestMailboxDto>();
+        foreach (var item in items)
+        {
+            var connector = await connectors.GetByIdAsync(item.ConnectorId, cancellationToken);
+            if (connector == null || !UserMailbox.IsPrivate(connector.ConfigJson) || connector.CreatedBy == CurrentUserId)
+                visible.Add(item);
+        }
+
+        return visible;
     }
 
     /// <summary>
@@ -811,7 +887,27 @@ public sealed class EmailIngestController : ControllerBase
             .Where(m => EmailIngestMasterSources.IsEmailIntake(m.MasterSource)
                 && (workflowId is not { } id || m.WorkflowId == id))
             .ToList();
-        return Ok(items);
+        return Ok(await VisibleMailboxesAsync(items, cancellationToken));
+    }
+
+    /// <summary>The mailboxes the signed-in user connected for themselves on this workflow.</summary>
+    [HttpGet("intake/mailboxes/mine")]
+    [ProducesResponseType(typeof(IReadOnlyList<EmailIngestMailboxDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListMyMailboxes(
+        [FromQuery] Guid workflowId,
+        CancellationToken cancellationToken)
+    {
+        var connectors = _services.GetRequiredService<IConnectorService>();
+        var mine = new List<EmailIngestMailboxDto>();
+        foreach (var item in (await EmailIngest.ListMailboxesAsync(cancellationToken))
+            .Where(m => m.WorkflowId == workflowId && EmailIngestMasterSources.IsEmailIntake(m.MasterSource)))
+        {
+            var connector = await connectors.GetByIdAsync(item.ConnectorId, cancellationToken);
+            if (connector != null && UserMailbox.IsPrivate(connector.ConfigJson) && connector.CreatedBy == CurrentUserId)
+                mine.Add(item);
+        }
+
+        return Ok(mine);
     }
 
     [HttpGet("mailboxes")]
@@ -819,7 +915,7 @@ public sealed class EmailIngestController : ControllerBase
     public async Task<IActionResult> List(CancellationToken cancellationToken)
     {
         var items = await EmailIngest.ListMailboxesAsync(cancellationToken);
-        return Ok(items);
+        return Ok(await VisibleMailboxesAsync(items, cancellationToken));
     }
 
     [HttpGet("mailboxes/{id:guid}")]
@@ -828,13 +924,21 @@ public sealed class EmailIngestController : ControllerBase
     public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
     {
         var item = await EmailIngest.GetMailboxAsync(id, cancellationToken);
-        return item == null ? NotFound() : Ok(item);
+        return item == null || (await VisibleMailboxesAsync([item], cancellationToken)).Count == 0
+            ? NotFound()
+            : Ok(item);
     }
 
     [HttpPost("mailboxes")]
     [ProducesResponseType(typeof(EmailIngestMailboxDto), StatusCodes.Status201Created)]
     public async Task<IActionResult> Create([FromBody] EmailIngestMailboxUpsertRequest request, CancellationToken cancellationToken)
     {
+        // A user's own mailbox is linked only by them, through intake/mailboxes.
+        var requested = await _services.GetRequiredService<IConnectorService>()
+            .GetByIdAsync(request.ConnectorId, cancellationToken);
+        if (requested != null && UserMailbox.IsPrivate(requested.ConfigJson))
+            return NotFound();
+
         try
         {
             var created = await EmailIngest.CreateMailboxAsync(request, cancellationToken);
@@ -869,6 +973,8 @@ public sealed class EmailIngestController : ControllerBase
     {
         // Outlook: each mailbox has its own Graph subscription, so removing it never affects other workflows.
         var existing = await EmailIngest.GetMailboxAsync(id, cancellationToken);
+        if (existing != null && (await VisibleMailboxesAsync([existing], cancellationToken)).Count == 0)
+            return NotFound();
         if (existing != null
             && CurrentTenantId is { } tenantId
             && string.Equals(existing.ConnectorProviderCode, "OUTLOOK", StringComparison.OrdinalIgnoreCase)
@@ -919,3 +1025,5 @@ public sealed record WatchFoxReconnectRequest(string? RedirectUrl = null);
 public sealed record WatchFoxStartWatchRequest(string ConnectionId, Guid TenantId, Guid WorkflowId);
 
 public sealed record EmailIntakeConnectRequest(Guid ConnectorId, Guid WorkflowId);
+
+public sealed record ImapConnectRequest(string? Email, string? Password, string? Host, int? Port = 993, string? Username = null, bool? ForSelf = null);

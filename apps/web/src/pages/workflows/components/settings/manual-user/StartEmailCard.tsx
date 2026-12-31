@@ -40,7 +40,7 @@ export default function StartEmailCard() {
             data.connectionLabel ||
             '',
         )
-        const label = String(data.label || t`Email`)
+        const label = String(data.label || t`Email intake`)
         return (
           <div
             className='flex items-center gap-3 rounded-lg border border-gray-3 p-3 transition-colors hover:border-primary-6'

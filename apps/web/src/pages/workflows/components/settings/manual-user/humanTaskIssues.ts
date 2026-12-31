@@ -33,6 +33,7 @@ interface Input {
 }
 
 const ASSIGNEE_SWITCHES = [
+  'allUsers',
   'isUserEnabled',
   // Start step only: any signed-in portal user can start it.
   'allowPortalUsers',

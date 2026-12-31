@@ -9,20 +9,20 @@ import { NODE_TOOL_TYPE } from '../../utils/nodeToolTypes'
  */
 export type BuilderAction =
   | {
-      op: 'add_step'
       after: string
-      tool: string
       name?: string
-      route?: string
+      op: 'add_step'
       ref?: string
+      route?: string
+      tool: string
       values?: Record<string, unknown>
     }
-  | { op: 'connect'; from: string; route?: string; to: string }
+  | { from: string; op: 'connect'; route?: string; to: string }
   | { op: 'delete_step'; step: string }
-  | { op: 'disconnect'; from: string; to: string }
-  | { op: 'rename'; name: string; step: string }
+  | { from: string; op: 'disconnect'; to: string }
+  | { name: string; op: 'rename'; step: string }
   | { op: 'set'; step: string; values: Record<string, unknown> }
-  | { op: 'set_route'; from: string; route: string; to: string }
+  | { from: string; op: 'set_route'; route: string; to: string }
 
 /** What a new step looks like, as in the add-step menu. */
 const STEP_LOOKS: Record<
@@ -68,10 +68,10 @@ const STEP_LOOKS: Record<
     label: 'FTP Agent',
   },
   [NODE_TOOL_TYPE.GMAIL]: {
-    description: 'Send or receive emails',
-    icon: 'logos:google-gmail',
-    iconColor: '',
-    label: 'Gmail',
+    description: 'Gmail, Outlook (Microsoft 365) or IMAP',
+    icon: 'lucide:mail',
+    iconColor: '#8300e6',
+    label: 'Email intake',
   },
   [NODE_TOOL_TYPE.KYC_AGENT]: {
     description: 'Verify identity & compliance documents',
@@ -93,10 +93,10 @@ const STEP_LOOKS: Record<
     label: 'OCR Agent',
   },
   [NODE_TOOL_TYPE.OUTLOOK]: {
-    description: 'Microsoft Outlook integration',
-    icon: 'vscode-icons:file-type-outlook',
-    iconColor: '',
-    label: 'Outlook',
+    description: 'Gmail, Outlook (Microsoft 365) or IMAP',
+    icon: 'lucide:mail',
+    iconColor: '#8300e6',
+    label: 'Email intake',
   },
   [NODE_TOOL_TYPE.PROCUREMENT_AGENT]: {
     description: 'Automate requisitions & vendor POs',
@@ -176,6 +176,44 @@ const setPath = (
       ? (data[head] as Record<string, unknown>)
       : {}
   return { ...data, [head]: setPath(inner, rest.join('.'), value) }
+}
+
+/** The canvas as EZOFIS AI reads it: steps with their options, and the routes between them. */
+export function canvasForAi(nodes: Node[], edges: Edge[]) {
+  const short = (v: unknown) => {
+    const text = JSON.stringify(v)
+    return text && text.length > 400 ? `${text.slice(0, 400)}…` : v
+  }
+  const skip = new Set([
+    'icon',
+    'iconColor',
+    'subLabel',
+    'pdfTemplateJson',
+    'templateJson',
+  ])
+  return {
+    routes: edges.map((e) => ({
+      from: e.source,
+      route: e.data?.action || 'Submit',
+      to: e.target,
+    })),
+    steps: nodes.map((n) => ({
+      id: n.id,
+      name: n.data?.label,
+      options: Object.fromEntries(
+        Object.entries(n.data || {})
+          .filter(
+            ([k, v]) =>
+              !skip.has(k) &&
+              k !== 'label' &&
+              k !== 'toolType' &&
+              v !== undefined,
+          )
+          .map(([k, v]) => [k, short(v)]),
+      ),
+      tool: toolOf(n),
+    })),
+  }
 }
 
 /** The problem with one action, or null when it can run on this canvas. */
@@ -358,42 +396,4 @@ export function runActions(
     }
   }
   return { edges: es, focus, nodes: ns }
-}
-
-/** The canvas as EZOFIS AI reads it: steps with their options, and the routes between them. */
-export function canvasForAi(nodes: Node[], edges: Edge[]) {
-  const short = (v: unknown) => {
-    const text = JSON.stringify(v)
-    return text && text.length > 400 ? `${text.slice(0, 400)}…` : v
-  }
-  const skip = new Set([
-    'icon',
-    'iconColor',
-    'subLabel',
-    'pdfTemplateJson',
-    'templateJson',
-  ])
-  return {
-    routes: edges.map((e) => ({
-      from: e.source,
-      route: e.data?.action || 'Submit',
-      to: e.target,
-    })),
-    steps: nodes.map((n) => ({
-      id: n.id,
-      name: n.data?.label,
-      options: Object.fromEntries(
-        Object.entries(n.data || {})
-          .filter(
-            ([k, v]) =>
-              !skip.has(k) &&
-              k !== 'label' &&
-              k !== 'toolType' &&
-              v !== undefined,
-          )
-          .map(([k, v]) => [k, short(v)]),
-      ),
-      tool: toolOf(n),
-    })),
-  }
 }

@@ -13,6 +13,20 @@ export interface StepIssueContext {
   hasMailbox?: boolean
 }
 
+/** The Email step lets someone connect their own mailbox: everyone, or at least one picked person. */
+export const usersConnectMailboxes = (data: unknown) => {
+  const { mailboxAccess, selectedUsers } = (data || {}) as {
+    mailboxAccess?: unknown
+    selectedUsers?: unknown
+  }
+  if (mailboxAccess === 'all') return true
+  return (
+    mailboxAccess === 'selected' &&
+    Array.isArray(selectedUsers) &&
+    selectedUsers.length > 0
+  )
+}
+
 /** What kind of step a node is, as the canvas names it under the step's name. */
 export type StepKind =
   | 'agent'
@@ -100,8 +114,11 @@ export function countStepIssues(
     toolType === NODE_TOOL_TYPE.GMAIL ||
     toolType === NODE_TOOL_TYPE.OUTLOOK
   ) {
+    // Where users connect their own mailbox, the admin need not add one.
+    const needsMailbox = !usersConnectMailboxes(node.data)
     return (
-      (outgoing.length === 0 ? 1 : 0) + (context.hasMailbox === false ? 1 : 0)
+      (outgoing.length === 0 ? 1 : 0) +
+      (needsMailbox && context.hasMailbox === false ? 1 : 0)
     )
   }
 
