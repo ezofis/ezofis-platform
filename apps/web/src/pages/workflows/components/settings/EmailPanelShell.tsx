@@ -6,12 +6,9 @@ import { useRef, useState } from 'react'
 import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
 import Badge from '@/components/base/Badge'
 import Icon from '@/components/base/icon/Icon'
-import {
-  getNodeToolType,
-  NODE_TOOL_TYPE,
-} from '@/pages/workflows/utils/nodeToolTypes'
 import cn from '@/utils/cn'
 import type { PanelChrome, PanelIssue, PanelTab } from '../panel-shell/types'
+import { usersConnectMailboxes } from '../../utils/stepIssues'
 import NodePanelShell from '../panel-shell/NodePanelShell'
 import PanelCard from '../panel-shell/PanelCard'
 import PlainWords from '../panel-shell/PlainWords'
@@ -20,6 +17,7 @@ import EmailConditionsCard from './email/EmailConditionsCard'
 import EmailMailboxesCard, {
   type IntegrationMailbox,
 } from './email/EmailMailboxesCard'
+import EmailStartAccessCard from './email/EmailStartAccessCard'
 import { type EmailMode, SendEmailPreview } from './email/EmailStepPreviews'
 
 type EmailTab = 'data' | 'setup'
@@ -58,8 +56,6 @@ export default function EmailPanelShell({
   const openedDataRef = useRef(JSON.stringify(data))
   const edited = JSON.stringify(data) !== openedDataRef.current
 
-  const provider =
-    getNodeToolType(node.data) === NODE_TOOL_TYPE.OUTLOOK ? 'Outlook' : 'Gmail'
   const savedId =
     workflowId && String(workflowId) !== 'new' ? String(workflowId) : null
   const { data: mailboxes, isSuccess: mailboxesLoaded } = useQuery({
@@ -80,6 +76,7 @@ export default function EmailPanelShell({
   // An unsaved workflow has no mailbox yet, so it is not ready either.
   if (
     mode === 'read' &&
+    !usersConnectMailboxes(data) &&
     (!savedId || (mailboxesLoaded && (mailboxes?.length ?? 0) === 0))
   )
     issues.push({
@@ -106,13 +103,8 @@ export default function EmailPanelShell({
       chrome={chrome}
       edited={edited}
       issues={issues}
+      subtitle={mode === 'send' ? t`Sends an email` : t`Starts this workflow`}
       tabs={tabs}
-      readyBanner
-      subtitle={
-        mode === 'send'
-          ? t`${provider} · Sends an email`
-          : t`${provider} · Starts this workflow`
-      }
       onTabChange={setActiveTab}
     >
       {activeTab === 'setup' && (
@@ -122,6 +114,7 @@ export default function EmailPanelShell({
             title={t`What should this step do?`}
           >
             <EmailModeRows mode={mode} onChange={setMode} />
+            {mode === 'read' && <EmailStartAccessCard node={node} />}
             {mode === 'send' && (
               <PlainWords>
                 {t`Sending is a preview. Nothing below is saved, and this step still reads incoming emails.`}

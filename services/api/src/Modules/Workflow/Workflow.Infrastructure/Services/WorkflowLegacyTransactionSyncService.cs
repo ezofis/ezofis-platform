@@ -267,6 +267,7 @@ public sealed class WorkflowLegacyTransactionSyncService : IWorkflowLegacyTransa
             var currentDynamicUsers = await WorkflowLegacyMailboxSyncService.ListDynamicUserIdsAsync(
                 connection, transactionTable, existingRow.Id, cancellationToken);
             var actedByUserId = targetStep.GetApproverIds().Any(id => id == userId)
+                || targetStep.IsForAllUsers()
                 || currentDynamicUsers?.Contains(userId) == true
                 ? userId
                 : resolvedActivityUserId;
@@ -899,6 +900,13 @@ WHERE id = @WorkflowInstanceId;";
         var approvers = nextStep.GetApproverIds();
         if (approvers.Count > 0)
             return (approvers[0], currentUserId);
+
+        if (nextStep.IsForAllUsers())
+        {
+            var everyone = await WorkflowAllUsers.ListAsync(connection, nextStep.WorkflowId, cancellationToken);
+            if (everyone.Count > 0)
+                return (everyone[0], currentUserId);
+        }
 
         // Group-only stage: its current members (the inbox sync then gives every member a copy).
         foreach (var groupId in nextStep.GetApproverGroupIds())

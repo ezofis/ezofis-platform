@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <!-- Postgres (new) -->
+    <PackageReference Include="MailKit" Version="4.18.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
     <PackageReference Include="Npgsql" Version="10.0.4" />
     <PackageReference Include="Sap.Data.Hana.Net.v10.0" Version="2.31.22" />

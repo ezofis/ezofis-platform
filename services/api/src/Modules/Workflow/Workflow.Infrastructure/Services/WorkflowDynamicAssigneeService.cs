@@ -68,7 +68,8 @@ public sealed class WorkflowDynamicAssigneeService : IWorkflowDynamicAssigneeSer
         if (settings is not { IsDynamicUserEnabled: true })
             return;
 
-        var hasStaticFallback = settings.IsStaticUserEnabled && nextStep.GetApproverIds().Count > 0;
+        var hasStaticFallback = settings.IsStaticUserEnabled
+            && (nextStep.IsForAllUsers() || nextStep.GetApproverIds().Count > 0);
         if (string.IsNullOrWhiteSpace(settings.FieldId))
         {
             if (hasStaticFallback)
@@ -132,6 +133,10 @@ public sealed class WorkflowDynamicAssigneeService : IWorkflowDynamicAssigneeSer
     {
         var settings = await LoadStepSettingsAsync(workflowId, step, cancellationToken);
         if (settings is not { IsDynamicUserEnabled: true })
+            return null;
+
+        // "All users" already includes whoever the form field names.
+        if (settings.IsStaticUserEnabled && step.IsForAllUsers())
             return null;
 
         var staticUsers = settings.IsStaticUserEnabled ? step.GetApproverIds() : Array.Empty<Guid>();

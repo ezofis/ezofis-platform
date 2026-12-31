@@ -126,8 +126,8 @@ public sealed class WorkflowEmailIngestLinker : IWorkflowEmailIngestLinker
         var connector = await _connectorService.GetByIdAsync(connectorId.Value, cancellationToken)
             ?? throw new InvalidOperationException("emailConnectorId connector not found.");
         var code = (connector.ProviderCode ?? string.Empty).Trim().ToUpperInvariant();
-        if (code is not ("GMAIL" or "OUTLOOK"))
-            throw new InvalidOperationException("emailConnectorId must be a GMAIL or OUTLOOK connector.");
+        if (code is not ("GMAIL" or "OUTLOOK" or "IMAP"))
+            throw new InvalidOperationException("emailConnectorId must be a GMAIL, OUTLOOK or IMAP connector.");
 
         // A disconnected (revoked or deleted) mailbox stays disconnected: the workflow JSON can still name its id, and
         // linking it again would bring back a mailbox the user removed, shown as Live while it cannot read mail.

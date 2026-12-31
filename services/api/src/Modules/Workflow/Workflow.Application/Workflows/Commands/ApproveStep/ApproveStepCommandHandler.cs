@@ -78,7 +78,9 @@ public sealed class ApproveStepCommandHandler : IRequestHandler<ApproveStepComma
             {
                 var approvedCount = await _repository.CountApprovedForStepInstanceAsync(stepInstance.Id, cancellationToken);
                 var totalAfterThisApproval = approvedCount + 1; // +1 for the approval we just added (not yet saved)
-                var requiredCount = Math.Max(1, stepDef.GetApproverIds().Count);
+                var requiredCount = Math.Max(1, stepDef.IsForAllUsers()
+                    ? await _repository.CountAllUsersAsync(instance.WorkflowId, cancellationToken)
+                    : stepDef.GetApproverIds().Count);
                 shouldCompleteAndMove = stepDef.ApprovalPolicy switch
                 {
                     ApprovalPolicy.AnyOneApprove => true,

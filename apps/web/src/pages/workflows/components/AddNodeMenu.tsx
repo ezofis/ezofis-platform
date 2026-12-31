@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from '@/components/base/icon/Icon'
 import Input from '@/components/base/inputs/InputText'
+import showToast from '@/components/base/toast/showToast'
 import {
   useAgentNodeAvailable,
   usePublishedAgents,
@@ -17,6 +18,11 @@ import { generateId } from '../utils/generateId'
 import { NODE_TOOL_TYPE, type NodeToolType } from '../utils/nodeToolTypes'
 import newMailStepData from '../utils/skipJunkEmails'
 import { getStepKind } from '../utils/stepIssues'
+import {
+  emailStepRemoved,
+  isEmailToolType,
+  switchedNodeData,
+} from '../utils/switchStepType'
 import { uniqueStepLabel } from '../utils/uniqueStepLabel'
 import { WORKFLOW_CONNECTOR_NODE } from '../utils/workflowConnector'
 
@@ -148,8 +154,7 @@ const AddNodeMenu = () => {
         if (node.id === nodeId) {
           return {
             ...node,
-            data: {
-              ...node.data,
+            data: switchedNodeData(node.data, {
               ...initialData,
               icon: item.icon,
               iconColor: item.iconColor,
@@ -159,13 +164,25 @@ const AddNodeMenu = () => {
               type:
                 item.nodeType ??
                 (item.category === 'triggers' ? 'trigger' : 'action'),
-            },
+            }),
           }
         }
         return node
       })
 
       setNodes(updatedNodes)
+
+      const previousType = nodes.find((n) => n.id === nodeId)?.data.toolType
+      if (isEmailToolType(previousType) && !isEmailToolType(item.toolType)) {
+        const { workflowId } = useWorkflowStore.getState()
+        if (workflowId && String(workflowId) !== 'new') {
+          emailStepRemoved.add(String(workflowId))
+        }
+        showToast({
+          message: t`Email settings cleared. When you save, this workflow stops watching its mailboxes.`,
+          variant: 'info',
+        })
+      }
 
       // Update selected node in store if it matches
       const updatedNode = updatedNodes.find((n) => n.id === nodeId)
@@ -457,22 +474,11 @@ const AddNodeMenu = () => {
       actions: ['New Email', 'New Label'],
       bgColor: 'bg-transparent',
       category: 'apps',
-      description: 'Send or receive emails',
-      icon: 'logos:google-gmail',
-      iconColor: '',
-      label: 'Gmail',
+      description: 'Gmail, Outlook (Microsoft 365) or IMAP',
+      icon: 'lucide:mail',
+      iconColor: '#8300e6',
+      label: 'Email intake',
       toolType: NODE_TOOL_TYPE.GMAIL,
-      type: 'popular',
-    },
-    {
-      actions: ['New Email'],
-      bgColor: 'bg-transparent',
-      category: 'apps',
-      description: 'Microsoft Outlook integration',
-      icon: 'vscode-icons:file-type-outlook',
-      iconColor: '',
-      label: 'Outlook',
-      toolType: NODE_TOOL_TYPE.OUTLOOK,
       type: 'popular',
     },
     {

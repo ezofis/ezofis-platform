@@ -175,6 +175,9 @@ public sealed class ConnectorService : IConnectorService
         while (await reader.ReadAsync(cancellationToken))
             items.Add(MapReader(reader, tenantGuid));
 
+        // Someone's own mailbox is listed for them only.
+        var userId = _currentUserProvider.GetUserId();
+        items.RemoveAll(c => UserMailbox.IsPrivate(c.ConfigJson) && c.CreatedBy != userId);
         return items;
     }
 

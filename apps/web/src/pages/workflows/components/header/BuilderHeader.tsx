@@ -6,7 +6,10 @@ import { useEffect, useRef, useState } from 'react'
 import connectorApi from '@/api/connector'
 import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import emailIngestApi from '@/api/emailIngest'
-import { listEmailIntakeMailboxes } from '@/api/v6/emailIntake'
+import {
+  disconnectEmailIntakeMailbox,
+  listEmailIntakeMailboxes,
+} from '@/api/v6/emailIntake'
 import workflowsApiV6 from '@/api/v6/workflows'
 import { getWorkflowQueryOptions } from '@/api/workflow/queries'
 import Badge from '@/components/base/Badge'
@@ -45,6 +48,7 @@ import { linkWorkflowMailbox } from '../../utils/linkWorkflowMailbox'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../../utils/nodeToolTypes'
 import { diffSlaSettings, getWorkflowSlaError } from '../../utils/slaSettings'
 import { countStepIssues } from '../../utils/stepIssues'
+import { emailStepRemoved } from '../../utils/switchStepType'
 import {
   getAgentNodeErrors,
   isFilledValue,
@@ -381,6 +385,28 @@ const BuilderHeader = () => {
               toolType === NODE_TOOL_TYPE.OUTLOOK
             )
           })
+          // The Email step was switched to another type: stop watching its mailboxes, or new emails would still
+          // start requests with no Email step on the canvas. Choosing Email again before saving keeps them.
+          if (!mailNode && emailStepRemoved.has(finalWorkflowId)) {
+            void (async () => {
+              const mailboxes = await listEmailIntakeMailboxes(finalWorkflowId)
+              await Promise.all(
+                mailboxes.map((mailbox) =>
+                  disconnectEmailIntakeMailbox(mailbox.id),
+                ),
+              )
+              emailStepRemoved.delete(finalWorkflowId)
+              await queryClient.invalidateQueries({
+                queryKey: ['email-intake', 'mailboxes', finalWorkflowId],
+              })
+            })().catch((err) => {
+              console.warn('Failed to stop watching the mailboxes:', err)
+              showToast({
+                message: t`The mailboxes are still being watched. Save again to stop them.`,
+                variant: 'error',
+              })
+            })
+          }
           if (mailNode) {
             const isGmail =
               getNodeToolType(mailNode.data) === NODE_TOOL_TYPE.GMAIL
@@ -394,18 +420,26 @@ const BuilderHeader = () => {
               !nodeConnectorId && Boolean(mailNode.data?.connectionDefaulted)
             void (async () => {
               let connectorId = nodeConnectorId
+              // The Email step takes Gmail or Microsoft 365: try the step's own type first, then the other.
+              let usesGmail = isGmail
               if (!connectorId && !disconnected) {
-                const connections = await queryClient.fetchQuery(
-                  getConnectionQueryOptions(isGmail ? 'gmail' : 'outlook'),
-                )
-                const first = (
-                  Array.isArray(connections)
-                    ? (connections as { id?: number | string | null }[])
-                    : []
-                ).find(
-                  (item) => item?.id != null && !isDisconnectedConnection(item),
-                )
-                connectorId = first ? String(first.id) : ''
+                for (const gmail of [isGmail, !isGmail]) {
+                  const connections = await queryClient.fetchQuery(
+                    getConnectionQueryOptions(gmail ? 'gmail' : 'outlook'),
+                  )
+                  const first = (
+                    Array.isArray(connections)
+                      ? (connections as { id?: number | string | null }[])
+                      : []
+                  ).find(
+                    (item) =>
+                      item?.id != null && !isDisconnectedConnection(item),
+                  )
+                  if (!first) continue
+                  connectorId = String(first.id)
+                  usesGmail = gmail
+                  break
+                }
               }
               if (!connectorId) return
               const result = await linkWorkflowMailbox({
@@ -413,7 +447,7 @@ const BuilderHeader = () => {
                 isApWorkflow,
                 workflowId: finalWorkflowId,
               })
-              if (result !== 'older' || !isGmail) return
+              if (result !== 'older' || !usesGmail) return
               await connectorApi.enableGmailPush(connectorId)
               await emailIngestApi.syncMailboxForWorkflow({
                 connectorId,

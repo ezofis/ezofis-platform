@@ -1104,6 +1104,14 @@ UPDATE {transactionTable} SET dynamic_user_ids = @UserIds WHERE id = @Id;";
                         if (Guid.TryParse(value, out var userId) && userId != Guid.Empty && !users.Contains(userId))
                             users.Add(userId);
                     }
+                    if (strings.Contains(WorkflowStep.AllUsersApprover))
+                    {
+                        foreach (var member in await WorkflowAllUsers.ListAsync(connection, workflowId, cancellationToken))
+                        {
+                            if (!users.Contains(member))
+                                users.Add(member);
+                        }
+                    }
                     // Stage groups ("group:{id}"): their members right now, so membership changes apply on the next sync.
                     foreach (var value in strings)
                     {

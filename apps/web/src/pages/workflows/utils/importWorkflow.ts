@@ -114,17 +114,12 @@ function getNodeDefaults(toolType: string) {
       iconColor: '',
       subLabel: 'Microsoft OneDrive integration',
     }
-  if (typeStr === NODE_TOOL_TYPE.GMAIL)
+  // One "Email" step for every provider; the two types are kept so saved workflows open as before.
+  if (typeStr === NODE_TOOL_TYPE.GMAIL || typeStr === NODE_TOOL_TYPE.OUTLOOK)
     return {
-      icon: 'logos:google-gmail',
-      iconColor: '',
-      subLabel: 'Send or receive emails',
-    }
-  if (typeStr === NODE_TOOL_TYPE.OUTLOOK)
-    return {
-      icon: 'vscode-icons:file-type-outlook',
-      iconColor: '',
-      subLabel: 'Microsoft Outlook integration',
+      icon: 'lucide:mail',
+      iconColor: '#8300e6',
+      subLabel: 'Email',
     }
   if (typeStr === NODE_TOOL_TYPE.DATA_SYNC)
     return {
@@ -555,12 +550,16 @@ export const importWorkflow = (
         : {}
 
     const providerLabels: Record<string, string> = {
-      gmail: 'Gmail',
-      outlook: 'Outlook',
+      gmail: 'Email intake',
+      outlook: 'Email intake',
     }
     let nodeLabel: string
     if (isEmailStart) {
-      nodeLabel = providerLabels[toolType] || 'Gmail'
+      // Keep a name the user gave the step; the old default names now read "Email intake".
+      const saved = String(block.settings?.label || '')
+      nodeLabel = ['', 'Email', 'Gmail', 'Outlook'].includes(saved)
+        ? 'Email intake'
+        : saved
     } else if (isManualStart) {
       nodeLabel = block.settings?.label || 'Human task'
     } else {
@@ -671,6 +670,7 @@ export const importWorkflow = (
               ),
             }
           : {}),
+        allUsers: block.settings?.allUsers ?? false,
         // Manual User - Security & Form Access
         formEditAccess: block.settings?.formEditAccess ?? 'ALL',
         formEditControls: Array.isArray(block.settings?.formEditControls)
@@ -706,8 +706,8 @@ export const importWorkflow = (
         iconColor: defaults.iconColor,
         initiateBy: block.settings?.initiateBy,
         initiateMode: block.settings?.initiateMode,
-        internalForward: block.settings?.internalForward ?? false,
 
+        internalForward: block.settings?.internalForward ?? false,
         internalForwardGroup: Array.isArray(
           block.settings?.internalForwardGroup,
         )
@@ -726,9 +726,11 @@ export const importWorkflow = (
         isManagerEnabled: block.settings?.isManagerEnabled ?? false,
         isMasterUserEnabled: block.settings?.isMasterUserEnabled ?? false,
         isToRequesterEnabled: block.settings?.isToRequesterEnabled ?? false,
-        isUserEnabled: Array.isArray(block.settings?.users)
-          ? block.settings.users.length > 0
-          : undefined,
+        isUserEnabled: block.settings?.allUsers
+          ? false
+          : Array.isArray(block.settings?.users)
+            ? block.settings.users.length > 0
+            : undefined,
         label: nodeLabel,
         mailContentEnabled,
         mailContentToMonitor,
@@ -751,6 +753,12 @@ export const importWorkflow = (
         }),
         ...(block.settings?.emailMatchMode && {
           emailMatchMode: block.settings.emailMatchMode,
+        }),
+        ...(block.settings?.uploadAccess && {
+          uploadAccess: block.settings.uploadAccess,
+        }),
+        ...(block.settings?.mailboxAccess && {
+          mailboxAccess: block.settings.mailboxAccess,
         }),
         ...(typeof block.settings?.skipJunkEmails === 'boolean' && {
           skipJunkEmails: block.settings.skipJunkEmails,

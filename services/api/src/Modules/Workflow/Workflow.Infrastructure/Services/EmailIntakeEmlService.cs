@@ -85,7 +85,7 @@ public sealed class EmailIntakeEmlService
         var status = new EmailIntakeStatus
         {
             ReceivedAtUtc = receivedUtc,
-            Source = provider == "OUTLOOK" ? "outlook" : "gmail",
+            Source = provider == "OUTLOOK" ? "outlook" : provider == "IMAP" ? "imap" : "gmail",
             Mailbox = mailbox.ExternalAccountEmail,
             MailboxId = mailbox.Id,
             WorkflowId = mailbox.WorkflowId,
@@ -304,6 +304,9 @@ public sealed class EmailIntakeEmlService
         string providerMessageId,
         CancellationToken cancellationToken)
     {
+        if (provider == "IMAP")
+            return await _oauth.GetImapMessageRawAsync(connectorId, providerMessageId, cancellationToken);
+
         var token = await _oauth.GetValidAccessTokenAsync(connectorId, cancellationToken);
         var client = _httpClientFactory.CreateClient(nameof(EmailIntakeEmlService));
         var id = Uri.EscapeDataString(providerMessageId);

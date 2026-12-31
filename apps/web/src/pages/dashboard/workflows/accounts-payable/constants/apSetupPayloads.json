@@ -27885,14 +27885,14 @@
       {
         "color": "#A65EEA",
         "height": 99,
-        "icon": "logos:google-gmail",
+        "icon": "lucide:mail",
         "id": "8tM83H7tyfYc6WoR3nhty",
         "left": 50,
         "top": 50,
         "type": "START",
         "width": 315,
         "settings": {
-          "label": "Gmail",
+          "label": "Email",
           "conditions": {
             "groupLogic": "ALL",
             "condition": []

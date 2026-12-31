@@ -388,6 +388,7 @@ public sealed partial class WorkflowDesignDocument
         Set(settings, "users", new JsonArray(people.UserIds.Select(u => (JsonNode)u).ToArray()));
         Set(settings, "groups", new JsonArray(people.GroupIds.Select(g => (JsonNode)g).ToArray()));
         Set(settings, "isUserEnabled", people.UserIds.Count > 0);
+        Set(settings, "allUsers", false);
         Set(settings, "isGroupEnabled", people.GroupIds.Count > 0);
         Set(settings, "isDynamicUserEnabled", people.FormFieldId != null);
         Set(settings, "dynamicUserField", people.FormFieldId);

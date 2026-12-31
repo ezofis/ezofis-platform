@@ -383,6 +383,7 @@ function FormFieldSettings({
     if (Array.isArray(assignedUsers) && assignedUsers.length > 0) {
       return assignedUsers
     }
+    if (nodeData.allUsers) return userOptions
     if (
       Array.isArray(nodeData.selectedUsers) &&
       nodeData.selectedUsers.length > 0
@@ -393,7 +394,13 @@ function FormFieldSettings({
       return userOptions.filter((u) => nodeData.users.includes(String(u.id)))
     }
     return []
-  }, [assignedUsers, nodeData.selectedUsers, nodeData.users, userOptions])
+  }, [
+    assignedUsers,
+    nodeData.allUsers,
+    nodeData.selectedUsers,
+    nodeData.users,
+    userOptions,
+  ])
 
   return (
     <div className='flex flex-col gap-2.5'>

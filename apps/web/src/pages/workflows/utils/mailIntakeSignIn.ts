@@ -9,13 +9,15 @@ import useWorkflowStore from '@/pages/workflows/stores/useWorkflowStore'
 export async function startMailIntakeSignIn(
   provider: 'gmail' | 'outlook',
   workflowId: string,
+  /** The signed-in user's own mailbox, from the request page. */
+  forSelf = false,
 ): Promise<null | string> {
   const isOutlook = provider === 'outlook'
   const response = await connectorApi.authorizeOAuth({
     name: `Email Intake ${isOutlook ? 'Outlook' : 'Gmail'}`,
     providerCode: isOutlook ? 'OUTLOOK' : 'GMAIL',
     // MailOwl's own Gmail / Outlook app (catalog.EmailIntakeProviders), apart from other features.
-    purpose: 'EmailIntake',
+    purpose: forSelf ? 'UserMailbox' : 'EmailIntake',
     // Come straight back to this workflow page (no in-between page); it reads the result from the URL.
     successRedirectUrl: `${window.location.origin}${window.location.pathname}${window.location.search}`,
   })

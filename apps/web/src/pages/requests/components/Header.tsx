@@ -1,5 +1,5 @@
 import { useLingui } from '@lingui/react/macro'
-import { useRef } from 'react'
+import { type ReactNode, useRef } from 'react'
 import type { Option } from '@/types/option'
 import Button from '@/components/base/button/Button'
 import Icon from '@/components/base/icon/Icon'
@@ -40,6 +40,8 @@ interface Props {
   /** Counts or the list are reloading: keep showing the last counts. */
   countsRefreshing?: boolean
   exceptionsCount?: number
+  /** Extra control shown before the action buttons (the "your mailboxes" icon). */
+  extra?: ReactNode
   hideListTabs?: boolean
   isConnectingWatchEmail?: boolean
   metaData?: IRequestMeta
@@ -66,6 +68,7 @@ const Header = ({
   connectedWatchEmail,
   countsRefreshing = false,
   exceptionsCount,
+  extra,
   hideListTabs = false,
   isConnectingWatchEmail,
   isLoading,
@@ -233,6 +236,7 @@ const Header = ({
             )}
           </div>
         )}
+        {extra}
         {actionButtons?.map((btn) => {
           const button = (
             <Button

@@ -100,6 +100,7 @@ export default function useAssigneeMethods({
     String(nodeData.type || '').toUpperCase(),
   )
 
+  const allUsers = Boolean(nodeData.allUsers)
   const userNames = listNames(selectedUsers)
   const groupNames = listNames(selectedGroups)
   const fieldName = dynamicUserField ? String(dynamicUserField.name) : ''
@@ -107,6 +108,24 @@ export default function useAssigneeMethods({
   const actedStepName = actedStep ? String(actedStep.name) : ''
 
   const methods: (AssigneeMethod | null)[] = [
+    {
+      description: t`Everyone in your organization, including people added later`,
+      enabled: allUsers,
+      icon: 'lucide:users',
+      iconClassName: 'text-purple-10 h-4 w-4 stroke-[2]',
+      key: 'allUsers',
+      summary: t`all users`,
+      title: t`All users`,
+      setEnabled: (on) => {
+        // Only the flag is saved. It covers every person and group, so those two are cleared.
+        updateNodeData('allUsers', on)
+        if (!on) return
+        updateNodeData('isUserEnabled', false)
+        updateNodeData('selectedUsers', [])
+        updateNodeData('isGroupEnabled', false)
+        updateNodeData('selectedGroups', [])
+      },
+    },
     {
       content: (
         <OptionChipPicker
@@ -299,8 +318,12 @@ export default function useAssigneeMethods({
     'isToRequesterEnabled',
     'isActedActivityEnabled',
   ]
+  // "All users" already covers anyone picked by name or group.
+  const coveredByAll = ['isUserEnabled', 'isGroupEnabled']
   return methods.filter(
     (m): m is AssigneeMethod =>
-      m !== null && (!isStart || m.enabled || !notForStart.includes(m.key)),
+      m !== null &&
+      !(allUsers && coveredByAll.includes(m.key)) &&
+      (!isStart || m.enabled || !notForStart.includes(m.key)),
   )
 }

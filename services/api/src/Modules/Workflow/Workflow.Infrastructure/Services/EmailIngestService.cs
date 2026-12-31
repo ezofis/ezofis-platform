@@ -158,6 +158,7 @@ public sealed class EmailIngestService : IEmailIngestService
     private readonly IConnectorOAuthService _oauthService;
     private readonly IMediator _mediator;
     private readonly IWorkflowRepository _workflowRepository;
+    private readonly IWorkflowJsonStorageService _workflowJson;
     private readonly IEmailIngestNormalWorkflowStarter _normalWorkflowStarter;
     private readonly IMjbUsMailWorkflowStarter _mjbWorkflowStarter;
     private readonly EmailIngestActorResolver _actorResolver;
@@ -175,6 +176,7 @@ public sealed class EmailIngestService : IEmailIngestService
         IConnectorOAuthService oauthService,
         IMediator mediator,
         IWorkflowRepository workflowRepository,
+        IWorkflowJsonStorageService workflowJson,
         IEmailIngestNormalWorkflowStarter normalWorkflowStarter,
         IMjbUsMailWorkflowStarter mjbWorkflowStarter,
         EmailIngestActorResolver actorResolver,
@@ -193,6 +195,7 @@ public sealed class EmailIngestService : IEmailIngestService
         _oauthService = oauthService;
         _mediator = mediator;
         _workflowRepository = workflowRepository;
+        _workflowJson = workflowJson;
         _normalWorkflowStarter = normalWorkflowStarter;
         _mjbWorkflowStarter = mjbWorkflowStarter;
         _actorResolver = actorResolver;
@@ -559,16 +562,30 @@ public sealed class EmailIngestService : IEmailIngestService
             // Mail Connect mailboxes take read emails too: one Gmail account can feed several workflows, and the
             // first workflow marks each email read. "Only new" comes from the after: date in the query, and
             // EmailIngestProcessed (per mailbox) keeps each workflow from taking an email twice.
+            // A user's own mailbox is read only while the workflow still lets them connect it.
+            var connector = await _connectorService.GetByIdAsync(mailbox.ConnectorId, cancellationToken);
+            if (connector != null
+                && UserMailbox.IsPrivate(connector.ConfigJson)
+                && !await MayStillReadAsync(connector.CreatedBy, mailbox.WorkflowId, cancellationToken))
+            {
+                const string stopped = "Stopped: the workflow no longer lets this user connect their mailbox.";
+                await UpdatePollStatusAsync(mailboxId, stopped, cancellationToken);
+                return new EmailIngestPollResultDto(mailboxId, 0, 0, 0, stopped);
+            }
+
             var isEmailIntake = EmailIngestMasterSources.IsEmailIntake(mailbox.MasterSource);
             var isOutlook = string.Equals(mailbox.ConnectorProviderCode, "OUTLOOK", StringComparison.OrdinalIgnoreCase);
+            // Only Gmail understands "after:"; Outlook and IMAP lists are filtered by date below.
+            var filterByDate = isOutlook
+                || string.Equals(mailbox.ConnectorProviderCode, ImapSettings.ProviderCode, StringComparison.OrdinalIgnoreCase);
             var messages = await _oauthService.ListGmailMessagesAsync(
                 mailbox.ConnectorId,
                 maxResults: 25,
                 // Outlook has no Gmail "after:" search: list the newest inbox emails and keep the new ones below.
-                query: isEmailIntake ? (isOutlook ? null : EmailIntakeQuery(mailbox)) : mailbox.QueryFilter,
+                query: isEmailIntake ? (filterByDate ? null : EmailIntakeQuery(mailbox)) : mailbox.QueryFilter,
                 unreadOnly: !isEmailIntake,
                 cancellationToken);
-            if (isEmailIntake && isOutlook)
+            if (isEmailIntake && filterByDate)
             {
                 var connectedUtc = DateTime.SpecifyKind(mailbox.CreatedAtUtc, DateTimeKind.Utc);
                 messages = new ConnectorGmailMessageListResponse(messages.Items
@@ -824,8 +841,11 @@ public sealed class EmailIngestService : IEmailIngestService
         var connector = await _connectorService.GetByIdAsync(request.ConnectorId, cancellationToken)
             ?? throw new InvalidOperationException("Connector not found.");
         var code = (connector.ProviderCode ?? string.Empty).Trim().ToUpperInvariant();
-        if (code is not ("GMAIL" or "OUTLOOK"))
-            throw new InvalidOperationException("Mailbox connector must be GMAIL or OUTLOOK.");
+        if (code is not ("GMAIL" or "OUTLOOK" or "IMAP"))
+            throw new InvalidOperationException("Mailbox connector must be GMAIL, OUTLOOK or IMAP.");
+        // IMAP emails are read whole; the attachment (invoice intake) flow is Gmail / Outlook only.
+        if (code == "IMAP" && !EmailIngestMasterSources.IsEmailIntake(request.MasterSource))
+            throw new InvalidOperationException("IMAP mailboxes can only be added as Email intake mailboxes.");
 
         var source = (request.MasterSource ?? EmailIngestMasterSources.InternalForm).Trim();
         if (EmailIngestMasterSources.IsEmailIntake(source))
@@ -1258,6 +1278,20 @@ public sealed class EmailIngestService : IEmailIngestService
             return minimum;
 
         return Math.Max(minimum, pollIntervalMinutes * 60);
+    }
+
+    private async Task<bool> MayStillReadAsync(Guid ownerId, Guid workflowId, CancellationToken cancellationToken)
+    {
+        var json = await _workflowJson.GetWorkflowJsonAsync(workflowId, cancellationToken);
+        if (!UserMailbox.Allows(json, ownerId))
+            return false;
+
+        await using var connection = new NpgsqlConnection(RequireConnectionString());
+        await connection.OpenAsync(cancellationToken);
+        await using var cmd = new NpgsqlCommand(
+            """SELECT 1 FROM users."Users" WHERE "Id" = @Id AND "IsDeleted" = false;""", connection);
+        cmd.Parameters.AddWithValue("@Id", ownerId);
+        return await cmd.ExecuteScalarAsync(cancellationToken) != null;
     }
 
     private void ApplyEmailIngestActor(Guid tenantId, Guid actorUserId)

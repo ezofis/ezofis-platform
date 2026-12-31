@@ -52,6 +52,9 @@ public interface IWorkflowRepository
     /// <summary>List pending approvals for a user.</summary>
     Task<IReadOnlyList<WorkflowApproval>> ListPendingApprovalsAsync(Guid userId, CancellationToken cancellationToken = default);
 
+    /// <summary>How many users an "All users" step of this workflow stands for right now.</summary>
+    Task<int> CountAllUsersAsync(Guid workflowId, CancellationToken cancellationToken = default);
+
     /// <summary>Count approved records for a step instance (for AllMustApprove policy).</summary>
     Task<int> CountApprovedForStepInstanceAsync(Guid stepInstanceId, CancellationToken cancellationToken = default);
 

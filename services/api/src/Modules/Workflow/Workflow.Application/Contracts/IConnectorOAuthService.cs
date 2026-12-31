@@ -65,6 +65,25 @@ public interface IConnectorOAuthService
         string? query = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>The whole email of an IMAP mailbox as .eml bytes.</summary>
+    Task<byte[]> GetImapMessageRawAsync(
+        Guid connectorId,
+        string messageId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Signs in to an IMAP mailbox and saves it as a connected connector (the password encrypted). The same address
+    /// connected again updates its connector. Returns the connector id.
+    /// </summary>
+    Task<Guid> ConnectImapAsync(
+        string email,
+        string username,
+        string password,
+        string host,
+        int port,
+        bool privateToOwner = false,
+        CancellationToken cancellationToken = default);
+
     Task MarkMailMessageReadAsync(
         Guid connectorId,
         string messageId,

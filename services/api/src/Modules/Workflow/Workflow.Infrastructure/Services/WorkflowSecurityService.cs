@@ -318,13 +318,18 @@ public sealed class WorkflowSecurityService : IWorkflowSecurityService
             && await StartAllowsPortalUsersAsync(workflowId, cancellationToken))
             return true;
 
-        const string sql = """
+        var sql = """
             SELECT 1
             FROM workflow."Workflows" w
             WHERE w."Id" = @WorkflowId
               AND w."IsDeleted" = false
               AND (
                     w."CreatedBy" = @UserId
+                    OR
+
+            """ + 
+            WorkflowAllUsers.CanSeeSql("w", "@UserId") + """
+
                     OR EXISTS (
                         SELECT 1 FROM workflow."WorkflowSecurity" s
                         WHERE s."WorkflowId" = w."Id" AND s."UserId" = @UserId AND s."IsDeleted" = false)
@@ -469,12 +474,17 @@ public sealed class WorkflowSecurityService : IWorkflowSecurityService
         if (string.IsNullOrEmpty(connectionString) || userId == Guid.Empty)
             return ids;
 
-        const string sql = """
+        var sql = """
             SELECT w."Id"
             FROM workflow."Workflows" w
             WHERE w."IsDeleted" = false
               AND (
                     w."CreatedBy" = @UserId
+                    OR
+
+            """ +
+            WorkflowAllUsers.CanSeeSql("w", "@UserId") + """
+
                     OR EXISTS (
                         SELECT 1 FROM workflow."WorkflowSecurity" s
                         WHERE s."WorkflowId" = w."Id" AND s."UserId" = @UserId AND s."IsDeleted" = false)
