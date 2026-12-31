@@ -129,6 +129,10 @@ const ComboboxOptions = ({
                   isSelected={isSelected(option.id)}
                   variant={variant}
                   wrapLabel={wrapOptions}
+                  iconAsIndicator={
+                    (option as Option & { iconAsIndicator?: boolean })
+                      .iconAsIndicator
+                  }
                   rightIconKey={
                     (option as Option & { rightIconKey?: string }).rightIconKey
                   }

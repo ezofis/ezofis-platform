@@ -251,6 +251,8 @@ class FakeDBPool:
             key = f"{args[0]}:{args[1]}"
             row = self.catalog_tenant_agent_models.get(key)
             return self._join_tenant_agent_row(row) if row else None
+        if "FROM catalog_system_agent_models s" in query:  # no system default has been saved
+            return None
         raise AssertionError(f"FakeDBPool.fetchrow: unrecognized catalog query: {query!r}")
 
     def _join_tenant_agent_row(self, row: dict[str, Any]) -> dict[str, Any]:

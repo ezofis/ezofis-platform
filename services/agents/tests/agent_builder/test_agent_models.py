@@ -42,6 +42,9 @@ class Catalog:
     async def get_tenant_models(self, tenant_id):
         return self.tenant
 
+    async def get_system_default(self, agent_slug):
+        return None
+
     async def list_tenant_agent_models(self, tenant_id):
         return [r for (t, _), r in self.rows.items() if t == tenant_id]
 

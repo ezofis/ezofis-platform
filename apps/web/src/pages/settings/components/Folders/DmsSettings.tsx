@@ -104,6 +104,9 @@ import {
 import usePiiAiFieldsStore, {
   flushPiiAiFields,
 } from '@/pages/settings/stores/usePiiAiFieldsStore'
+import useTemplateStudioStore, {
+  editorLocation,
+} from '@/pages/staff/templates/useTemplateStudioStore'
 import {
   readFolderRoundTrip,
   saveFolderRoundTrip,
@@ -852,6 +855,9 @@ export default function DmsFolderConfiguration({
 }: DmsFolderConfigurationProps) {
   const { t } = useLingui()
   const navigate = useNavigate()
+  const makingFolderTemplate = useTemplateStudioStore(
+    (state) => state.draft?.module === 'folders',
+  )
   const storedState = useMemo(() => getStoredState(), [])
 
   // const [securityFolderName, setSecurityFolderName] = useState<string | null>(
@@ -983,6 +989,8 @@ export default function DmsFolderConfiguration({
 
   const persistFolderWizardDraft = useCallback(
     async (currentStep: number, snapshot: FolderWizardSnapshot) => {
+      // Making a template: nothing is saved on the server, the design goes back to the template page.
+      if (makingFolderTemplate) return true
       const step = Math.min(Math.max(currentStep, 1), 5)
       const { data, error } = await saveWizardDraft('folder', {
         currentStep: step,
@@ -1001,7 +1009,7 @@ export default function DmsFolderConfiguration({
       rebaselineWizardRef.current = true
       return true
     },
-    [],
+    [makingFolderTemplate],
   )
 
   const finishFolderWizardDraft = useCallback(async () => {
@@ -1807,6 +1815,46 @@ export default function DmsFolderConfiguration({
     setShowAiBuilder(true)
   }
 
+  // Arrived from the Folders templates "+": open the chosen builder straight away (once).
+  const builderLinkHandled = useRef(false)
+  useEffect(() => {
+    if (builderLinkHandled.current) return
+    builderLinkHandled.current = true
+    const builder = new URLSearchParams(globalThis.location?.search ?? '').get(
+      'builder',
+    )
+    if (builder === 'manual') {
+      void openManualBuilder().then(() => {
+        // Editing a template that already has a design: the builder opens with its fields.
+        const studio = useTemplateStudioStore.getState().draft
+        const saved = (
+          studio?.pending?.json as { fields?: unknown[] } | undefined
+        )?.fields
+        if (
+          studio?.module === 'folders' &&
+          Array.isArray(saved) &&
+          saved.length
+        )
+          setFields(
+            saved.map((raw, index) => {
+              const f = raw as Record<string, unknown>
+              return {
+                dataType: String(f.dataType ?? 'Text'),
+                fieldName: String(f.name ?? f.fieldName ?? ''),
+                iconKey: f.iconKey as string | undefined,
+                id: `template-${index}`,
+                includeInFolderStructure: Boolean(f.includeInFolderStructure),
+                isMandatory: Boolean(f.isMandatory),
+                level: Number(f.level ?? 0),
+                optionsJson: (f.optionsJson as null | string) ?? null,
+                orderId: Number(f.orderId ?? index + 1),
+              }
+            }),
+          )
+      })
+    } else if (builder === 'ai') void openAiBuilder()
+  }, [])
+
   const handleAiBuilderApply = async (payload: {
     description: string
     fields: Array<{
@@ -2117,6 +2165,17 @@ export default function DmsFolderConfiguration({
           : storageConnectorId,
       versionDisplayMode: versionDisplayLabelToCode(displayMode),
       versionStrategy: versionStrategyLabelToCode(versioning),
+    }
+
+    // Making a template (Staff console): no folder is created, the fields go back to the template page.
+    const studio = useTemplateStudioStore.getState().draft
+    if (!isEditing && studio?.module === 'folders') {
+      useTemplateStudioStore.getState().setPending({
+        json: { fields: payload.fields },
+        sourceId: 'folder-builder',
+      })
+      void navigate(editorLocation(studio) as never)
+      return
     }
 
     // A folder that already has files can't simply change storage: ask whether to move the files to the new
@@ -2657,7 +2716,12 @@ export default function DmsFolderConfiguration({
       5: 'tabler:eye-off',
       6: 'tabler:api',
     }
-    return wizardSteps.map((item) => ({
+    // A template only needs the name and the fields, so the wizard ends at Fields.
+    const shown =
+      !isEditMode && makingFolderTemplate
+        ? wizardSteps.filter((item) => item.id <= 2)
+        : wizardSteps
+    return shown.map((item) => ({
       clickable: isEditMode ? true : undefined,
       description: item.description,
       disabled: isEditMode ? false : undefined,
@@ -2667,7 +2731,7 @@ export default function DmsFolderConfiguration({
       label: item.title,
       videoUrl: FOLDER_SETUP_VIDEOS[item.id],
     }))
-  }, [editingRepositoryId])
+  }, [editingRepositoryId, makingFolderTemplate])
 
   if (securityRepository) {
     return (
@@ -2703,8 +2767,14 @@ export default function DmsFolderConfiguration({
         isSaving={isSavingRepository}
         moduleTitle='Folder Configuration'
         nextLabel='Continue'
-        saveLabel={editingRepositoryId ? 'Update' : 'Save'}
         steps={formattedWizardSteps}
+        saveLabel={
+          !editingRepositoryId && makingFolderTemplate
+            ? 'Save template'
+            : editingRepositoryId
+              ? 'Update'
+              : 'Save'
+        }
         setupTitle={editingRepositoryId ? 'Edit Folder' : 'Create Folder'}
         onBack={goBack}
         onBackToSettings={onBack}

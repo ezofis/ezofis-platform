@@ -3,6 +3,8 @@ import * as z from 'zod'
 import StaffPage from '@/pages/staff/StaffPage'
 
 const staffSearchSchema = z.object({
+  edit: z.string().optional(),
+  module: z.string().optional(),
   section: z.string().optional(),
 })
 

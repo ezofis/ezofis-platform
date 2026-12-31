@@ -166,12 +166,18 @@ def _stats(records: list[dict[str, Any]]) -> dict[str, Any]:
         if r.get("model_used"):
             models[r["model_used"]] = models.get(r["model_used"], 0) + 1
     times = sorted(float(r.get("total_ms") or 0) for r in records)
+    from app.llm import private_models
+
+    own_names = {"openai/" + str(e.get("model")) for e in private_models.file_registry().values()} | {
+        "openai/" + str(e.get("model")) for e in private_models.registry().values()
+    }
     return {
         "calls": total,
         "failed": len(failed),
         "fell_back": sum(1 for r in records if r.get("fell_back")),
         "retried": sum(1 for r in records if (r.get("retries") or 0) > 0),
         "pinned": sum(1 for r in records if r.get("burgr_pinned")),
+        "own_model_calls": sum(1 for r in records if r.get("model_used") in own_names),
         "burgr_skipped_or_down": sum(1 for r in records if r.get("burgr_status") in ("breaker_open", "skipped_by_policy", "catalog")),
         "p50_ms": times[total // 2],
         "p95_ms": times[min(total - 1, int(total * 0.95))],

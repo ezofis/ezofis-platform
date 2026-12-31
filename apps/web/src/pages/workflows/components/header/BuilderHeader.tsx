@@ -20,6 +20,9 @@ import {
   getSettingsReturnPath,
   openSettingsPage,
 } from '@/pages/settings/helpers/settingsNavigation'
+import useTemplateStudioStore, {
+  editorLocation,
+} from '@/pages/staff/templates/useTemplateStudioStore'
 import {
   CREATE_FOLDER_EVENT,
   saveFolderRoundTrip,
@@ -69,14 +72,22 @@ const BuilderHeader = () => {
     useWorkflowStore((state) => state)
   const [isSaving, setIsSaving] = useState(false)
   const [leaveOpen, setLeaveOpen] = useState(false)
+  // Staff console › Templates: the builder is open to make a template, so Publish becomes Save template.
+  const templateDraft = useTemplateStudioStore((s) => s.draft)
+  const makingTemplate = templateDraft?.module === 'workflows'
+  const savedIdRef = useRef<null | string>(null)
   const { t } = useLingui()
   const hasChanges = useHasUnsavedChanges()
 
   // Where the back arrow goes (the settings page the builder was opened from, else the workflow list).
-  const goBack = () =>
-    navigate({
+  const goBack = () => {
+    const draft = useTemplateStudioStore.getState().draft
+    // Leaving a template being made: back to its page, the card as it was typed.
+    if (draft) return navigate(editorLocation(draft) as never)
+    return navigate({
       to: getSettingsReturnPath('workflow-configuration') ?? '/workflows',
     })
+  }
 
   // Ask before leaving only when the workflow changed since it was opened or last saved (a new one: since it was created).
   const isNewWorkflow = workflowId === 'new'
@@ -91,6 +102,34 @@ const BuilderHeader = () => {
       queryFn: () => listEmailIntakeMailboxes(id),
     })
   }, [queryClient, workflowId])
+  /** Hands the design to the template page, which stores it on Save. Nothing is saved as a workflow here. */
+  const handleSaveTemplate = () => {
+    if (!templateDraft) return
+    const nodes = getNodes()
+    if (nodes.length === 0) {
+      showToast({
+        message: t`Add at least one step before saving the template.`,
+        variant: 'error',
+      })
+      return
+    }
+    try {
+      const json = exportWorkflow(nodes, getEdges())
+      if (!json.settings) (json as any).settings = {}
+      if (!json.settings.publish) (json.settings as any).publish = {}
+      json.settings.publish.publishOption = 'DRAFT'
+      useTemplateStudioStore
+        .getState()
+        .setPending({ json, sourceId: 'workflow-builder' })
+      void navigate(editorLocation(templateDraft) as never)
+    } catch {
+      showToast({
+        message: t`The design could not be read. Try again.`,
+        variant: 'error',
+      })
+    }
+  }
+
   const handleBack = () => {
     if (hasUnsavedWorkflowChanges(getNodes(), getEdges())) setLeaveOpen(true)
     else goBack()
@@ -100,6 +139,7 @@ const BuilderHeader = () => {
   const handleSave = async (
     targetStatus?: 'draft' | 'published',
     options: {
+      keepOpen?: boolean
       leaveAfterSave?: boolean
       /** Called with the saved id instead of opening the new workflow's page. */
       onSaved?: (id: string) => void
@@ -393,8 +433,11 @@ const BuilderHeader = () => {
           .getState()
           .setSavedSnapshot(workflowSnapshot(getNodes(), getEdges()))
 
+        savedIdRef.current = finalWorkflowId
         if (options.onSaved) {
           options.onSaved(finalWorkflowId)
+        } else if (options.keepOpen) {
+          // Stay here: the caller carries on with the saved item.
         } else if (options.leaveAfterSave) {
           goBack()
         } else if (workflowId === 'new' && newId) {
@@ -558,24 +601,36 @@ const BuilderHeader = () => {
             onClick={() => useWorkflowStore.getState().startTestRun()}
           />
         )}
-        <Button
-          className='cursor-pointer font-medium'
-          color={isPublished ? 'primary' : 'gray'}
-          disabled={isSaving}
-          icon='lucide:save'
-          label={isPublished ? t`Save` : t`Save draft`}
-          loading={isSaving}
-          variant={isPublished ? 'solid' : 'outline'}
-          onClick={() => handleSave()}
-        />
-        {!isPublished && (
+        {!makingTemplate && (
+          <Button
+            className='cursor-pointer font-medium'
+            color={isPublished ? 'primary' : 'gray'}
+            disabled={isSaving}
+            icon='lucide:save'
+            label={isPublished ? t`Save` : t`Save draft`}
+            loading={isSaving}
+            variant={isPublished ? 'solid' : 'outline'}
+            onClick={() => handleSave()}
+          />
+        )}
+        {makingTemplate ? (
           <Button
             className='cursor-pointer font-medium'
             disabled={isSaving}
-            icon='lucide:rocket'
-            label={t`Publish`}
-            onClick={handlePublish}
+            icon='lucide:layout-template'
+            label={t`Save template`}
+            onClick={handleSaveTemplate}
           />
+        ) : (
+          !isPublished && (
+            <Button
+              className='cursor-pointer font-medium'
+              disabled={isSaving}
+              icon='lucide:rocket'
+              label={t`Publish`}
+              onClick={handlePublish}
+            />
+          )
         )}
       </div>
       <Modal

@@ -11,7 +11,7 @@ namespace SaaSApp.Api.Services;
 /// Who is calling, as computed by the API from the verified token and role data. The only source of the actor headers: nothing the
 /// browser sent is ever copied into a request to the agents service.
 /// </summary>
-public sealed record AgentBuilderCaller(Guid TenantId, string UserId, bool IsStaff, IReadOnlyCollection<string> Actions, string? CorrelationId, bool IsAdmin = false, bool AsEngine = false);
+public sealed record AgentBuilderCaller(Guid TenantId, string UserId, bool IsStaff, IReadOnlyCollection<string> Actions, string? CorrelationId, bool IsAdmin = false, bool AsEngine = false, bool AsTenantAdmin = false);
 
 /// <summary>What the agents service answered, already mapped for the browser. <c>ErrorCode</c> is set when the call did not reach a usable answer.</summary>
 public sealed record AgentBuilderReply(int Status, string Body, string? ErrorCode = null)
@@ -44,6 +44,8 @@ public sealed class AgentBuilderClient : IAgentBuilderClient
     public const string KeyHeader = "X-Gateway-Key";
     public const string RoleStaff = "staff";
     public const string RoleTenantUser = "tenant_user";
+    /// <summary>Only for the routes the agents keep for administrators (own models); the controller has checked the Admin policy.</summary>
+    public const string RoleTenantAdmin = "tenant_admin";
     public const string RoleEngine = "workflow_engine";
 
     private readonly HttpClient _http;
@@ -72,7 +74,7 @@ public sealed class AgentBuilderClient : IAgentBuilderClient
     /// action from the Admin profile. What a person may do is the role data the permission list is computed from.
     /// </summary>
     public static string RoleHeader(AgentBuilderCaller caller) =>
-        caller.AsEngine ? RoleEngine : caller.IsStaff ? RoleStaff : RoleTenantUser;
+        caller.AsEngine ? RoleEngine : caller.IsStaff ? RoleStaff : caller.AsTenantAdmin ? RoleTenantAdmin : RoleTenantUser;
 
     public static string PermsHeader(AgentBuilderCaller caller) =>
         string.Join(",", AgentActions.All.Where(a => caller.IsStaff || caller.Actions.Contains(a, StringComparer.OrdinalIgnoreCase)));

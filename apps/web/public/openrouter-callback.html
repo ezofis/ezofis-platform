@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="referrer" content="no-referrer" />
+    <title>OpenRouter sign-in</title>
+  </head>
+  <body>
+    <p>You can close this window.</p>
+    <script>
+      // Hands the one-time code back to the settings page that opened this window.
+      const params = new URLSearchParams(window.location.search)
+      const channel = new BroadcastChannel('ezofis-openrouter-auth')
+      channel.postMessage({
+        code: params.get('code'),
+        state: params.get('state'),
+      })
+      channel.close()
+      window.close()
+    </script>
+  </body>
+</html>

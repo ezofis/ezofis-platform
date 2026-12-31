@@ -1,3 +1,4 @@
+import { notifications } from '@mantine/notifications'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useEffect, useRef, useState } from 'react'
 import Button from '@/components/base/button/Button'
@@ -11,6 +12,7 @@ import {
   useBuilderUiStore,
 } from '@/pages/form-builder/store/builderUiStore'
 import {
+  cleanFormPayload,
   clearFormBaseline,
   getDefaultFormName,
   hasUnsavedFormChanges,
@@ -18,6 +20,9 @@ import {
   useFormStore,
 } from '@/pages/form-builder/store/formStore'
 import { getSettingsReturnPath } from '@/pages/settings/helpers/settingsNavigation'
+import useTemplateStudioStore, {
+  editorLocation,
+} from '@/pages/staff/templates/useTemplateStudioStore'
 import {
   readFormRoundTrip,
   saveFormRoundTrip,
@@ -42,12 +47,17 @@ const Header = () => {
   // The Old UI / New UI switch is for the team only (see OLD_UI_FLAG).
   const [showUiSwitch] = useState(canUseOldUi)
   const isGoingBackRef = useRef(false)
+  // Staff console › Templates: the builder is open to make a template, so Save hands the design back instead of saving a form.
+  const templateDraft = useTemplateStudioStore((s) => s.draft)
+  const makingTemplate = templateDraft?.module === 'forms'
 
   const navigateBack = () => {
     if (isGoingBackRef.current) return
     isGoingBackRef.current = true
+    const draft = useTemplateStudioStore.getState().draft
     const trip = readFormRoundTrip()
-    if (trip) {
+    if (draft?.module === 'forms') navigate(editorLocation(draft) as never)
+    else if (trip) {
       // Opened from workflow settings: go back there.
       saveFormRoundTrip({ ...trip, returning: true })
       void navigate({
@@ -100,6 +110,26 @@ const Header = () => {
 
   const handleBack = () => {
     useLeaveGuardStore.getState().requestLeave(navigateBack)
+  }
+
+  const handleSaveTemplate = () => {
+    if (!templateDraft) return
+    const state = useFormStore.getState()
+    if (!state.panels.some((p) => p.fields.length > 0)) {
+      notifications.show({
+        color: 'orange',
+        message: 'Add at least one field to your form first.',
+        title: 'Empty Form',
+      })
+      return
+    }
+    useTemplateStudioStore.getState().setPending({
+      json: cleanFormPayload(state),
+      sourceId: 'form-builder',
+    })
+    clearFormBaseline()
+    state.resetForm()
+    void navigate(editorLocation(templateDraft) as never)
   }
 
   const handleQuickSave = async () => {
@@ -249,12 +279,14 @@ const Header = () => {
         <Button
           className='cursor-pointer font-medium'
           color='gray'
-          icon='lucide:check-circle'
-          label='Save'
+          label={makingTemplate ? 'Save template' : 'Save'}
           loading={isSaving}
           size='sm'
-          variant='outline'
-          onClick={handleQuickSave}
+          variant={makingTemplate ? 'solid' : 'outline'}
+          icon={
+            makingTemplate ? 'lucide:layout-template' : 'lucide:check-circle'
+          }
+          onClick={makingTemplate ? handleSaveTemplate : handleQuickSave}
         />
       </div>
       <LeaveGuardDialog />

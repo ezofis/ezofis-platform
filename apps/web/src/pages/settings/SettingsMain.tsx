@@ -16,6 +16,7 @@ import {
   GitFork,
   Globe,
   KeyRound,
+  Lock,
   Palette,
   PlugZap,
   Shield,
@@ -29,6 +30,7 @@ import { getAuditStatus } from '@/api/v6/auditLogs'
 import { refreshUserSession } from '@/api/v6/auth'
 import { mcpApi, mcpKeys } from '@/api/v6/mcp'
 import { PLAYGROUND_URL } from '@/components/playground/ApiPlayground'
+import { useCurrentLicense } from '@/features/license/api'
 import SandboxSettings from '@/features/sandbox/SandboxSettings'
 import useSandboxStore from '@/features/sandbox/useSandboxStore'
 import useAgentsModule from '@/pages/agents/useAgentsModule'
@@ -37,6 +39,7 @@ import ReportBuilderSettingsPage from '@/pages/report-builder/components/ReportB
 import authUserStore from '@/stores/authUserStore'
 import { isAdminRole, isAnyPermissionVisible } from '@/utils/sessionPermissions'
 import AgentBuilderSettings from './components/AgentBuilderSettings'
+import AgentOwnModels from './components/AgentOwnModels'
 import AuditLogsEntry from './components/audit-logs/AuditLogsEntry'
 import Credits from './components/credits/Credits'
 import DelegationSettings from './components/delegation/DelegationSettings'
@@ -66,6 +69,8 @@ type SettingsItem = {
   href?: string
   icon: React.ElementType
   key: string
+  /** Why the card cannot be opened; it is still shown. */
+  lockedNote?: string
   /** One or more permission keys; visible if any match. */
   permissionKeys?: string[]
   title: string
@@ -73,6 +78,7 @@ type SettingsItem = {
 
 const SETTINGS_PAGES = new Set([
   'agent-builder',
+  'ai-models',
   'audit-monitoring',
   'branding',
   'credit',
@@ -100,7 +106,7 @@ const CONFIGURATION_SETTINGS_KEYS = [
   'workflow-configuration',
   'portal-configuration',
   'report-builder',
-  'agent-builder',
+  'ai-models',
   'tables',
   'pdf-templates',
   'delegation',
@@ -167,6 +173,8 @@ export default function SettingsMain() {
     retry: false,
     staleTime: 5 * 60_000,
   })
+  // AI Models is not part of the Starter plan.
+  const license = useCurrentLicense(isAdmin)
   const canOpenSettingsPage = (page: string) =>
     isAdmin ||
     isAnyPermissionVisible(
@@ -332,6 +340,19 @@ export default function SettingsMain() {
     )
   }
 
+  if (activePage === 'ai-models') {
+    // A saved link or the last page used must not get past the locked card. Wait for the plan first.
+    if (isAdmin && license.isLoading) return null
+    if (!isAdmin || license.data?.plan === 'STARTER') {
+      return <SettingsLanding onOpenPage={setActivePage} />
+    }
+    return (
+      <SettingsDetailShell>
+        <AgentOwnModels onBack={() => setActivePage('settings')} />
+      </SettingsDetailShell>
+    )
+  }
+
   if (activePage === 'pdf-templates') {
     if (!canOpenSettingsPage(activePage)) {
       return <SettingsLanding onOpenPage={setActivePage} />
@@ -454,6 +475,9 @@ function SettingsLanding({
   })
   const sandboxStatus = useSandboxStore((state) => state.status)
   const openUpgrade = useSandboxStore((state) => state.openUpgrade)
+  // The account's own AI models: every administrator.
+  const showAiModels = isAdmin
+  const onStarter = useCurrentLicense(isAdmin).data?.plan === 'STARTER'
   const agentsModule = useAgentsModule()
   const showAgentBuilder = agentsModule.visible && agentsModule.can('view')
   // Monitoring has its own card once Audit & Logs (the customer's log database) is on, as on the Dashboard.
@@ -509,10 +533,13 @@ function SettingsLanding({
         title: t`Report Builder`,
       },
       {
-        description: t`Set the rules agents must pass before a change goes live.`,
+        description: t`Connect your own AI service and choose the model your agents run on.`,
         icon: Bot,
-        key: 'agent-builder',
-        title: t`Agent Builder`,
+        key: 'ai-models',
+        lockedNote: onStarter
+          ? t`Not available on the Starter plan`
+          : undefined,
+        title: t`AI Models`,
       },
       {
         description: t`Create data tables and SLA rules, or sync them from Excel, Google Sheets and connected apps.`,
@@ -631,6 +658,7 @@ function SettingsLanding({
       if (HIDDEN_SETTINGS_CARDS.includes(item.key)) return false
       // Only where the Agents module is on and the person can see agents.
       if (item.key === 'agent-builder' && !showAgentBuilder) return false
+      if (item.key === 'ai-models' && !showAiModels) return false
       if (item.key === 'monitoring' && !showMonitoring) return false
       // The Sandbox card is not shown in Plan & Billing (the sandbox is reached from the top bar).
       if (item.key === 'sandbox') return false
@@ -662,8 +690,10 @@ function SettingsLanding({
     i18n.locale,
     isAdmin,
     mcpStatus.data?.canUse,
+    onStarter,
     sandboxStatus,
     sessionPermissions,
+    showAiModels,
     showAgentBuilder,
     showMonitoring,
     t,
@@ -750,10 +780,12 @@ function SettingsModuleCard({
   onOpen: (item: SettingsItem) => void
 }) {
   const Icon = item.icon
+  const locked = Boolean(item.lockedNote)
 
   return (
     <button
-      className='group flex min-h-[88px] w-full items-start gap-4 rounded-[12px] border border-[var(--border-default)] bg-[var(--surface-primary)] px-6 py-5 text-left shadow-[var(--shadow-sm)] transition hover:border-[var(--primary-7)] hover:shadow-[var(--shadow-md)] active:scale-[0.99]'
+      className='group flex min-h-[88px] w-full items-start gap-4 rounded-[12px] border border-[var(--border-default)] bg-[var(--surface-primary)] px-6 py-5 text-left shadow-[var(--shadow-sm)] transition enabled:hover:border-[var(--primary-7)] enabled:hover:shadow-[var(--shadow-md)] enabled:active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60'
+      disabled={locked}
       type='button'
       onClick={() => onOpen(item)}
     >
@@ -762,8 +794,15 @@ function SettingsModuleCard({
       </span>
 
       <span className='min-w-0 flex-1'>
-        <span className='block text-sm leading-5 font-semibold text-[var(--text-primary)]'>
-          {item.title}
+        <span className='flex flex-wrap items-center gap-2'>
+          <span className='text-sm leading-5 font-semibold text-[var(--text-primary)]'>
+            {item.title}
+          </span>
+          {locked && (
+            <span className='rounded-full border border-[var(--border-default)] bg-[var(--gray-2)] px-2 text-11 leading-[18px] font-medium text-[var(--text-secondary)]'>
+              {item.lockedNote}
+            </span>
+          )}
         </span>
 
         <span className='mt-1 block text-xs leading-5 text-[var(--text-secondary)]'>
@@ -771,11 +810,19 @@ function SettingsModuleCard({
         </span>
       </span>
 
-      <ChevronRight
-        className='mt-0.5 shrink-0 text-[var(--gray-8)] transition group-hover:translate-x-1 group-hover:text-[var(--primary-10)]'
-        size={20}
-        strokeWidth={1.8}
-      />
+      {locked ? (
+        <Lock
+          className='mt-0.5 shrink-0 text-[var(--gray-8)]'
+          size={18}
+          strokeWidth={1.8}
+        />
+      ) : (
+        <ChevronRight
+          className='mt-0.5 shrink-0 text-[var(--gray-8)] transition group-hover:translate-x-1 group-hover:text-[var(--primary-10)]'
+          size={20}
+          strokeWidth={1.8}
+        />
+      )}
     </button>
   )
 }

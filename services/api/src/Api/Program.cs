@@ -75,6 +75,8 @@ builder.Services.AddMultiTenancy();
 builder.Services.AddCatalog(builder.Configuration);
 // API Playground: key storage (module) plus the X-API-Key check that lets a key call any endpoint.
 builder.Services.AddPlaygroundInfrastructure();
+builder.Services.AddScoped<SaaSApp.Api.Services.Templates.ITemplateCreateAccess, SaaSApp.Api.Services.Templates.TemplateCreateAccess>();
+builder.Services.AddScoped<SaaSApp.Api.Services.Templates.ISystemTemplateStore, SaaSApp.Api.Services.Templates.SystemTemplateStore>();
 builder.Services.AddScoped<SaaSApp.Api.Services.Playground.IPlaygroundKeyGate, SaaSApp.Api.Services.Playground.PlaygroundKeyGate>();
 // Sandbox/Live rule for keys: Live keys only for a paid App.
 builder.Services.AddSingleton<SaaSApp.Api.Services.Playground.IPlaygroundPlanGate, SaaSApp.Api.Services.Playground.PlaygroundPlanGate>();
@@ -123,6 +125,8 @@ builder.Services.AddScoped<SaaSApp.Api.Services.Licensing.StripeBillingService>(
 // Staff console → Delete tenant (protected tenant ids / emails in TenantDeletion; EZOFIS Admin is always protected).
 builder.Services.Configure<SaaSApp.Api.Services.TenantDeletion.TenantDeletionOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.TenantDeletion.TenantDeletionOptions.SectionName));
 builder.Services.AddScoped<SaaSApp.Api.Services.TenantDeletion.TenantDeletionService>();
+// Staff console → Tenants (list with filters, suspend / resume).
+builder.Services.AddScoped<SaaSApp.Api.Services.StaffTenants.StaffTenantService>();
 // Audit & Logs: one log database per customer (App + Sandbox). Off until AuditLogDatabase:Enabled = true.
 builder.Services.Configure<SaaSApp.Api.Services.AuditLog.AuditLogDatabaseOptions>(builder.Configuration.GetSection(SaaSApp.Api.Services.AuditLog.AuditLogDatabaseOptions.SectionName));
 builder.Services.AddScoped<SaaSApp.Api.Services.AuditLog.ILogDatabaseCreator, SaaSApp.Api.Services.AuditLog.LogDatabaseCreator>();

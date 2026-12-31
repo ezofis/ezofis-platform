@@ -24,10 +24,15 @@ import {
 } from './helpers'
 import IssuedCode from './IssuedCode'
 
-type Props = { keys: LicenseKey[]; showDeployment?: boolean }
+type Props = {
+  /** Full-width table with a shaded header band, for use inside a card. */
+  framed?: boolean
+  keys: LicenseKey[]
+  showDeployment?: boolean
+}
 
 /** Key history with actions: new code, .lic download, revoke. */
-const KeyTable = ({ keys, showDeployment }: Props) => {
+const KeyTable = ({ framed, keys, showDeployment }: Props) => {
   const { t } = useLingui()
   const queryClient = useQueryClient()
   const [code, setCode] = useState<{
@@ -71,20 +76,41 @@ const KeyTable = ({ keys, showDeployment }: Props) => {
   return (
     <>
       <table className='w-full text-left text-13'>
-        <thead className='text-12 text-gray-10'>
+        <thead
+          className={
+            framed ? 'bg-gray-2 text-13 text-gray-12' : 'text-12 text-gray-10'
+          }
+        >
           <tr>
-            <th className='pb-2 font-medium'>{t`Key`}</th>
-            <th className='pb-2 font-medium'>{t`Type`}</th>
-            <th className='pb-2 font-medium'>{t`What it grants`}</th>
-            <th className='pb-2 font-medium'>{t`Status`}</th>
-            <th className='pb-2 font-medium'>{t`Created`}</th>
-            <th className='pb-2' />
+            <th
+              className={framed ? 'px-5 py-3 font-medium' : 'pb-2 font-medium'}
+            >{t`Key`}</th>
+            <th
+              className={framed ? 'px-5 py-3 font-medium' : 'pb-2 font-medium'}
+            >{t`Type`}</th>
+            <th
+              className={framed ? 'px-5 py-3 font-medium' : 'pb-2 font-medium'}
+            >{t`What it grants`}</th>
+            <th
+              className={framed ? 'px-5 py-3 font-medium' : 'pb-2 font-medium'}
+            >{t`Status`}</th>
+            <th
+              className={framed ? 'px-5 py-3 font-medium' : 'pb-2 font-medium'}
+            >{t`Created`}</th>
+            <th className={framed ? 'px-5 py-3' : 'pb-2'} />
           </tr>
         </thead>
         <tbody>
           {keys.map((k) => (
-            <tr className='border-t border-gray-3 align-top' key={k.keyId}>
-              <td className='py-2 pr-3'>
+            <tr
+              key={k.keyId}
+              className={
+                framed
+                  ? 'border-t border-gray-3 align-middle'
+                  : 'border-t border-gray-3 align-top'
+              }
+            >
+              <td className={framed ? 'px-5 py-3.5' : 'py-2 pr-3'}>
                 <div className='font-mono text-12 text-gray-13'>{k.keyId}</div>
                 {showDeployment && (
                   <div className='text-12 text-gray-10'>{k.deploymentId}</div>
@@ -93,11 +119,17 @@ const KeyTable = ({ keys, showDeployment }: Props) => {
                   <div className='text-12 text-gray-10'>{k.orderRef}</div>
                 )}
               </td>
-              <td className='py-2 pr-3'>{keyTypeLabels[k.type] ?? k.type}</td>
-              <td className='py-2 pr-3 text-gray-12'>
+              <td className={framed ? 'px-5 py-3.5' : 'py-2 pr-3'}>
+                {keyTypeLabels[k.type] ?? k.type}
+              </td>
+              <td
+                className={
+                  framed ? 'px-5 py-3.5 text-gray-12' : 'py-2 pr-3 text-gray-12'
+                }
+              >
                 {summarizePayload(k.payload)}
               </td>
-              <td className='py-2 pr-3'>
+              <td className={framed ? 'px-5 py-3.5' : 'py-2 pr-3'}>
                 <Badge
                   color={statusColors[k.status]}
                   label={statusLabels[k.status] ?? k.status}
@@ -108,12 +140,18 @@ const KeyTable = ({ keys, showDeployment }: Props) => {
                   </div>
                 )}
               </td>
-              <td className='py-2 pr-3 text-12 text-gray-10'>
+              <td
+                className={
+                  framed
+                    ? 'px-5 py-3.5 text-13 text-gray-10'
+                    : 'py-2 pr-3 text-12 text-gray-10'
+                }
+              >
                 <div>{formatDate(k.createdAt)}</div>
-                <div>{k.createdBy}</div>
+                {!framed && <div>{k.createdBy}</div>}
               </td>
-              <td className='py-2'>
-                <div className='flex flex-wrap justify-end gap-1'>
+              <td className={framed ? 'px-5 py-3.5' : 'py-2'}>
+                <div className='flex flex-wrap justify-end gap-1.5'>
                   {k.status === 'ISSUED' && (
                     <Button
                       label={t`New code`}
@@ -141,7 +179,7 @@ const KeyTable = ({ keys, showDeployment }: Props) => {
                       color='red'
                       label={t`Revoke`}
                       size='xs'
-                      variant='subtle'
+                      variant={framed ? 'outline' : 'subtle'}
                       onClick={() => setRevoking(k)}
                     />
                   )}

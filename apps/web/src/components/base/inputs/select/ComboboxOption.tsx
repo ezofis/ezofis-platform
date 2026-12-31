@@ -10,6 +10,8 @@ import InputRadioIndicator from '../InputRadioIndicator'
 
 interface Props extends Option {
   icon?: string
+  /** Draws the option's icon where the radio / checkbox circle would be: coloured when selected, grey otherwise. */
+  iconAsIndicator?: boolean
   iconKey?: string
   /** Shows the row indented under the row above (e.g. a group's members). */
   indent?: boolean
@@ -23,6 +25,7 @@ interface Props extends Option {
 const ComboboxOption = ({
   description,
   disabled,
+  iconAsIndicator,
   iconKey,
   id,
   indent,
@@ -63,13 +66,27 @@ const ComboboxOption = ({
       disabled={disabled}
       value={String(id)}
     >
-      {variant === 'multiple' ? (
-        <InputCheckboxIndicator checked={isSelected} />
+      {iconAsIndicator && iconKey ? (
+        <span
+          className={cn(
+            'flex size-7 shrink-0 items-center justify-center rounded-md transition-colors',
+            isSelected
+              ? 'bg-primary-3 text-primary-9'
+              : 'bg-gray-3 text-gray-10 group-hover:text-gray-12',
+          )}
+        >
+          {renderIcon(iconKey, 'size-4 shrink-0')}
+        </span>
       ) : (
-        <InputRadioIndicator checked={isSelected} />
+        <>
+          {variant === 'multiple' ? (
+            <InputCheckboxIndicator checked={isSelected} />
+          ) : (
+            <InputRadioIndicator checked={isSelected} />
+          )}
+          {renderIcon(iconKey)}
+        </>
       )}
-
-      {renderIcon(iconKey)}
 
       <div className='min-w-0 flex-1'>
         <MantineTooltip

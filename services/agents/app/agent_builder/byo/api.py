@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 
 from app.agent_builder.api_common import ROLES, Actor, authorize, canon, norm as _norm, tenant_pool  # noqa: F401 - re-exported
-from app.agent_builder.byo import service
+from app.agent_builder.byo import entra, service
 from app.agent_builder.byo.crypto import SecretBox, SecretError, SecretKeyUnavailable
 from app.agent_builder.byo.repo import ByoConflict, ByoModelRepository, ByoNotFound
 from app.config import get_settings
@@ -108,7 +108,7 @@ def _fail(exc: Exception) -> HTTPException:
         return HTTPException(status_code=404, detail="Model not found.")
     if isinstance(exc, ByoConflict):
         return HTTPException(status_code=409, detail=str(exc))
-    if isinstance(exc, service.ByoValidationError):
+    if isinstance(exc, (service.ByoValidationError, entra.EntraError)):
         return HTTPException(status_code=422, detail=str(exc))
     if isinstance(exc, SecretKeyUnavailable):
         return HTTPException(status_code=503, detail="BYO key storage is not configured on the server.")
@@ -132,6 +132,7 @@ async def create_model(tenant_id: str, request: Request, actor: Actor = Depends(
     try:
         fields = service.validate_fields(body.model_dump(exclude={"api_key", "make_default"}), allow_private=_allow_private())
         key = service.validate_api_key(body.api_key)
+        entra.check(fields["provider"], fields["endpoint"], key)
         model = await repo.create(actor=actor.id, api_key=key, **fields)
         if body.make_default:
             model = await repo.set_default(model["id"], actor=actor.id)

@@ -7,9 +7,11 @@ import logging
 import re
 import socket
 import time
+from dataclasses import replace
 from typing import Any, Awaitable, Callable, Optional
 from urllib.parse import urlsplit
 
+from app.agent_builder.byo import entra
 from app.agent_builder.byo.repo import ByoModelRepository, ByoModelSecret
 from app.agent_builder.runner.model import (
     ModelConfig, ModelError, ModelRequest, ModelResolutionError, ResolvedModel, redact,
@@ -133,6 +135,16 @@ def to_resolved(m: ByoModelSecret) -> ResolvedModel:
     return ResolvedModel(label=f"tenant_byo:{m.deployment}", primary=cfg, fallbacks=[])
 
 
+async def resolve_model(m: ByoModelSecret) -> ResolvedModel:
+    """``to_resolved``, with an Entra ID credential exchanged for a short-lived token."""
+    resolved = to_resolved(m)
+    if not entra.is_entra(m.api_key):
+        return resolved
+    entra.check(m.provider, m.endpoint, m.api_key)
+    cfg = replace(resolved.primary, api_key=await entra.token(m.api_key), key_is_token=True)
+    return replace(resolved, primary=cfg)
+
+
 ByoProvider = Callable[[str], Awaitable[Optional[ResolvedModel]]]
 
 
@@ -153,7 +165,10 @@ def make_byo_provider(pool_for_tenant: Callable[[str], Awaitable[Any]], box: Any
             return None
         if not m.api_key:
             raise ModelResolutionError("the tenant's default model has no API key")
-        return to_resolved(m)
+        try:
+            return await resolve_model(m)
+        except entra.EntraError as exc:
+            raise ModelResolutionError(f"the tenant's default model cannot sign in: {exc}") from None
 
     return provider
 
@@ -170,7 +185,8 @@ async def test_connection(
         await check_resolved_host(m.endpoint, allow_private=allow_private)
         if not m.api_key:
             raise ByoValidationError("no API key stored for this model")
-        resolved = to_resolved(m)
+        resolved = await resolve_model(m)
+        secrets.append(resolved.primary.api_key)
         caps = resolved.capabilities
         if client_factory is None:
             from app.agent_builder.runner.openai_client import OpenAIChatClient
@@ -185,7 +201,7 @@ async def test_connection(
         ok, err = True, None
     except asyncio.TimeoutError:
         ok, err = False, f"timed out after {int(timeout_s)} s"
-    except ByoValidationError as exc:
+    except (ByoValidationError, entra.EntraError) as exc:
         ok, err = False, str(exc)
     except ModelError as exc:
         ok, err = False, redact(f"{exc.kind}: {exc}", secrets)[:300]

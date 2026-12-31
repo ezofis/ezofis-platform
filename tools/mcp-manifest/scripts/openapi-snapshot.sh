@@ -81,6 +81,8 @@ const now = ops(process.argv[1]), old = ops(process.argv[2]);
 for (const k of now) if (!old.has(k)) console.log("  added:   " + k);
 for (const k of old) if (!now.has(k)) console.log("  removed: " + k);
 ' "$work/openapi.json" "$out"
+  # Show what differs (first lines), so a failing run says more than "differs".
+  diff -u "$out" "$work/openapi.json" | head -80 || true
   msg="contracts/mcp/generated/openapi.json differs from the API (routes or their inputs changed). Run tools/mcp-manifest/scripts/openapi-snapshot.sh (or with --docker), then npm run generate in tools/mcp-manifest, decide every new route in contracts/mcp/toolsets/*.yaml, and commit."
   if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::error::$msg"; else echo "$msg" >&2; fi
   exit 1

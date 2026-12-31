@@ -2,6 +2,7 @@ import { useLingui } from '@lingui/react/macro'
 import { useQuery } from '@tanstack/react-query'
 import { useMatches, useNavigate, useParams } from '@tanstack/react-router'
 import formApi from '@/api/form/form'
+import Badge from '@/components/base/Badge'
 import Icon from '@/components/base/icon/Icon'
 import Title from '@/components/base/Title'
 import useIsGuestShare from '@/hooks/useIsGuestShare'
@@ -219,6 +220,16 @@ const PageTitle = () => {
       )
     }
 
+    // Staff console › Templates › Create / Edit template (the page sets the trail through the settings topbar store).
+    if (routeId === '/_app/staff' && settingsBreadcrumbs.length > 1) {
+      return (
+        <SettingsBreadcrumbs
+          items={settingsBreadcrumbs}
+          onNavigate={settingsNavigate}
+        />
+      )
+    }
+
     if (isReportDetailRoute && reportDetail?.name) {
       return (
         <SettingsBreadcrumbs
@@ -248,6 +259,9 @@ const PageTitle = () => {
           title={localizedPageTitle}
           titleClassName='max-md:truncate'
         />
+        {routeId === '/_app/staff' && (
+          <Badge color='purple' label={t`EZOFIS staff only`} />
+        )}
       </div>
     )
   }

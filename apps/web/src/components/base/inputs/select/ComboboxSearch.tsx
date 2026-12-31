@@ -20,9 +20,7 @@ const ComboboxSearch = ({
   const handleChange = (e: ChangeEvent<HTMLInputElement>) =>
     onSearch(e.currentTarget.value)
 
-  const _leftSection = (
-    <Icon className='text-primary-11' name='lucide:search' />
-  )
+  const _leftSection = <Icon className='text-primary-11' name='lucide:search' />
 
   return (
     <Base.Search

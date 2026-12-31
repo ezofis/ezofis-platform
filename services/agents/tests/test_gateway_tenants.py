@@ -217,6 +217,7 @@ class FakeStore:
     async def list_tenant_directory(self): return [{"id": T, "name": "Acme Ltd"}, {"id": "t-2", "name": "Beta"}]
     async def get_tenant_models(self, tenant_id): return self.tenant_default
     async def list_tenant_agent_models(self, tenant_id): return list(self.rows.values())
+    async def list_system_defaults(self): return []
 
     async def upsert_tenant_agent_model(self, *, tenant_id, agent_slug, model_id, fallback_model_id=None, fallback2_model_id=None):
         self.calls.append(("agent", tenant_id, agent_slug, model_id, fallback_model_id, fallback2_model_id))

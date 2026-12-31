@@ -411,6 +411,12 @@ async def lifespan(app: FastAPI):
         db_presets = await catalog_store.list_model_presets_internal()
         if db_presets:
             set_runtime_presets(db_presets)
+        try:
+            from app.llm import private_models as _own_models
+
+            _own_models.set_db_rows(await catalog_store.list_own_model_rows())
+        except Exception:  # staff changes are optional: the file and settings still apply
+            logger.warning("own_models_load_failed")
         from app.agent_packs import seed_platform_packs_from_disk, set_catalog_store
         from app.ap_pipeline import seed_platform_ap_pipeline, set_catalog_store as set_ap_pipeline_catalog
 
@@ -845,6 +851,13 @@ app.include_router(gateway_admin_router)
 from app.llm.gateway_tenants import router as gateway_tenants_router  # noqa: E402
 
 app.include_router(gateway_tenants_router)
+from app.llm.gateway_models import defaults_router as gateway_defaults_router  # noqa: E402
+from app.llm.gateway_models import own_router as gateway_own_router  # noqa: E402
+from app.llm.gateway_models import router as gateway_models_router  # noqa: E402
+
+app.include_router(gateway_models_router)
+app.include_router(gateway_defaults_router)
+app.include_router(gateway_own_router)
 from app.decide_api import router as decide_router  # noqa: E402  (EZOFIS Decide, internal only)
 
 app.include_router(decide_router)
