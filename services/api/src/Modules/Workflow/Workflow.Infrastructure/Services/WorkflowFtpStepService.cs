@@ -346,8 +346,8 @@ public sealed class WorkflowFtpStepService : IWorkflowFtpStepService
     }
 
     /// <summary>
-    /// The newest Prompt agent answers of this ticket (agent data validation rows of type <c>PROMPT_AGENT</c>), which the
-    /// Prompt agent step saves in the same <c>classification</c> / <c>extraction</c> shape.
+    /// The newest Prompt agent and Classification step answers of this ticket (agent data validation rows of type
+    /// <c>PROMPT_AGENT</c> / <c>DOCUMENT_CLASSIFICATION</c>), which those steps save in the same <c>classification</c> / <c>extraction</c> shape.
     /// </summary>
     private async Task<(JsonElement? Classification, JsonElement? Extraction)> LatestPromptAgentAnswersAsync(
         WorkflowFtpStepJobArgs args,
@@ -367,10 +367,10 @@ public sealed class WorkflowFtpStepService : IWorkflowFtpStepService
                 return (null, null);
 
             await using var command = new NpgsqlCommand(
-                $"SELECT agent_response FROM {table} WHERE process_id = @InstanceId AND type = @Type AND is_deleted = false ORDER BY created_at DESC",
+                $"SELECT agent_response FROM {table} WHERE process_id = @InstanceId AND type = ANY(@Types) AND is_deleted = false ORDER BY created_at DESC",
                 connection);
             command.Parameters.AddWithValue("@InstanceId", args.InstanceId);
-            command.Parameters.AddWithValue("@Type", WorkflowPromptAgentStep.StageType);
+            command.Parameters.AddWithValue("@Types", new[] { WorkflowPromptAgentStep.StageType, WorkflowClassificationStep.StageType });
             JsonElement? classification = null;
             JsonElement? extraction = null;
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
