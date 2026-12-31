@@ -10,7 +10,7 @@ import json
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -236,3 +236,46 @@ async def prompt_format(payload: PromptFormatRequest, request: Request):
     if not fields:
         return JSONResponse(status_code=502, content={"error": "EZOFIS AI could not work out the answer format. Try again."})
     return {"kind": "json", "fields": fields, "source": "ai"}
+
+
+# ---- A test run of a step that keeps its own prompt, on an uploaded sample (nothing is saved, no request is touched) ----
+
+
+@router.post("/api/agents/prompt-agent/prompt/try")
+async def try_prompt(
+    request: Request,
+    tenant_id: str = Form(""),
+    workflow_id: str = Form(""),
+    settings: str = Form(""),
+    file: Optional[UploadFile] = File(None),
+):
+    """`settings` is the step's `promptAgent` JSON. The answer is the run's `prompt_result`, made the same way as on a request."""
+    from app.agents.prompt_agent import PromptAgent
+
+    try:
+        step = json.loads(settings)
+    except ValueError:
+        step = None
+    prompt = str(step.get("prompt") or "").strip() if isinstance(step, dict) else ""
+    if not prompt:
+        return JSONResponse(status_code=400, content={"error": "The prompt is empty."})
+    if len(prompt) > MAX_PROMPT_CHARS:
+        return JSONResponse(status_code=400, content={"error": "The prompt is too long."})
+    data = await file.read() if file is not None else b""
+    if file is not None and not data:
+        return JSONResponse(status_code=400, content={"error": "The file is empty."})
+    if len(data) > MAX_FILE_BYTES:
+        return JSONResponse(status_code=400, content={"error": "The file is too big (20 MB at most)."})
+
+    agent = PromptAgent(request.app.state.llm_adapter, dispatcher=request.app.state.dispatcher)
+    job = {
+        "prompt_step": "own", "tenant_id": tenant_id, "workflow_id": workflow_id, "prompt_text": prompt,
+        "model": step.get("model"), "output_format": step.get("format"),
+        "sample_bytes": data or None, "sample_name": file.filename if file is not None else None,
+    }
+    try:
+        result = await agent.handle(session_id="prompt-agent-try", message="Test run.", history=[], document_job=job)
+    except Exception:
+        logger.warning("prompt_agent_try_failed", exc_info=True)
+        return JSONResponse(status_code=502, content={"error": "The AI model did not answer. Try again."})
+    return result["prompt_result"]

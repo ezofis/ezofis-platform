@@ -55,6 +55,12 @@ public sealed class PromptAgentPromptsController : ControllerBase
     /// <summary><c>Kind</c> is json or text; <c>Source</c> is sample (written in the prompt) or ai.</summary>
     public sealed record PromptAgentFormatDto(string Kind, JsonElement Fields, string Source);
 
+    /// <summary>What a test run answered. <c>Status</c> SUCCEEDED takes the Success route, anything else the Failure route.</summary>
+    public sealed record PromptAgentTryDto(string Status, string? Error, JsonElement? Json, string? Text, int Ms);
+
+    /// <summary>A test run reads the file (OCR) and may ask the model twice.</summary>
+    private static readonly TimeSpan TryTimeout = TimeSpan.FromSeconds(200);
+
     private const long MaxFileBytes = 20 * 1024 * 1024;
 
     /// <summary>The saved prompt of this workflow step; an empty prompt when none is saved yet.</summary>
@@ -218,6 +224,59 @@ public sealed class PromptAgentPromptsController : ControllerBase
                 root.TryGetProperty("fields", out var f) ? f.Clone() : JsonSerializer.SerializeToElement(Array.Empty<object>()),
                 root.TryGetProperty("source", out var s) ? s.GetString() ?? "ai" : "ai"),
             "EZOFIS AI could not work out the answer format.",
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Runs a step's own prompt on an uploaded sample and returns the answer, so it can be checked before publishing. Nothing is saved
+    /// and no request is touched. <c>settings</c> is the step's <c>promptAgent</c> JSON as it is on screen.
+    /// </summary>
+    [HttpPost("try")]
+    [RequestSizeLimit(MaxFileBytes + 1024 * 1024)]
+    [ProducesResponseType(typeof(PromptAgentTryDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Try(
+        Guid workflowId, string step, [FromForm] string? settings, IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (!string.Equals(step, OwnPrompt, StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "Only a step with its own prompt can be tested." });
+        if (string.IsNullOrWhiteSpace(settings))
+            return BadRequest(new { error = "The prompt is empty." });
+        if (file is { Length: > MaxFileBytes })
+            return BadRequest(new { error = "The file is too big (20 MB at most)." });
+        var url = AgentUrl("/try");
+        if (url == null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "The agents service is not configured." });
+
+        var tenantId = RequireTenantId();
+        return await SendAsync(
+            async () =>
+            {
+                using var form = new MultipartFormDataContent
+                {
+                    { new StringContent(tenantId.ToString("D")), "tenant_id" },
+                    { new StringContent(workflowId.ToString("D")), "workflow_id" },
+                    { new StringContent(settings), "settings" }
+                };
+                if (file != null)
+                {
+                    var content = new StreamContent(file.OpenReadStream());
+                    if (!string.IsNullOrWhiteSpace(file.ContentType))
+                        content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(file.ContentType);
+                    form.Add(content, "file", Path.GetFileName(file.FileName));
+                }
+
+                var client = _httpClientFactory.CreateClient(nameof(PromptAgentPromptsController));
+                client.Timeout = TryTimeout;
+                return await client.PostAsync(url, form, cancellationToken);
+            },
+            root => new PromptAgentTryDto(
+                root.TryGetProperty("status", out var s) ? s.GetString() ?? "FAILED" : "FAILED",
+                root.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null,
+                root.TryGetProperty("json", out var j) && j.ValueKind != JsonValueKind.Null ? j.Clone() : null,
+                root.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null,
+                root.TryGetProperty("ms", out var m) && m.TryGetInt32(out var ms) ? ms : 0),
+            "The test run failed.",
             cancellationToken);
     }
 

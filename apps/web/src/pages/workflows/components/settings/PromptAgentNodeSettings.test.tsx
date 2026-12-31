@@ -3,7 +3,10 @@ import type { Node } from '@xyflow/react'
 import { act, cleanup, fireEvent, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getPromptAgentFormat } from '@/api/v6/promptAgentPrompts'
+import {
+  getPromptAgentFormat,
+  tryPromptAgent,
+} from '@/api/v6/promptAgentPrompts'
 import { renderWithProviders } from '@/test-utils/renderWithProviders'
 import type { PromptAgentSettings } from '../../utils/promptAgentNode'
 import PromptAgentNodeSettings from './PromptAgentNodeSettings'
@@ -37,6 +40,7 @@ vi.mock('./PromptAgentPromptCard', () => ({
 vi.mock('@/api/v6/promptAgentPrompts', () => ({
   improvePromptAgentPrompt: vi.fn(),
   readPromptAgentPromptFile: vi.fn(),
+  tryPromptAgent: vi.fn(),
   getPromptAgentFormat: vi.fn(),
 }))
 
@@ -91,6 +95,38 @@ describe('PromptAgentNodeSettings', () => {
     expect(
       screen.getByRole('button', { name: 'Work out the format' }),
     ).toBeTruthy()
+  })
+
+  it('tries the step on a sample file, with the chosen model', async () => {
+    const format = { fields: [], kind: 'text' as const }
+    vi.mocked(tryPromptAgent).mockResolvedValue({
+      error: 'Required but empty: supplier',
+      json: { supplier: null },
+      ms: 1500,
+      status: 'FAILED',
+      text: null,
+    })
+    show({ format, prompt: 'Read it.' })
+    fireEvent.click(screen.getByText('Stronger'))
+    const file = new File(['x'], 'sample.pdf')
+    fireEvent.change(screen.getByLabelText('Sample file'), {
+      target: { files: [file] },
+    })
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Run test' }))
+    })
+
+    expect(vi.mocked(tryPromptAgent).mock.calls[0].slice(1)).toEqual([
+      { format, model: 'gpt-5.4-mini', prompt: 'Read it.' },
+      file,
+    ])
+    expect(screen.getByText('Failure route')).toBeTruthy()
+    expect(screen.getByText('Required but empty: supplier')).toBeTruthy()
+
+    // Back to Fast, the default, which is not saved.
+    fireEvent.click(screen.getByText('Fast'))
+    expect(saved().model).toBeUndefined()
+    expect(screen.getByText(/The step changed after this test/)).toBeTruthy()
   })
 
   it('leaves an older step on its saved prompt', () => {

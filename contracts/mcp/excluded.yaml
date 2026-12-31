@@ -519,6 +519,9 @@ routes:
   - route: POST /api/workflows/{workflowId:guid}/prompt-agent/prompts/{step}/format
     include: false
     reason: Answer format for the prompt box of the workflow builder only (Admin); saves nothing
+  - route: POST /api/workflows/{workflowId:guid}/prompt-agent/prompts/{step}/try
+    include: false
+    reason: Test run with an uploaded sample in the workflow builder only (Admin); saves nothing
   # PromptAgentRunsController
   - route: POST /api/workflows/{workflowId:guid}/instances/{instanceId:guid}/prompt-agent/run-again
     include: false

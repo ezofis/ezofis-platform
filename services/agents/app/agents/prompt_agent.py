@@ -144,13 +144,14 @@ class PromptAgent:
 
         text = ""
         filepath = (job.get("filepath") or "").strip()
-        if filepath:
+        sample = job.get("sample_bytes")  # a test run's uploaded file, read exactly like a request's file
+        if filepath or sample:
             from app.tools.ocr_tool import run_ocr_tool
             from app.tools.pipeline import DispatcherOcrEngine
 
             ocr = await run_ocr_tool(
-                DispatcherOcrEngine(self._dispatcher), filepath=filepath, pageno=job.get("pageno") or "-1",
-                tenant_id=tenant_id,
+                DispatcherOcrEngine(self._dispatcher), pageno=job.get("pageno") or "-1", tenant_id=tenant_id,
+                **({"file_bytes": sample, "filename": job.get("sample_name")} if sample else {"filepath": filepath}),
             )
             if ocr.get("status") == "FAILED":
                 return failed(f"OCR failed: {ocr.get('error')}")
