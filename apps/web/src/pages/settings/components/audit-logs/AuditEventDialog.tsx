@@ -92,8 +92,40 @@ export default function AuditEventDialog({
   const r = run.data
   const steps = r ? customerSteps(r.stepList) : []
   const hasEvidence = steps.some((s) => s.evidence || s.errorMessage)
-  const credits = r?.credits ?? 0
+  const stepCount = steps.length
   const target = targetLabel(row)
+  // A run on sample data (Agent Builder test set or Try it) has no ticket: say so instead of a blank.
+  const correlation = detail.data?.correlationId ?? ''
+  const testKind = correlation.startsWith('eval-')
+    ? 'evaluation'
+    : correlation.startsWith('try-')
+      ? 'try'
+      : r?.triggerType === 'test'
+        ? 'test'
+        : null
+  const testLabel =
+    testKind === 'evaluation'
+      ? t`Test set run`
+      : testKind === 'try'
+        ? t`Try it run`
+        : t`Test run`
+  const tokenCount = r
+    ? ((r.inputTokens ?? 0) + (r.outputTokens ?? 0)).toLocaleString()
+    : ''
+  const triggerLabels: Record<string, string> = {
+    api: t`API`,
+    schedule: t`Schedule`,
+    user: t`A person`,
+    workflow: t`Workflow step`,
+  }
+  const startedBy = r
+    ? testKind
+      ? testLabel
+      : (readable(r.startedBy) ??
+        triggerLabels[r.triggerType ?? ''] ??
+        r.triggerType ??
+        undefined)
+    : undefined
   const ticket = ticketLink(row, detail.data?.context)
   const isAgent = row.actorType === 'agent' || Boolean(row.agent)
   const position = index! + 1
@@ -182,21 +214,10 @@ export default function AuditEventDialog({
               <span>
                 {formatDatetime(row.createdAt, 'DD-MMM-YYYY hh:mm A')}
               </span>
-              {r?.durationMs != null ? (
-                <>
-                  <span>&middot;</span>
-                  <span>{formatDuration(r.durationMs)}</span>
-                </>
-              ) : null}
-              {r?.credits != null ? (
-                <>
-                  <span>&middot;</span>
-                  <span>
-                    {r.credits === 0
-                      ? t`No credit charged`
-                      : t`${credits} credit(s)`}
-                  </span>
-                </>
+              {testKind ? (
+                <span className='rounded-full bg-orange-3 px-2 py-0.5 text-12 font-medium text-orange-11'>
+                  {testLabel}
+                </span>
               ) : null}
             </div>
           </div>
@@ -232,7 +253,7 @@ export default function AuditEventDialog({
 
         {/* body */}
         <div className='min-h-0 flex-1 overflow-y-auto bg-gray-1 px-6 py-5'>
-          {detail.isLoading ? (
+          {detail.isLoading || (row.runId && run.isLoading) ? (
             <div className='py-10 text-center text-13 text-gray-9'>
               {t`Loading…`}
             </div>
@@ -240,120 +261,169 @@ export default function AuditEventDialog({
             <div className='py-10 text-center text-13 text-red-11'>
               {t`This entry could not be loaded.`}
             </div>
+          ) : r ? (
+            <div className='flex flex-col gap-4'>
+              {/* the run at a glance */}
+              <div className='grid grid-cols-2 gap-3 md:grid-cols-4'>
+                <Stat label={t`Result`}>
+                  <ResultChip result={row.result} tone={tone} />
+                </Stat>
+                <Stat
+                  label={row.targetType === 'file' ? t`File` : t`Ticket`}
+                  sub={
+                    !target && testKind
+                      ? t`Test on sample data, no ticket`
+                      : (row.place ?? undefined)
+                  }
+                >
+                  {target && ticket ? (
+                    <button
+                      className='truncate font-semibold text-primary-11 hover:underline'
+                      type='button'
+                      onClick={openTicket}
+                    >
+                      {target}
+                    </button>
+                  ) : (
+                    <span className='truncate'>
+                      {target ?? (testKind ? testLabel : '-')}
+                    </span>
+                  )}
+                </Stat>
+                <Stat
+                  label={t`Time taken`}
+                  sub={
+                    steps.length > 0
+                      ? steps.length === 1
+                        ? t`1 step`
+                        : t`${stepCount} steps`
+                      : undefined
+                  }
+                >
+                  {formatDuration(r.durationMs) || '-'}
+                </Stat>
+                <Stat
+                  label={t`Credits used`}
+                  sub={tokenCount ? t`${tokenCount} AI tokens` : undefined}
+                >
+                  {r.credits == null
+                    ? '-'
+                    : r.credits === 0
+                      ? t`None`
+                      : r.credits.toLocaleString()}
+                </Stat>
+              </div>
+
+              {r.outcomeReason ? (
+                <div
+                  className={cn(
+                    'rounded-xl border-l-4 px-4 py-3 text-14',
+                    r.outcome === 'failed'
+                      ? 'border-red-9 bg-red-2 text-gray-13'
+                      : 'border-orange-9 bg-orange-2 text-gray-13',
+                  )}
+                >
+                  <div className='font-semibold'>
+                    {r.outcome === 'failed'
+                      ? t`Why it stopped`
+                      : t`Why it was sent for review`}
+                  </div>
+                  <div>{r.outcomeReason}</div>
+                </div>
+              ) : null}
+
+              <div className='grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]'>
+                <Card>
+                  <div className='mb-4 flex items-baseline gap-2'>
+                    <h4 className='text-15 font-semibold text-gray-13'>
+                      {t`What the agent did`}
+                    </h4>
+                    {hasEvidence ? (
+                      <span className='text-12 text-gray-9'>
+                        {t`click a step to see the details`}
+                      </span>
+                    ) : null}
+                  </div>
+                  {steps.length > 0 ? (
+                    <ol className='flex flex-col'>
+                      {steps.map((s, i) => (
+                        <StepRow
+                          key={`${s.seq}-${s.name}`}
+                          last={i === steps.length - 1}
+                          step={s}
+                        />
+                      ))}
+                    </ol>
+                  ) : (
+                    <div className='text-13 text-gray-9'>
+                      {t`The steps of this run were not recorded, or are older than the live period.`}
+                    </div>
+                  )}
+                  {changes.length > 0 ? (
+                    <section className='mt-5'>
+                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
+                        {t`What changed`}
+                      </h4>
+                      <Changes changes={changes} />
+                    </section>
+                  ) : null}
+                </Card>
+
+                <Card title={t`Details`}>
+                  <KeyValues
+                    narrow
+                    rows={[
+                      [t`Agent`, row.agent ?? r.agent],
+                      [t`Version`, r.agentVersion ?? undefined],
+                      [
+                        placeLabels[row.placeType ?? ''] ?? t`In`,
+                        auditPlace(row) ? (
+                          <AuditPlace event={row} key='p' />
+                        ) : (
+                          (row.place ?? undefined)
+                        ),
+                      ],
+                      [t`Started by`, startedBy],
+                      [t`Tokens`, tokenText(r) || undefined],
+                      [
+                        t`Severity`,
+                        row.severity !== 'info' ? (
+                          <Badge
+                            color={SEVERITY_BADGE[row.severity] ?? 'gray'}
+                            key='s'
+                            label={severityLabels[row.severity] ?? row.severity}
+                          />
+                        ) : undefined,
+                      ],
+                    ]}
+                  />
+                </Card>
+              </div>
+            </div>
           ) : (
             <div className='grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]'>
               <Card>
-                <div className='flex flex-col gap-5'>
-                  {r?.outcomeReason ? (
-                    <div
-                      className={cn(
-                        'rounded-lg border-l-4 px-4 py-3 text-14',
-                        r.outcome === 'failed'
-                          ? 'border-red-9 bg-red-2 text-gray-13'
-                          : 'border-orange-9 bg-orange-2 text-gray-13',
-                      )}
-                    >
-                      <div className='font-semibold'>
-                        {r.outcome === 'failed'
-                          ? t`Why it stopped`
-                          : t`Why it was sent for review`}
-                      </div>
-                      <div>{r.outcomeReason}</div>
-                    </div>
-                  ) : null}
-
-                  {steps.length > 0 ? (
-                    <section>
-                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
-                        {t`Steps`}
-                        {hasEvidence ? (
-                          <span className='ml-2 text-13 font-normal text-gray-9'>
-                            {t`click a step to see the evidence`}
-                          </span>
-                        ) : null}
-                      </h4>
-                      <div className='flex flex-col gap-2'>
-                        {steps.map((s, i) => (
-                          <StepRow
-                            key={`${s.seq}-${s.name}`}
-                            last={i === steps.length - 1}
-                            step={s}
-                          />
-                        ))}
-                      </div>
-                    </section>
-                  ) : changes.length > 0 ? (
-                    <section>
-                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
-                        {t`What changed`}
-                      </h4>
-                      <Changes changes={changes} />
-                    </section>
-                  ) : createdOrDeleted && !row.runId ? (
-                    <p className='text-15 leading-relaxed text-gray-13'>
-                      {createdOrDeletedSentence}
-                    </p>
-                  ) : (
-                    <div className='text-13 text-gray-9'>
-                      {row.runId
-                        ? t`The steps of this run were not recorded, or are older than the live period.`
-                        : t`No more details were recorded for this entry.`}
-                    </div>
-                  )}
-
-                  {steps.length > 0 && changes.length > 0 ? (
-                    <section>
-                      <h4 className='mb-3 text-15 font-semibold text-gray-13'>
-                        {t`What changed`}
-                      </h4>
-                      <Changes changes={changes} />
-                    </section>
-                  ) : null}
-                </div>
+                {changes.length > 0 ? (
+                  <section>
+                    <h4 className='mb-3 text-15 font-semibold text-gray-13'>
+                      {t`What changed`}
+                    </h4>
+                    <Changes changes={changes} />
+                  </section>
+                ) : createdOrDeleted && !row.runId ? (
+                  <p className='text-15 leading-relaxed text-gray-13'>
+                    {createdOrDeletedSentence}
+                  </p>
+                ) : (
+                  <div className='text-13 text-gray-9'>
+                    {row.runId
+                      ? t`The steps of this run were not recorded, or are older than the live period.`
+                      : t`No more details were recorded for this entry.`}
+                  </div>
+                )}
               </Card>
 
               <div className='flex flex-col gap-5'>
-                {r ? (
-                  <Card title={t`Result`}>
-                    <KeyValues
-                      rows={[
-                        [
-                          row.targetType === 'file' ? t`File` : t`Ticket`,
-                          target && ticket ? (
-                            <button
-                              className='font-semibold text-primary-11 hover:underline'
-                              type='button'
-                              onClick={openTicket}
-                            >
-                              {target}
-                            </button>
-                          ) : (
-                            target
-                          ),
-                        ],
-                        [
-                          t`Decision`,
-                          <ResultChip
-                            key='d'
-                            result={row.result}
-                            tone={tone}
-                          />,
-                        ],
-                        [t`Started by`, readable(r.startedBy)],
-                        [
-                          t`Time taken`,
-                          formatDuration(r.durationMs) || undefined,
-                        ],
-                        [t`Tokens`, tokenText(r) || undefined],
-                        [
-                          t`Credits`,
-                          r.credits != null ? String(r.credits) : undefined,
-                        ],
-                      ]}
-                    />
-                  </Card>
-                ) : null}
-
                 <Card title={t`Event`}>
                   <KeyValues
                     rows={[
@@ -575,11 +645,22 @@ const TONE_BADGE: Record<Tone, BadgeColor> = {
   warn: 'orange',
 }
 
-function KeyValues({ rows }: { rows: Array<[string, React.ReactNode]> }) {
+function KeyValues({
+  narrow,
+  rows,
+}: {
+  narrow?: boolean
+  rows: Array<[string, React.ReactNode]>
+}) {
   const shown = rows.filter(([, v]) => v != null && v !== '')
   if (shown.length === 0) return <div className='text-13 text-gray-9'>-</div>
   return (
-    <dl className='grid grid-cols-[130px_1fr] gap-x-4 gap-y-3 text-14'>
+    <dl
+      className={cn(
+        'grid gap-x-4 gap-y-3 text-14',
+        narrow ? 'grid-cols-[84px_1fr]' : 'grid-cols-[130px_1fr]',
+      )}
+    >
       {shown.map(([k, v]) => (
         <div className='contents' key={k}>
           <dt className='text-gray-10'>{k}</dt>
@@ -587,6 +668,29 @@ function KeyValues({ rows }: { rows: Array<[string, React.ReactNode]> }) {
         </div>
       ))}
     </dl>
+  )
+}
+
+/** One figure of the run at a glance: a small label, the value, and a line under it. */
+function Stat({
+  children,
+  label,
+  sub,
+}: {
+  children: React.ReactNode
+  label: string
+  sub?: string
+}) {
+  return (
+    <div className='flex min-w-0 flex-col gap-1 rounded-xl border border-gray-3 bg-surface px-4 py-3'>
+      <span className='text-12 font-medium tracking-wide text-gray-10 uppercase'>
+        {label}
+      </span>
+      <span className='flex min-w-0 items-center text-17 font-semibold text-gray-13 tabular-nums'>
+        {children}
+      </span>
+      {sub ? <span className='truncate text-12 text-gray-9'>{sub}</span> : null}
+    </div>
   )
 }
 
@@ -606,39 +710,64 @@ function StepRow({ last, step }: { last: boolean; step: CustomerStep }) {
   const canOpen = evidence.length > 0 || Boolean(step.errorMessage)
   const flagged = step.status === 'review' || step.status === 'failed'
   return (
-    <div className='relative flex gap-3'>
+    <li className='relative flex gap-3 pb-3 last:pb-0'>
       {last ? null : (
-        <span className='absolute top-8 bottom-[-8px] left-[13px] border-l border-dashed border-gray-5' />
+        <span className='absolute top-9 bottom-0 left-[15px] w-px bg-gray-4' />
       )}
       <span
         className={cn(
-          'mt-2 grid h-7 w-7 shrink-0 place-items-center rounded-full',
+          'mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full',
           look.cls,
         )}
       >
-        <Icon icon={look.icon} width={14} />
+        <Icon icon={look.icon} width={15} />
       </span>
       <div
         role={canOpen ? 'button' : undefined}
+        tabIndex={canOpen ? 0 : undefined}
         className={cn(
-          'min-w-0 flex-1 rounded-lg border px-3 py-2.5',
+          'min-w-0 flex-1 rounded-lg border px-3 py-2',
           flagged
             ? step.status === 'failed'
               ? 'border-red-5 bg-red-1'
               : 'border-orange-5 bg-orange-1'
-            : 'border-transparent bg-gray-2',
-          canOpen && 'cursor-pointer hover:border-gray-5',
+            : 'border-transparent',
+          canOpen && 'cursor-pointer hover:bg-gray-2',
         )}
         onClick={() => canOpen && setOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (canOpen && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault()
+            setOpen((v) => !v)
+          }
+        }}
       >
         <div className='flex items-baseline gap-2'>
-          <span className='font-medium text-gray-13'>{step.name}</span>
+          <span className='text-14 font-medium text-gray-13'>{step.name}</span>
+          {canOpen ? (
+            <Icon
+              className='shrink-0 self-center text-gray-8'
+              icon={open ? 'lucide:chevron-up' : 'lucide:chevron-down'}
+              width={14}
+            />
+          ) : null}
           <span className='ml-auto shrink-0 text-12 text-gray-9 tabular-nums'>
             {formatDuration(step.durationMs)}
           </span>
         </div>
         {step.summary ? (
-          <div className='text-13 text-gray-10'>{step.summary}</div>
+          <div
+            className={cn(
+              'mt-0.5 text-13',
+              flagged
+                ? step.status === 'failed'
+                  ? 'text-red-11'
+                  : 'text-orange-11'
+                : 'text-gray-10',
+            )}
+          >
+            {step.summary}
+          </div>
         ) : null}
         {open ? (
           <div className='mt-2 border-t border-gray-3 pt-2 text-12'>
@@ -649,8 +778,21 @@ function StepRow({ last, step }: { last: boolean; step: CustomerStep }) {
               <dl className='grid grid-cols-[160px_1fr] gap-x-3 gap-y-1'>
                 {evidence.map(([k, v]) => (
                   <div className='contents' key={k}>
-                    <dt className='text-gray-10'>{k.replace(/_/g, ' ')}</dt>
-                    <dd className='break-words text-gray-13'>{show(v)}</dd>
+                    <dt className='text-gray-10 first-letter:uppercase'>
+                      {k.replace(/_/g, ' ')}
+                    </dt>
+                    <dd className='break-words text-gray-13'>
+                      {Array.isArray(v) &&
+                      v.every((x) => typeof x === 'string') ? (
+                        <ul className='list-disc pl-4'>
+                          {v.map((x, i) => (
+                            <li key={i}>{x}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        show(v)
+                      )}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -658,6 +800,6 @@ function StepRow({ last, step }: { last: boolean; step: CustomerStep }) {
           </div>
         ) : null}
       </div>
-    </div>
+    </li>
   )
 }

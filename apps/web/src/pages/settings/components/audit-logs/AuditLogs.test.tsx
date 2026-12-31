@@ -295,7 +295,11 @@ describe('auditLabels', () => {
       step('Tool: lookup_price_list'),
     ])
     expect(steps.map((s) => [s.name, s.status, s.summary])).toEqual([
-      ['Checked the attachments', 'done', 'Worked on the 3rd try'],
+      [
+        'Checked the attachments',
+        'done',
+        'Did not work at first, worked on the 3rd try',
+      ],
       ['Read the email', 'done', null],
       ['Found the headings', 'done', null],
       ['Looked up the price list', 'done', null],

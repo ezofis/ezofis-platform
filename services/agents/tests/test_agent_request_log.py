@@ -230,7 +230,65 @@ def test_builder_steps_get_a_plain_summary():
 
     summary = Repo._audit_step_summary
     assert summary("tool_call", {"ok": False, "error": "TimeoutError: tool timed out after 30s"}) == "Did not answer in time"
-    assert summary("tool_call", {"ok": True, "documents": [{}, {}, {}], "status": "ok"}) == "3 documents"
-    assert summary("tool_call", {"ok": True, "attachments": [{}]}) == "1 attachment"
+    assert summary("tool_call", {"ok": True, "documents": [{}, {}, {}], "status": "ok"}) == "3 documents found"
+    assert summary("tool_call", {"ok": True, "attachments": [{}]}) == "1 attachment found"
+    assert summary("tool_call", {"ok": True, "tickets": []}) == "No tickets found"
+    assert summary("tool_call", {"ok": True, "found": False}) == "Nothing matching was found"
     assert summary("tool_call", {"ok": True, "page_count": 2}) == "2 pages"
     assert summary("model_call", {"text": "x"}) is None
+
+
+def test_builder_answer_check_and_fix_say_what_was_found():
+    from app.agent_builder.store.repo import AgentBuilderRepository as Repo
+
+    view = Repo._audit_step_view
+    bad = {"accepted": False, "issues": [{"id": "total", "severity": "error", "message": "Total does not match the lines"}]}
+    assert view("validator", "", bad) == (
+        "1 problem found: Total does not match the lines", "review", {"problems": ["Total does not match the lines"]})
+    assert view("validator", "", {"accepted": True, "issues": []}) == ("All checks passed", "done", None)
+    warn = {"accepted": True, "issues": [{"severity": "warn", "message": "Due date is a Sunday"}]}
+    assert view("validator", "", warn)[0] == "Passed, with 1 warning: Due date is a Sunday"
+    assert view("repair", "", {"errors": [{"message": "Total does not match the lines"}]})[0] == \
+        "Sent back to fix: Total does not match the lines"
+    assert view("tool_call", "submit_output", {"ok": False, "errors": [{"message": "PO number missing"}]})[:2] == \
+        ("1 problem in this answer: PO number missing", "review")
+    assert view("tool_call", "submit_output", {"ok": True}) == ("Answer accepted", "done", None)
+
+
+def test_builder_searches_say_what_they_looked_for_and_found():
+    from app.agent_builder.store.repo import AgentBuilderRepository as Repo
+
+    view = Repo._audit_step_view
+    asked = {"name": "search_tickets", "arguments": {"source": "Invoices", "match": {"Invoice Number": "INV-1043"}}}
+    two = {"ok": True, "found": True, "count": 2, "more": False,
+           "tickets": [{"ticket": "REQ-12", "status": "Approved"}, {"ticket": "REQ-18"}]}
+    assert view("tool_call", "search_tickets", two, asked) == (
+        "2 earlier tickets have Invoice Number INV-1043: REQ-12, REQ-18", "done",
+        {"tickets": ["REQ-12 (Approved)", "REQ-18"]})
+    none = {"ok": True, "found": False, "count": 0, "tickets": []}
+    assert view("tool_call", "search_tickets", none, asked)[0] == "No earlier ticket has Invoice Number INV-1043"
+    test = {"ok": True, "found": False, "tickets": [], "note": "This run is not part of a ticket"}
+    assert view("tool_call", "search_tickets", test, asked)[0].startswith("A test run has no ticket")
+
+    po = {"name": "find_record", "arguments": {"source": "PO Master", "match": {"PO Number": "90004", "Vendor": "ACME"}}}
+    hit = {"ok": True, "found": True, "records": [{"record_id": 7, "PO Number": "90004", "Amount": 1200}]}
+    assert view("tool_call", "find_record", hit, po) == (
+        "Found PO Number 90004 and Vendor ACME in PO Master", "done", {"entry": ["PO Number: 90004", "Amount: 1200"]})
+    miss = {"ok": True, "found": False, "records": []}
+    assert view("tool_call", "find_record", miss, po)[0] == "No entry with PO Number 90004 and Vendor ACME in PO Master"
+    # a failed search keeps the error line
+    assert view("tool_call", "find_record", {"ok": False, "error": "unknown source"}, po)[:2] == ("unknown source", "failed")
+
+
+def test_builder_test_runs_are_named_as_tests():
+    from app.agent_builder.store.repo import AgentBuilderRepository as Repo
+
+    assert Repo._audit_test({"correlation_id": "eval-123"}) == "evaluation"
+    assert Repo._audit_test({"correlation_id": "try-1"}) == "try"
+    assert Repo._audit_test({"input_refs": '{"source": {"kind": "test", "node": "x"}}'}) == "test"
+    assert Repo._audit_test({"correlation_id": "4400", "workflow_id": "w"}) is None
+    assert Repo._audit_trigger({"correlation_id": "eval-1", "workflow_id": "w"}) == "test"
+    assert Repo._audit_title("AP Invoice", "finished", False, None, "evaluation") == "AP Invoice answered a test case"
+    assert Repo._audit_title("AP Invoice", "review", False, None, "try") == "AP Invoice Try it run sent for review"
+    assert Repo._audit_title("AP Invoice", "finished", True, "REQ-9", None) == "AP Invoice finished ticket REQ-9"
+    assert Repo._audit_title("AP Invoice", "failed", True, None, None) == "AP Invoice failed on a ticket"

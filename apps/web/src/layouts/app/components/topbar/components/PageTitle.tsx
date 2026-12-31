@@ -219,6 +219,19 @@ const PageTitle = () => {
       )
     }
 
+    // Live Monitoring opens from a Settings card: "Settings > Live Monitoring", Settings goes back.
+    if (routeId === '/_app/monitoring') {
+      return (
+        <SettingsBreadcrumbs
+          items={[
+            { key: 'settings', label: 'Settings' },
+            { label: t`Live Monitoring` },
+          ]}
+          onNavigate={() => void navigate({ to: '/settings' })}
+        />
+      )
+    }
+
     if (isReportDetailRoute && reportDetail?.name) {
       return (
         <SettingsBreadcrumbs
