@@ -29,6 +29,7 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
     private readonly IAgentJobClient? _agentJobClient;
     private readonly IWorkflowFtpStepJobClient? _ftpStepJobClient;
     private readonly IWorkflowPromptAgentStepJobClient? _promptAgentJobClient;
+    private readonly IWorkflowClassificationStepJobClient? _classificationJobClient;
     private readonly IApAgentJobProgressService _apAgentJobProgress;
     private readonly IQuanticsFormSyncJobClient _quanticsFormSync;
     private readonly IWorkflowEndSyncService _endSync;
@@ -70,11 +71,13 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         IWorkflowFormCompletionGate? formCompletionGate = null,
         IWorkflowFtpStepJobClient? ftpStepJobClient = null,
         IWorkflowPromptAgentStepJobClient? promptAgentJobClient = null,
+        IWorkflowClassificationStepJobClient? classificationJobClient = null,
         IWorkflowRequestRenumberService? renumber = null)
     {
         _renumber = renumber;
         _ftpStepJobClient = ftpStepJobClient;
         _promptAgentJobClient = promptAgentJobClient;
+        _classificationJobClient = classificationJobClient;
         _formCompletionGate = formCompletionGate;
         _formJsons = formJsons;
         _attachmentPdfConversion = attachmentPdfConversion;
@@ -611,6 +614,8 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
                     ? await TryEnqueueFtpStepAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken)
                     : WorkflowPromptAgentStep.IsPromptAgentStep(nextDefinitionStep)
                         ? await TryEnqueuePromptAgentStepAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken)
+                    : WorkflowClassificationStep.IsClassificationStep(nextDefinitionStep)
+                        ? await TryEnqueueClassificationStepAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken)
                     : await TryEnqueueFtlAgentAsync(instance, workflow, nextDefinitionStep, userId, formId, cancellationToken);
         }
 
@@ -864,6 +869,35 @@ public sealed class MoveToNextStepCommandHandler : IRequestHandler<MoveToNextSte
         {
             _logger.LogError(
                 ex, "Prompt agent enqueue failed for instance {InstanceId} activity {ActivityId}. The ticket was already moved.",
+                instance.Id, activityId);
+            return null;
+        }
+    }
+
+    /// <summary>Queues the run when the ticket arrives on a Classification step (stage type DOCUMENT_CLASSIFICATION).</summary>
+    private async Task<string?> TryEnqueueClassificationStepAsync(
+        WorkflowInstance instance,
+        Domain.Entities.Workflow workflow,
+        WorkflowStep nextStep,
+        Guid userId,
+        string? formId,
+        CancellationToken cancellationToken)
+    {
+        if (_classificationJobClient == null)
+            return null;
+
+        var activityId = AgentStepDetector.ActivityIdOf(nextStep);
+        try
+        {
+            return await _classificationJobClient.EnqueueAsync(
+                new WorkflowClassificationStepJobArgs(
+                    instance.TenantId, userId, instance.WorkflowId, instance.Id, activityId, formId ?? workflow.FormId),
+                cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex, "Classification enqueue failed for instance {InstanceId} activity {ActivityId}. The ticket was already moved.",
                 instance.Id, activityId);
             return null;
         }

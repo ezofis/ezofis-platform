@@ -23,6 +23,7 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
     private readonly IAgentJobClient? _agentJobClient;
     private readonly IWorkflowFtpStepJobClient? _ftpStepJobClient;
     private readonly IWorkflowPromptAgentStepJobClient? _promptAgentJobClient;
+    private readonly IWorkflowClassificationStepJobClient? _classificationJobClient;
     private readonly SaaSApp.SharedKernel.Billing.ICreditGate? _creditGate;
     private readonly IApAgentPythonPipelineService _apAgentPythonPipeline;
     private readonly IApAgentJobProgressService _apAgentJobProgress;
@@ -66,11 +67,13 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
         IFormJsonStorageService? formJsons = null,
         IWorkflowFtpStepJobClient? ftpStepJobClient = null,
         IWorkflowPromptAgentStepJobClient? promptAgentJobClient = null,
+        IWorkflowClassificationStepJobClient? classificationJobClient = null,
         IWorkflowRequestRenumberService? renumber = null)
     {
         _renumber = renumber;
         _ftpStepJobClient = ftpStepJobClient;
         _promptAgentJobClient = promptAgentJobClient;
+        _classificationJobClient = classificationJobClient;
         _workflowJson = workflowJson;
         _instanceForms = instanceForms;
         _formJsons = formJsons;
@@ -516,6 +519,29 @@ public sealed class StartWorkflowCommandHandler : IRequestHandler<StartWorkflowC
                     catch (Exception ex)
                     {
                         _logger.LogError(ex, "Prompt agent enqueue failed for first step of instance {InstanceId}.", instance.Id);
+                    }
+                }
+            }
+
+            // Classification step right after the start (a mail or a user entry form): queue its run now, as move-next does.
+            if (_classificationJobClient != null && apAgentJobId == null && dedicatedApAgent == null)
+            {
+                var currentStepId = instance.StepInstances
+                    .FirstOrDefault(s => s.Id == instance.CurrentStepInstanceId)?.WorkflowStepId;
+                if (orderedSteps.FirstOrDefault(s => s.Id == currentStepId) is { } classificationStep
+                    && WorkflowClassificationStep.IsClassificationStep(classificationStep))
+                {
+                    try
+                    {
+                        await _classificationJobClient.EnqueueAsync(
+                            new WorkflowClassificationStepJobArgs(
+                                tenantId, userId, request.WorkflowId, instance.Id,
+                                AgentStepDetector.ActivityIdOf(classificationStep), workflow.FormId),
+                            cancellationToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Classification enqueue failed for first step of instance {InstanceId}.", instance.Id);
                     }
                 }
             }

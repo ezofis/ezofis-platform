@@ -264,6 +264,14 @@ public static class WorkflowInfrastructureServiceCollectionExtensions
         services.AddScoped<IWorkflowPromptAgentStepService, WorkflowPromptAgentStepService>();
         services.AddScoped<IWorkflowPromptAgentStepJobClient, WorkflowPromptAgentStepJobClient>();
         services.AddScoped<RunWorkflowPromptAgentStepJob>();
+        services.AddHttpClient(nameof(DocumentClassifier), client =>
+        {
+            client.Timeout = TimeSpan.FromMinutes(5); // includes the file's OCR
+        });
+        services.AddScoped<IDocumentClassifier, DocumentClassifier>();
+        services.AddScoped<IWorkflowClassificationStepService, WorkflowClassificationStepService>();
+        services.AddScoped<IWorkflowClassificationStepJobClient, WorkflowClassificationStepJobClient>();
+        services.AddScoped<RunWorkflowClassificationStepJob>();
         services.AddHttpClient(nameof(QuanticsFormSyncService), client =>
         {
             client.Timeout = Timeout.InfiniteTimeSpan;
