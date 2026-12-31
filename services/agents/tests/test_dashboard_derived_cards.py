@@ -67,3 +67,15 @@ def test_a_long_card_name_is_not_cut_before_it_is_calculated():
     [card] = _normalize_kpis([{"name": name, "agg": "count"}], ["EmployeeID"])
     assert card["label"] == name
     assert _hydrate_kpi_spec(ROWS, card, date(2026, 12, 31))["value"] == 2
+
+
+def test_date_cards_use_the_date_the_designer_named():
+    rows = [
+        {"PODate": "2026-05-20", "InvoiceDate": "2026-12-27"},
+        {"PODate": "2026-05-20", "InvoiceDate": "2026-05-02"},
+    ]
+    month = {"label": "Documents dated this month", "agg": "count", "data_field": "InvoiceDate", "columns": {}}
+    newest = {"label": "Newest document date", "data_field": "InvoiceDate"}
+
+    assert _hydrate_kpi_spec(rows, month, date(2026, 12, 30))["value"] == 1
+    assert _hydrate_kpi_spec(rows, newest, date(2026, 12, 30))["value"] == "2026-12-27"

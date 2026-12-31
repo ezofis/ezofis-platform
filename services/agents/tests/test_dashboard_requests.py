@@ -133,3 +133,24 @@ async def test_no_requests_yet_still_renders():
 
     assert out["dashboard_result"]["data"]["kpis"]["total_requests"]["value"] == 0
     assert out["html"]
+
+
+class _Pool:
+    """Records the query. A uuid printed as text is lower case, so the id must be compared as a uuid."""
+
+    async def fetchval(self, *_):
+        return True
+
+    async def fetch(self, sql, *args):
+        self.sql, self.args = sql, args
+        return []
+
+
+@pytest.mark.asyncio
+async def test_requests_are_matched_on_the_tenant_id_as_a_uuid():
+    pool = _Pool()
+
+    await requests_source.fetch_requests(pool, tenant_id=WORKFLOW_ID.upper(), suffix="9b128331")
+
+    assert "i.tenant_id = $1::uuid" in pool.sql
+    assert pool.args == (WORKFLOW_ID.upper(),)
