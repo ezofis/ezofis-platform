@@ -873,8 +873,14 @@ def render_dashboard_html(
         <label for="fStatus">Status:</label>
         <select id="fStatus" onchange="window.ezDash && window.ezDash.statusChange(this.value)">{static_status_opts}</select>
       </div>""")
+    shown_labels: set[str] = set()
     for f in filters:
         f_label = f.get("label") or str(f.get("field") or f.get("field_concept") or f.get("id") or "Filter").replace("_", " ").title()
+        # A plan can name one column twice ("employee", "Employee"): show it once.
+        label_key = "".join(ch for ch in str(f_label).lower() if ch.isalnum())
+        if label_key in shown_labels:
+            continue
+        shown_labels.add(label_key)
         f_id = f.get("id") or f.get("field") or f.get("field_concept") or f_label.lower().replace(" ", "_").replace("/", "_")
         f_field = f.get("field") or f.get("field_concept") or f.get("id") or f_id
         if any(t in str(f_id).lower() for t in ["time", "date", "period"]):
@@ -1406,6 +1412,27 @@ const columnOf = w => {{ const c = w.columns || {{}}; return c.value || c.amount
 function derivedKPI(d, rows) {{
   const texts = rows.map(r => String(getRowVal(r, d.column) || '').trim()).filter(Boolean);
   if (d.kind === 'per') return texts.length ? fmtKpi(texts.length / new Set(texts).size) : '—';
+  if (d.kind === 'format') {{
+    if (!texts.length) return '—';
+    const matching = texts.filter(t => d.parts.some(p => t.toLowerCase().includes(p))).length;
+    const count = d.negate ? texts.length - matching : matching;
+    return d.percent ? fmtKpi(Math.round(count / texts.length * 1000) / 10) + '%' : fmtKpi(count);
+  }}
+  if (d.kind === 'peak') {{
+    if (!texts.length) return '—';
+    const seen = {{}};
+    texts.forEach(t => seen[t] = (seen[t] || 0) + 1);
+    return fmtKpi(Math.max(...Object.values(seen)));
+  }}
+  if (d.kind === 'kinds') return texts.length ? fmtKpi(new Set(texts.map(t => t.toLowerCase())).size) : '—';
+  if (d.kind === 'most') {{
+    if (!texts.length) return '—';
+    const tally = {{}};
+    texts.forEach(t => tally[t] = (tally[t] || 0) + 1);
+    const high = Math.max(...Object.values(tally));
+    const leaders = Object.keys(tally).filter(t => tally[t] === high).sort();
+    return (leaders.length === 1 ? leaders[0] : leaders.length + ' tied') + ' (' + high + ')';
+  }}
   if (d.kind === 'share') {{
     if (!texts.length) return '—';
     const counts = {{}};

@@ -923,8 +923,9 @@ def _normalize_kpis(items: Any, columns: list[str]) -> list[dict[str, Any]]:
         seen.add(widget_id)
         item = {
             "id": widget_id,
-            "label": label[:40],
-            "title": label[:40],
+            # Cards are worked out from their name, so it is not cut mid-word.
+            "label": label[:60],
+            "title": label[:60],
             "description": _text_description(raw, _fallback_kpi_description(label, agg, cols)),
             "type": agg,
             "agg": agg,
@@ -1029,8 +1030,8 @@ def propose_generic(
             agg = req_kpi.get("aggregation", "count")
             kpis.append({
                 "id": _slug(rname, f"kpi_{len(kpis)+1}"),
-                "label": rname[:40],
-                "title": rname[:40],
+                "label": rname[:60],
+                "title": rname[:60],
                 "description": f"Measures {rname}.",
                 "type": agg,
                 "agg": agg,
@@ -1317,8 +1318,8 @@ async def propose_dashboard(
             kpi_id = re.sub(r"[^a-z0-9]+", "_", r_name.lower()).strip("_") or "kpi"
             kpis_from_prompt.append({
                 "id": kpi_id,
-                "label": r_name[:40],
-                "title": r_name[:40],
+                "label": r_name[:60],
+                "title": r_name[:60],
                 "description": f"Measures {r_name}",
                 "type": rk.get("aggregation") or "count",
                 "agg": rk.get("aggregation") or "count",

@@ -10,20 +10,15 @@ import {
 } from '@/api/v6/promptAgentPrompts'
 import Button from '@/components/base/button/Button'
 import showToast from '@/components/base/toast/showToast'
+import type { PromptAgentSettings } from '../../utils/promptAgentNode'
 import { estimateTokens } from '../../utils/agentDraftModel'
 import useStepAiOverride from '../ask-ai/stepAiOverride'
 import PanelCard from '../panel-shell/PanelCard'
 import StepTag from '../panel-shell/StepTag'
 import AgentLongText from './common/AgentLongText'
 import AgentTextDiff from './common/AgentTextDiff'
-
-/** Read in the browser; every other type is read by the server (Word, PDF, images with OCR). */
-const PLAIN_TEXT = /\.(txt|md|markdown|mdc|json|csv|xml|ya?ml|prompt)$/i
-const ACCEPT =
-  '.txt,.md,.markdown,.json,.csv,.xml,.yaml,.yml,.docx,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp'
-
-const messageOf = (error: unknown, fallback: string) =>
-  error instanceof Error && error.message ? error.message : fallback
+import PromptAgentOlderPromptNote from './PromptAgentOlderPromptNote'
+import { ACCEPT, messageOf, PLAIN_TEXT } from './promptAgentPromptFile'
 
 /**
  * The prompt of a Prompt agent step, laid out like the Agent Builder's
@@ -34,12 +29,17 @@ export default function PromptAgentPromptCard({
   nodeId,
   step,
   workflowId,
+  onMove,
 }: {
   /** The step's node id: the panel's EZOFIS AI box rewrites this prompt. */
   nodeId: string
   step: PromptAgentStep
   /** The saved workflow's id; null while the workflow is new. */
   workflowId: string | null
+  /** The prompt and its answer format, to keep on the step from now on. */
+  onMove: (
+    own: Pick<PromptAgentSettings, 'format' | 'model' | 'prompt'>,
+  ) => void
 }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
@@ -300,6 +300,13 @@ export default function PromptAgentPromptCard({
           />
         </div>
       </PanelCard>
+      <PromptAgentOlderPromptNote
+        model={promptQuery.data?.model ?? null}
+        prompt={draft}
+        step={step}
+        workflowId={workflowId}
+        onMove={onMove}
+      />
     </div>
   )
 }

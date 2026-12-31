@@ -7,14 +7,20 @@ namespace SaaSApp.Workflow.Application.Workflows;
 /// Reads a Prompt agent block's settings from the workflow designer JSON: <c>settings.promptAgent.step</c>
 /// (<c>classification</c> / <c>ocr_to_json</c>), <c>settings.promptAgent.routes</c> (<c>[{ "when": "INVOICE", "to": blockId }]</c>)
 /// and <c>settings.promptAgent.form</c> (answer -> form fields, the Agent node's <see cref="AgentNodeForm"/> shape).
+/// A step that keeps its own prompt also has <c>prompt</c>, <c>model</c> and <c>format</c> (the answer format, see
+/// <c>services/agents/app/agents/prompt_format.py</c>); it then has no <c>step</c>. Being in the workflow JSON, they are copied with it.
 /// The block is found by its id, which is the step's activity id.
 /// </summary>
 public static class WorkflowPromptAgentJson
 {
     public sealed record Route(string When, string To);
 
-    public sealed record PromptAgentSettings(string? Step, IReadOnlyList<Route> Routes, AgentNodeForm? Form = null)
+    public sealed record PromptAgentSettings(string? Step, IReadOnlyList<Route> Routes, AgentNodeForm? Form = null,
+        string? Prompt = null, string? Model = null, JsonElement? Format = null)
     {
+        /// <summary>The step keeps its own prompt; older steps use the prompt saved in the agents' table by <see cref="Step"/>.</summary>
+        public bool HasOwnPrompt => !string.IsNullOrWhiteSpace(Prompt);
+
         /// <summary>
         /// The block to go to for this answer: the first route whose <c>when</c> (comma separated, case ignored) holds the answer,
         /// else the <c>*</c> route, else null.
@@ -81,7 +87,10 @@ public static class WorkflowPromptAgentJson
                 }
 
                 var step = ReadString(prompt, "step");
-                return new PromptAgentSettings(string.IsNullOrWhiteSpace(step) ? null : step.Trim(), routes, form);
+                return new PromptAgentSettings(
+                    string.IsNullOrWhiteSpace(step) ? null : step.Trim(), routes, form,
+                    ReadString(prompt, "prompt"), ReadString(prompt, "model"),
+                    TryGet(prompt, "format", out var format) && format.ValueKind == JsonValueKind.Object ? format.Clone() : null);
             }
         }
         catch (JsonException)

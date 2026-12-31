@@ -54,6 +54,20 @@ describe('forgetSavedMailbox', () => {
     expect(api.updateWorkflow).not.toHaveBeenCalled()
   })
 
+  it('clears a step on another mailbox when nothing is watched any more', async () => {
+    api.getWorkflowById.mockResolvedValue({
+      data: { name: 'AP', workflowJson: json('c-2') },
+    })
+
+    expect(await forgetSavedMailbox('wf-1', ['c-1'], true)).toBe(true)
+    const [, payload] = api.updateWorkflow.mock.calls[0]
+    expect(payload.workflowJson.blocks[0].settings).toMatchObject({
+      connectionDefaulted: true,
+      connectorId: '',
+      mailInitiate: { connectorId: '' },
+    })
+  })
+
   it('marks a step saved with no connector, once', () => {
     const marked = withoutMailbox(json(''), ['c-1'])
     expect(marked?.blocks?.[0].settings?.connectionDefaulted).toBe(true)

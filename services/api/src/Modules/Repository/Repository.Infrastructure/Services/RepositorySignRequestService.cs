@@ -462,7 +462,7 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
         var (html, plain) = EzofisOtpMail.Create(
             FirstNameFromEmail(normalized),
             code,
-            "Here is your EZOFIS sudo authentication code:",
+            "Here is your EZOFIS verification code:",
             "5 minutes");
         await TrySendEmailAsync(
             normalized,
@@ -1273,8 +1273,8 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
             : $"<p style=\"margin:16px 0 0;font-size:14px;color:#444;\">{EzofisOtpMail.EncodeDisplayText(message)}</p>";
         var body = WrapBrandedEmail($"""
             <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#1a1a1a;line-height:1.3;">Do you recognize this document?</h1>
-            <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">We have received a request to send you a document for signature{(string.IsNullOrWhiteSpace(recipientName) ? "" : $", {WebUtility.HtmlEncode(recipientName)}")}.</p>
-            <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details</p>
+            <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">{(string.IsNullOrWhiteSpace(recipientName) ? "You" : $"{WebUtility.HtmlEncode(recipientName)}, you")} have been asked to sign a document.</p>
+            <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details.</p>
             {BuildDetailsList(fileName, company, senderName, senderEmail)}
             <p style="margin:12px 0 0;font-size:14px;color:#555;">Your role: Signer {order} of {total} ({WebUtility.HtmlEncode(mode)})</p>
             {messageBlock}
@@ -1306,8 +1306,8 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
         string senderEmail) =>
         WrapBrandedEmail($"""
             <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#1a1a1a;line-height:1.3;">Your document has been completed</h1>
-            <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">You sent this document for signature and it is now completed</p>
-            <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details</p>
+            <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">You sent this document for signature and it is now completed.</p>
+            <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details.</p>
             {BuildDetailsList(fileName, orgName ?? "EZOFIS", senderName, senderEmail)}
             <p style="margin:20px 0 0;font-size:14px;color:#444;">The signed file is saved in the repository (same name and path).</p>
             {BuildSecurityFooter(isInitiator: true)}
@@ -1324,7 +1324,7 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
         WrapBrandedEmail($"""
             <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#1a1a1a;line-height:1.3;">{WebUtility.HtmlEncode(heading)}</h1>
             <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">{introHtml}</p>
-            <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details</p>
+            <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details.</p>
             {BuildDetailsList(fileName, orgName ?? "EZOFIS", senderName, senderEmail)}
             {extraHtml ?? ""}
             {BuildSecurityFooter(isInitiator: true)}

@@ -187,6 +187,9 @@ public sealed class WorkflowLegacyMailboxSyncService : IWorkflowLegacyMailboxSyn
         if (string.IsNullOrWhiteSpace(connectionString))
             return;
 
+        // Read (and cache) before opening: it uses its own connection, and a small tenant pool can't spare two.
+        await GetSuperusersAsync(workflowId, cancellationToken);
+
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         await SyncTransactionRowAsync(
@@ -249,6 +252,9 @@ public sealed class WorkflowLegacyMailboxSyncService : IWorkflowLegacyMailboxSyn
 
         var suffix = workflowId.ToString("N")[..8];
         var transactionTable = $"workflow.transaction_{suffix}";
+        // Before opening the connection, for the same reason as in SyncTransactionRowAsync.
+        var superusers = await GetSuperusersAsync(workflowId, cancellationToken);
+
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
 
@@ -293,7 +299,6 @@ WHERE t.is_deleted = false
 
         var pending = new List<int>();
         var assigneesByActivity = new Dictionary<string, IReadOnlyList<Guid>>(StringComparer.OrdinalIgnoreCase);
-        var superusers = await GetSuperusersAsync(workflowId, cancellationToken);
         foreach (var row in openRows)
         {
             var activityKey = row.ActivityId ?? string.Empty;
@@ -317,8 +322,9 @@ WHERE t.is_deleted = false
             pending.Add(row.Id);
         }
 
+        // Reuse this connection: asking the pool for a second one while holding it deadlocks a busy tenant.
         foreach (var rowId in pending)
-            await SyncTransactionRowAsync(workflowId, rowId, cancellationToken);
+            await SyncTransactionRowAsync(workflowId, rowId, connection, cancellationToken: cancellationToken);
     }
 
     private static IEnumerable<Guid> ParseUserIds(string? userIds) =>

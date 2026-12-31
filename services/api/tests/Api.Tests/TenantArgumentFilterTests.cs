@@ -1,10 +1,13 @@
+using System.Reflection;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Routing;
+using SaaSApp.Api.Controllers.OAuth;
 using SaaSApp.Api.Filters;
 using SaaSApp.MultiTenancy;
 
@@ -21,16 +24,17 @@ public sealed class TenantArgumentFilterTests
     }
 
     private static async Task<bool> Refused(
-        string name, object? value, string path = "/api/x", bool signedIn = true, bool anonymousEndpoint = false)
+        string name, object? value, string path = "/api/x", bool signedIn = true, bool anonymousEndpoint = false,
+        Type? controller = null)
     {
         var http = new DefaultHttpContext();
         http.Request.Path = path;
         if (signedIn)
             http.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("tid", Own.ToString())], "test"));
-        var descriptor = new ActionDescriptor
-        {
-            EndpointMetadata = anonymousEndpoint ? [new AllowAnonymousAttribute()] : []
-        };
+        var descriptor = controller is null
+            ? new ActionDescriptor()
+            : new ControllerActionDescriptor { ControllerTypeInfo = controller.GetTypeInfo() };
+        descriptor.EndpointMetadata = anonymousEndpoint ? [new AllowAnonymousAttribute()] : [];
         var action = new ActionContext(http, new RouteData(), descriptor);
         var context = new ActionExecutingContext(
             action, [], new Dictionary<string, object?> { [name] = value }, new object());
@@ -72,5 +76,12 @@ public sealed class TenantArgumentFilterTests
         Assert.False(await Refused("tenantId", Other, path: "/api/admin/tenants/x"));
         Assert.False(await Refused("tenantId", Other, signedIn: false));
         Assert.False(await Refused("tenantId", Other, anonymousEndpoint: true));
+    }
+
+    [Fact]
+    public async Task The_consent_page_may_name_the_paired_workspace()
+    {
+        // The controller accepts only the signed-in organization or its paired App or Sandbox.
+        Assert.False(await Refused("request", new Body { TenantId = Other }, controller: typeof(OAuthConsentController)));
     }
 }

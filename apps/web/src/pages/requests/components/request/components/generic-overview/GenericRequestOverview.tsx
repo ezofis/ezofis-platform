@@ -92,6 +92,7 @@ import AgentSummaryBoxes, {
 import AttachmentEditAction from './AttachmentEditAction'
 import AttachmentPreviewPanel from './AttachmentPreviewPanel'
 import AttachmentSplitView from './AttachmentSplitView'
+import { showsDocumentBesideForm } from './documentBesideForm'
 import LeftViewerAttachmentStrip, {
   attachmentKeyOf,
 } from './LeftViewerAttachmentStrip'
@@ -1979,10 +1980,11 @@ const GenericRequestOverview = ({
                 />
               }
             />
-          ) : rawWorkflowData?.settings?.general?.initiateUsing?.type ===
-              'DOCUMENT_FORM' ||
-            rawWorkflowData?.workflowJson?.settings?.general?.initiateUsing
-              ?.type === 'DOCUMENT_FORM' ? (
+          ) : showsDocumentBesideForm(
+              initiateUsingType,
+              agentBlocks.length,
+              attachments.length > 0 || attachmentsLoading,
+            ) ? (
             <DocumentFormSplitLayout
               agentViewOnly={agentViewOnly}
               attachments={attachments}

@@ -653,8 +653,8 @@ export default function PortalHome({
           className='rounded-xl border border-gray-4 bg-surface p-3.5 max-md:border-0 max-md:bg-transparent max-md:p-0 sm:p-5'
           delay={0.1}
         >
-          <div className='mb-4 flex flex-col gap-3 max-md:mb-3 lg:flex-row lg:items-center lg:justify-between'>
-            <div className='flex min-w-0 items-start gap-2 max-md:items-center'>
+          <div className='mb-4 flex items-center justify-between gap-3'>
+            <div className='flex min-w-0 items-start gap-2'>
               {onBackToWorkflows ? (
                 <button
                   className='mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-gray-4 bg-surface text-gray-10 transition hover:bg-gray-3 hover:text-gray-13 active:scale-95'
@@ -679,25 +679,9 @@ export default function PortalHome({
                   {workflowName ? ` · ${workflowName}` : ''}
                 </div>
               </div>
-              {onRefreshSubmissions ? (
-                <IconButton
-                  ariaLabel={t`Refresh`}
-                  className='ml-auto size-10 shrink-0 rounded-full transition active:scale-90 md:hidden'
-                  color='gray'
-                  disabled={loadingSubmissions || isRefreshing}
-                  icon='tabler:refresh'
-                  variant='ghost'
-                  iconClass={
-                    loadingSubmissions || isRefreshing
-                      ? 'animate-spin'
-                      : undefined
-                  }
-                  onClick={() => void handleRefresh()}
-                />
-              ) : null}
             </div>
-            {/* Phones: search + refresh on one row, status below. */}
-            <div className='flex w-full flex-wrap gap-2 sm:flex-nowrap lg:max-w-md'>
+            {/* Phones have their own layout, so these stay beside the title. */}
+            <div className='flex w-full max-w-xs shrink items-center justify-end gap-2'>
               <div className='min-w-0 flex-1'>
                 <InputText
                   leftSectionWidth={28}
@@ -705,8 +689,7 @@ export default function PortalHome({
                   value={query}
                   clearable
                   classNames={{
-                    // 16px on phones stops iOS zooming into the field.
-                    input: '!pl-8 max-sm:!text-[16px]',
+                    input: '!pl-8',
                     section: 'bg-primary-4 text-primary-11',
                   }}
                   leftSection={

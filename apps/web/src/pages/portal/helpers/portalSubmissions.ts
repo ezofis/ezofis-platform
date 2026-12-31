@@ -2,10 +2,7 @@ import type { PortalWorkflowLink } from '@/pages/settings/helpers/portalConfigSt
 import { axiosV6 } from '@/api/axios'
 
 export type PortalSubmissionStatus =
-  | 'Action Required'
-  | 'Approved'
-  | 'Pending'
-  | 'Rejected'
+  'Action Required' | 'Approved' | 'Pending' | 'Rejected'
 
 export const PORTAL_STATUS_TONE: Record<PortalSubmissionStatus, string> = {
   'Action Required': 'bg-orange-3 text-orange-11',
@@ -110,7 +107,7 @@ const formatAmount = (raw: string) => {
   })}`
 }
 
-const classifyStatus = (
+export const classifyStatus = (
   item: Record<string, unknown>,
   fields: Record<string, unknown>,
   source: PortalSubmissionSource,
@@ -137,15 +134,9 @@ const classifyStatus = (
   ) {
     return 'Rejected'
   }
-  if (
-    raw.includes('approv') ||
-    raw.includes('matched') ||
-    raw.includes('complete') ||
-    raw.includes('paid') ||
-    raw.includes('closed')
-  ) {
-    return 'Approved'
-  }
+  // Only a finished request is approved: a stage named "Approver" or a matched
+  // purchase order says nothing about a request that is still waiting.
+  if (source === 'completed') return 'Approved'
   if (
     raw.includes('action') ||
     raw.includes('required') ||
@@ -157,7 +148,6 @@ const classifyStatus = (
   ) {
     return 'Action Required'
   }
-  if (source === 'completed') return 'Approved'
   if (source === 'inbox') return 'Action Required'
   return 'Pending'
 }
@@ -255,6 +245,18 @@ const fetchWorkflowList = async (
   return asItems(data)
 }
 
+// A mailbox also holds requests the user only handled (as approver or delegate).
+// "My submissions" keeps what they raised, plus anything waiting for their action.
+export const isOwnSubmission = (
+  item: Record<string, unknown>,
+  source: PortalSubmissionSource,
+  userId?: string,
+) => {
+  const requester = textOf(item.requesterUserId)
+  if (source === 'inbox' || !userId || !requester) return true
+  return requester.toLowerCase() === userId.toLowerCase()
+}
+
 const toSubmission = (
   item: Record<string, unknown>,
   workflow: PortalWorkflowLink,
@@ -292,9 +294,11 @@ const toSubmission = (
 
 export const listPortalSubmissions = async ({
   tenantId,
+  userId,
   workflows,
 }: {
   tenantId?: string
+  userId?: string
   workflows: PortalWorkflowLink[]
 }): Promise<{ error: string; submissions: PortalSubmission[] }> => {
   if (!workflows.length) {
@@ -328,6 +332,7 @@ export const listPortalSubmissions = async ({
     }
     const { items, source, workflow } = result.value
     items.forEach((item) => {
+      if (!isOwnSubmission(item, source, userId)) return
       const submission = toSubmission(item, workflow, source)
       if (!submission) return
       const rank = SOURCE_RANK[source]

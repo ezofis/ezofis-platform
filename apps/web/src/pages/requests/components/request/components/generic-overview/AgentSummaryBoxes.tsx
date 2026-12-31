@@ -10,6 +10,9 @@ import {
 import cn from '@/utils/cn'
 import AgentSummaryCard from '../agent-result/AgentSummaryCard'
 import { collectFormFields } from './AgentEditableTables'
+import PromptAgentRunCard, {
+  canRunPromptAgentAgain,
+} from './PromptAgentRunCard'
 import {
   qualifyDecisionStyle,
   summarizeQualifierResult,
@@ -18,11 +21,11 @@ import { summarizeQuoteResult } from './quoteResultUtils'
 
 /**
  * Steps whose result is a stored run (summary row) shown with AgentSummaryCard:
- * Agent Builder agents (AGENT) and the coded Prompt agent (PROMPT_AGENT).
+ * Agent Builder agents (AGENT), the Classification step and the coded Prompt agent (PROMPT_AGENT).
  */
 export const isRunCardType = (type: unknown) => {
   const value = String(type ?? '').toUpperCase()
-  return value === 'AGENT' || value === 'PROMPT_AGENT'
+  return ['AGENT', 'DOCUMENT_CLASSIFICATION', 'PROMPT_AGENT'].includes(value)
 }
 
 export const formatAgentDisplayLabel = (blockOrLabel: any): string => {
@@ -746,6 +749,20 @@ const AgentSummaryBoxes: React.FC<AgentSummaryBoxesProps> = ({
         const label = formatAgentDisplayLabel(block)
         const iconName = block.icon || 'lucide:cpu'
 
+        if (
+          block.type === 'PROMPT_AGENT' &&
+          canRunPromptAgentAgain(block.id, requestData, agentRuns)
+        ) {
+          return (
+            <PromptAgentRunCard
+              block={block}
+              key={block.id}
+              label={label}
+              requestData={requestData}
+              run={agentRuns?.[block.id]}
+            />
+          )
+        }
         if (isRunCardType(block.type)) {
           return (
             <AgentSummaryCard

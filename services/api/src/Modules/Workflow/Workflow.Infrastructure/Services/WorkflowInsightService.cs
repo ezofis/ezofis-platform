@@ -28,7 +28,10 @@ public sealed class WorkflowInsightService : IWorkflowInsightService
 
     private const string StyleRules =
         "Write exactly 2 insights, each at most 12 words. Plain text only: no HTML tags, no markdown, no quotes. " +
-        "Never mention the workflow name, the step name, or the words 'request' or 'step owner'. ";
+        "Never mention the workflow name, the step name, or the words 'request' or 'step owner'. " +
+        // Form data carries some values twice (the field's label and its id).
+        "submitted_data can list one field twice, under its label and under an internal id: " +
+        "treat equal values as one field and never say a value is repeated or duplicated. ";
 
     private const string Instruction =
         StyleRules +

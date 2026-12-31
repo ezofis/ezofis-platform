@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS portal.portals (
     portal_id      uuid PRIMARY KEY,
     tenant_id      uuid NOT NULL,
     owner_user_id  uuid NOT NULL,
-    number         bigint NOT NULL,             -- the id in the public link /portals/{number}?tenantId&userId
+    number         bigint NOT NULL,             -- the id inside the settings record; public links use portal_id
     slug           text NOT NULL,
     state          text NOT NULL CHECK (state IN ('draft', 'published')),
     record         text NOT NULL,               -- the settings record the web portal pages read (JSON)
@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS portal.portals (
     created_at     timestamptz NOT NULL DEFAULT now(),
     updated_at     timestamptz NOT NULL DEFAULT now(),
     deleted_at     timestamptz NULL,
-    -- Deleted rows keep their number, so an old link never opens a different portal.
+    -- Deleted rows keep their number, so it is never given to a different portal.
     CONSTRAINT ux_portals_number UNIQUE (tenant_id, owner_user_id, number)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_portals_slug ON portal.portals (tenant_id, lower(slug)) WHERE deleted_at IS NULL;

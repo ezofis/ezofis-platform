@@ -1055,6 +1055,12 @@ const OverviewTab = ({ report, toolbarActions }: Props) => {
           (requestOverview.isOpen || openFile || jsonView) && 'hidden',
         )}
       >
+        {isDefaultReport && agentQuery.data?.warnings?.length ? (
+          <p className='flex shrink-0 items-start gap-2 text-12 text-gray-10'>
+            <Icon className='mt-0.5 size-3.5 shrink-0' name='lucide:info' />
+            {agentQuery.data.warnings.join(' ')}
+          </p>
+        ) : null}
         <CustomFilter
           activeFilters={filters}
           customSearchComponent={<TableSearch table={table as any} />}

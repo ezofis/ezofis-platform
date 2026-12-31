@@ -16,7 +16,7 @@ public sealed class SignInAuthenticatorSetupTests
     {
         var setup = NewService().CreateSetup("user@example.com");
 
-        Assert.StartsWith("otpauth://totp/Ezofis:user%40example.com?", setup.QrCodeUri);
+        Assert.StartsWith("otpauth://totp/EZOFIS:user%40example.com?", setup.QrCodeUri);
         Assert.Contains("secret=" + setup.ManualEntryKey, setup.QrCodeUri);
         Assert.DoesNotContain("=", setup.ManualEntryKey);
     }

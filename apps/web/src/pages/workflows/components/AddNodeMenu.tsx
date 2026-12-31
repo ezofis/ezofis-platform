@@ -16,6 +16,7 @@ import useWorkflowStore from '../stores/useWorkflowStore'
 import { createAgentNode } from '../utils/agentNode'
 import { generateId } from '../utils/generateId'
 import { NODE_TOOL_TYPE, type NodeToolType } from '../utils/nodeToolTypes'
+import newMailStepData from '../utils/skipJunkEmails'
 import { getStepKind } from '../utils/stepIssues'
 import {
   emailStepRemoved,
@@ -133,7 +134,15 @@ const AddNodeMenu = () => {
     const initialData: Record<string, unknown> =
       item.toolType === NODE_TOOL_TYPE.WORKFLOW_CONNECTOR
         ? { subWorkflowId: '', subWorkflowName: '', warning: true }
-        : { ...extra }
+        : {
+            ...newMailStepData(
+              item.toolType,
+              nodeId
+                ? getNodes().find((node) => node.id === nodeId)?.data
+                : undefined,
+            ),
+            ...extra,
+          }
     const stepLabel =
       item.toolType === NODE_TOOL_TYPE.MANUAL_USER
         ? uniqueStepLabel(item.label, getNodes(), nodeId)
@@ -493,11 +502,21 @@ const AddNodeMenu = () => {
       toolType: NODE_TOOL_TYPE.FTP_AGENT,
       type: 'popular',
     },
-    // Prompt agent: one coded agent; the prompt comes from the table by tenant, workflow and step.
     {
       bgColor: 'bg-violet-2',
       category: 'apps',
-      description: 'Run a saved prompt on the request file',
+      description: 'Sort requests into your own categories',
+      icon: 'lucide:list-tree',
+      iconColor: '#7c3aed',
+      label: 'Classification',
+      toolType: NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION,
+      type: 'popular',
+    },
+    // Prompt agent: runs the prompt written on the step.
+    {
+      bgColor: 'bg-violet-2',
+      category: 'apps',
+      description: 'Run your own prompt on the request file',
       icon: 'lucide:message-square-code',
       iconColor: '#7c3aed',
       label: 'Prompt agent',

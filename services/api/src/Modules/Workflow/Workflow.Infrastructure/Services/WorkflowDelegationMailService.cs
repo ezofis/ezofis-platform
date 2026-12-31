@@ -61,9 +61,9 @@ public sealed class WorkflowDelegationMailService
             await SendAsync(
                 profiles,
                 assigneeUserId,
-                $"Ticket {ticket.Reference} received — sent to your delegate {delegateName}",
-                "A ticket came to you while you are away",
-                $"Ticket <strong>{Encode(ticket.Reference)}</strong> ({Encode(ticket.WorkflowName)}) reached the "
+                $"{ticket.Reference} received — sent to your delegate {delegateName}",
+                "A task came to you while you are away",
+                $"<strong>{Encode(ticket.Reference)}</strong> ({Encode(ticket.WorkflowName)}) reached the "
                     + $"<strong>{Encode(stageName ?? "next")}</strong> step assigned to you. Because your delegation is active, "
                     + $"it was sent to your delegate <strong>{Encode(delegateName)}</strong>.",
                 cancellationToken);
@@ -162,7 +162,7 @@ public sealed class WorkflowDelegationMailService
         }
     }
 
-    /// <summary>Someone acted (Approve, Reject, …) on a step that had been redirected to a delegate.</summary>
+    /// <summary>The delegate acted (Approve, Reject, …) on a step that had been redirected to them.</summary>
     public async Task NotifyActionAsync(
         NpgsqlConnection connection,
         Guid workflowId,
@@ -175,7 +175,8 @@ public sealed class WorkflowDelegationMailService
         try
         {
             var redirect = await FindRedirectAsync(connection, transactionId, workflowInstanceId, cancellationToken);
-            if (redirect is not { } r)
+            // Nothing to report when someone else acted, e.g. the assignee after the delegation ended.
+            if (redirect is not { } r || r.DelegateUserId != actedByUserId)
                 return;
 
             var ticket = await LoadTicketAsync(connection, workflowId, workflowInstanceId, cancellationToken);
@@ -184,9 +185,9 @@ public sealed class WorkflowDelegationMailService
             await SendAsync(
                 profiles,
                 r.AssigneeUserId,
-                $"Ticket {ticket.Reference} — {review} by {actorName}",
-                $"Your delegate acted on ticket {ticket.Reference}",
-                $"<strong>{Encode(actorName)}</strong> chose <strong>{Encode(review)}</strong> on ticket "
+                $"{ticket.Reference} — {review} by {actorName}",
+                $"Your delegate acted on {ticket.Reference}",
+                $"<strong>{Encode(actorName)}</strong> chose <strong>{Encode(review)}</strong> on "
                     + $"<strong>{Encode(ticket.Reference)}</strong> ({Encode(ticket.WorkflowName)}), "
                     + $"step <strong>{Encode(r.StageName ?? "-")}</strong>, on your behalf.",
                 cancellationToken);
@@ -199,7 +200,7 @@ public sealed class WorkflowDelegationMailService
         }
     }
 
-    /// <summary>Ticket completed: tell every original assignee who had a step of it redirected.</summary>
+    /// <summary>Ticket completed: tell every original assignee whose delegate acted on a step of it.</summary>
     public async Task NotifyCompletedAsync(
         NpgsqlConnection connection,
         Guid workflowId,
@@ -211,10 +212,16 @@ public sealed class WorkflowDelegationMailService
             if (!await TableExistsAsync(connection, cancellationToken))
                 return;
 
+            // A redirected step its delegate never acted on (the delegation ended first) is not reported.
+            var sql = $"""
+                SELECT DISTINCT r.assignee_user_id
+                FROM workflow.delegation_redirects r
+                JOIN workflow.transaction_{workflowId.ToString("N")[..8]} t
+                  ON t.id = r.transaction_id AND t.workflow_instance_id = r.workflow_instance_id
+                WHERE r.workflow_instance_id = @InstanceId AND t.modified_by = r.delegate_user_id;
+                """;
             var assignees = new List<Guid>();
-            await using (var cmd = new NpgsqlCommand(
-                "SELECT DISTINCT assignee_user_id FROM workflow.delegation_redirects WHERE workflow_instance_id = @InstanceId;",
-                connection))
+            await using (var cmd = new NpgsqlCommand(sql, connection))
             {
                 cmd.Parameters.AddWithValue("@InstanceId", workflowInstanceId);
                 await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
@@ -232,9 +239,9 @@ public sealed class WorkflowDelegationMailService
                 await SendAsync(
                     profiles,
                     assignee,
-                    $"Ticket {ticket.Reference} completed",
-                    $"Ticket {ticket.Reference} is completed",
-                    $"Ticket <strong>{Encode(ticket.Reference)}</strong> ({Encode(ticket.WorkflowName)}), "
+                    $"{ticket.Reference} completed",
+                    $"{ticket.Reference} is completed",
+                    $"<strong>{Encode(ticket.Reference)}</strong> ({Encode(ticket.WorkflowName)}), "
                         + "which your delegate handled while you were away, has been completed.",
                     cancellationToken);
             }
@@ -361,7 +368,7 @@ public sealed class WorkflowDelegationMailService
             string.IsNullOrWhiteSpace(workflowName) ? "Workflow" : workflowName.Trim());
     }
 
-    private sealed record RedirectRow(Guid AssigneeUserId, string? StageName);
+    private sealed record RedirectRow(Guid AssigneeUserId, Guid DelegateUserId, string? StageName);
 
     private static async Task<RedirectRow?> FindRedirectAsync(
         NpgsqlConnection connection,
@@ -373,7 +380,7 @@ public sealed class WorkflowDelegationMailService
             return null;
 
         const string sql = """
-            SELECT assignee_user_id, stage_name
+            SELECT assignee_user_id, delegate_user_id, stage_name
             FROM workflow.delegation_redirects
             WHERE transaction_id = @TransactionId AND workflow_instance_id = @InstanceId
             ORDER BY created_at_utc DESC
@@ -384,7 +391,7 @@ public sealed class WorkflowDelegationMailService
         cmd.Parameters.AddWithValue("@InstanceId", workflowInstanceId);
         await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken)
-            ? new RedirectRow(reader.GetGuid(0), reader.IsDBNull(1) ? null : reader.GetString(1))
+            ? new RedirectRow(reader.GetGuid(0), reader.GetGuid(1), reader.IsDBNull(2) ? null : reader.GetString(2))
             : null;
     }
 

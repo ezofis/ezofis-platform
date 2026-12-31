@@ -9,6 +9,9 @@ const APAgentNodeSettings = lazy<
 const FTPAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/FTPAgentNodeSettings'),
 )
+const ClassificationNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
+  () => import('./settings/ClassificationNodeSettings'),
+)
 const PromptAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/PromptAgentNodeSettings'),
 )
@@ -67,7 +70,17 @@ import cn from '@/utils/cn'
 import type { PanelChrome } from './panel-shell/types'
 import type { SectionTab } from './settings/SectionTabsPanel'
 import useWorkflowStore from '../stores/useWorkflowStore'
+import {
+  type ClassificationIssue,
+  classificationIssues,
+  readClassification,
+} from '../utils/classificationNode'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../utils/nodeToolTypes'
+import {
+  type PromptAgentIssue,
+  promptAgentIssues,
+  readPromptAgent,
+} from '../utils/promptAgentNode'
 import {
   firstSlaError,
   isSlaEscalationTarget,
@@ -687,27 +700,70 @@ function PropertiesPanel({
     )
   }
 
-  // Prompt agent: a coded agent, shown with the same tabs as an agent step.
-  if (toolType === NODE_TOOL_TYPE.PROMPT_AGENT) {
-    const promptStep = String(
-      (node.data as { promptAgent?: { step?: string } })?.promptAgent?.step ||
-        '',
-    )
+  // Classification: sorts requests into the user's categories (EZOFIS Decide).
+  if (toolType === NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION) {
+    const messages: Record<
+      ClassificationIssue,
+      { message: string; tab: string }
+    > = {
+      categories: { message: t`add a category`, tab: 'Basic Setup' },
+      routes: {
+        message: t`set a route for each result`,
+        tab: 'Outcome routes',
+      },
+      source: { message: t`choose what to check`, tab: 'Basic Setup' },
+    }
     return shellPanel(
       <SectionTabsPanel
         chrome={chrome}
         node={node}
-        subtitle={t`Prompt agent · runs the saved prompt on the request file`}
+        subtitle={t`Classification · sorts requests into your categories`}
         agentTabs
-        extraIssues={
-          promptStep
-            ? []
-            : [{ message: t`choose the prompt step`, tab: 'Basic Setup' }]
-        }
+        extraIssues={classificationIssues(
+          readClassification(node.data),
+          edges.filter((e) => e.source === node.id),
+        ).map((issue) => messages[issue])}
         sections={[
           { group: 'setup', label: t`Setup`, title: 'Basic Setup' },
-          { group: 'agent', label: t`Prompt`, title: 'Prompt' },
           { group: 'guardrails', label: t`Routes`, title: 'Outcome routes' },
+        ]}
+      >
+        <ClassificationNodeSettings node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
+  // Prompt agent: only the tabs it has settings for.
+  if (toolType === NODE_TOOL_TYPE.PROMPT_AGENT) {
+    const messages: Record<PromptAgentIssue, { message: string; tab: string }> =
+      {
+        failure: { message: t`set the Failure route`, tab: 'Outcome routes' },
+        format: { message: t`set the answer format`, tab: 'Prompt' },
+        prompt: { message: t`write the prompt`, tab: 'Prompt' },
+        success: { message: t`set the Success route`, tab: 'Outcome routes' },
+      }
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        subtitle={t`Prompt agent · runs your prompt on the request file`}
+        extraIssues={promptAgentIssues(
+          readPromptAgent(node.data),
+          edges.filter((e) => e.source === node.id),
+        ).map((issue) => messages[issue])}
+        tabGroups={[
+          { id: 'prompt', label: t`Prompt`, show: ['Prompt'] },
+          {
+            id: 'output',
+            label: t`Output`,
+            show: ['Output', ROUTING_TABS.data],
+          },
+          {
+            id: 'routes',
+            label: t`Routes`,
+            show: ['Outcome routes', ROUTING_TABS.routes],
+          },
+          { id: 'page', label: t`User view`, show: [ROUTING_TABS.page] },
         ]}
       >
         <PromptAgentNodeSettings node={node} />

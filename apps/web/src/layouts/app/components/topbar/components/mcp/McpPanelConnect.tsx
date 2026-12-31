@@ -446,17 +446,22 @@ function ToolTile({
       ) : unavailable ? (
         <span className='text-12 leading-4 text-gray-10'>{t`Needs sign-in`}</span>
       ) : (
-        <button
-          className='group inline-flex items-center gap-1 self-start rounded text-12 leading-4 font-medium text-primary-11 transition-colors hover:underline active:scale-[0.97]'
-          type='button'
-          onClick={onSetUp}
-        >
-          {t`Ready · Set up`}
-          <Icon
-            className='size-3 transition-transform group-hover:translate-x-0.5'
-            name='lucide:arrow-right'
-          />
-        </button>
+        <span className='flex items-center justify-between gap-2'>
+          <span className='text-12 leading-4 font-medium text-gray-11'>
+            {t`Ready`}
+          </span>
+          <button
+            className='group inline-flex items-center gap-1 rounded text-12 leading-4 font-medium text-primary-11 transition-colors hover:underline active:scale-[0.97]'
+            type='button'
+            onClick={onSetUp}
+          >
+            {t`Set up`}
+            <Icon
+              className='size-3 transition-transform group-hover:translate-x-0.5'
+              name='lucide:arrow-right'
+            />
+          </button>
+        </span>
       )}
     </div>
   )

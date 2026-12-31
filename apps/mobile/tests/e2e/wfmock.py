@@ -316,7 +316,7 @@ def repos_route(method, path, qs, body):
         return 200, {'requested': len(body['fileIds']), 'succeeded': len(body['fileIds']), 'failed': 0, 'files': [{'fileId': f, 'succeeded': True} for f in body['fileIds']]}
     return None
 
-# ---- Agents (Agent Builder "Try it") and MCP settings, shaped on the dev.ezofis.com answers of 22 Dec 2026. Fake data. ----
+# ---- Agents (Agent Builder "Try it") and MCP settings, shaped on the app.ezofis.com answers of 22 Dec 2026. Fake data. ----
 AGENTS = [
   {'slug': 'invoice-check', 'name': 'Invoice check', 'description': 'Reads an invoice and decides whether it can be paid, with the reasons.', 'kind': 'decide', 'status': 'active', 'currentVersion': 6, 'currentVersionId': 'v-inv-6', 'icon': 'file-search', 'display': {'tabTitle': 'Invoice'}, 'managed': False},
   {'slug': 'rfq-qualify', 'name': 'RFQ Qualify', 'description': 'Qualifies an incoming request for quote: qualify, disqualify or needs review.', 'kind': 'decide', 'status': 'active', 'currentVersion': 3, 'currentVersionId': 'v-rfq-3', 'icon': 'file-search', 'display': {}, 'managed': True},

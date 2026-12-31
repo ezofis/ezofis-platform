@@ -37,7 +37,7 @@ const RichTextView = ({ className, html }: Props) => {
       editor={editor}
       classNames={{
         content: cn(
-          'bg-transparent p-0 text-13 text-gray-12',
+          'bg-transparent p-0 text-13 text-gray-12 [&_.ProseMirror]:p-0',
           richTextListClasses,
         ),
         root: cn('border-0 bg-transparent', className),

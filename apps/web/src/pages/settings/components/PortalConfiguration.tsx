@@ -44,7 +44,7 @@ import {
   applyLoginType,
   deletePortalConfig,
   emptyPortalConfig,
-  getPortalShareUrl,
+  getPortalPublicUrl,
   listPortalConfigs,
   nextPortalId,
   type PortalBrandingSnapshot,
@@ -308,14 +308,6 @@ export default function PortalConfiguration({
     }
   }, [activeFilters, activeStep, draftPortal, editingPortalId, isSetupOpen])
 
-  const portalJsonIds = useMemo(
-    () => ({
-      tenantId: session?.tenantId || '',
-      userId: session?.id || '',
-    }),
-    [session?.id, session?.tenantId],
-  )
-
   const reloadPortals = useCallback(async () => {
     setIsLoadingPortals(true)
     const result = await listPortalConfigs()
@@ -471,18 +463,16 @@ export default function PortalConfiguration({
   const copyPortalUrl = useCallback(
     async (id: number | string) => {
       const saved = portals.find((portal) => String(portal.id) === String(id))
-      const url = getPortalShareUrl(id, portalJsonIds, {
-        key: saved?.linkKey,
-        ownerInLink: saved?.ownerInLink,
-      })
       try {
+        if (!saved?.linkKey) throw new Error('No link')
+        const url = getPortalPublicUrl(saved.linkKey)
         await navigator.clipboard.writeText(url)
         showToast({ message: t`Portal URL copied`, variant: 'success' })
       } catch {
         showToast({ message: t`Could not copy URL`, variant: 'error' })
       }
     },
-    [portalJsonIds, portals, t],
+    [portals, t],
   )
 
   const portalColumns = useMemo(
@@ -608,20 +598,6 @@ export default function PortalConfiguration({
                   label={t`Copy URL`}
                   onClick={() => void copyPortalUrl(portal.id)}
                 />
-                {/* <MenuItem
-                  icon='lucide:external-link'
-                  label={t`Open portal`}
-                  onClick={() =>
-                    window.open(
-                      getPortalShareUrl(portal.id, portalJsonIds, {
-                        key: portal.linkKey,
-                        ownerInLink: portal.ownerInLink,
-                      }),
-                      '_blank',
-                      'noopener',
-                    )
-                  }
-                /> */}
                 <MenuItem
                   label={portal.state === 'draft' ? t`Publish` : t`Unpublish`}
                   icon={
@@ -684,11 +660,7 @@ export default function PortalConfiguration({
         draftPortal={draftPortal}
         editingPortalId={editingPortalId}
         isSaving={isSaving}
-        publicUrlIds={portalJsonIds}
         savedPortal={portals.find((portal) => portal.id === editingPortalId)}
-        previewPortalId={
-          editingPortalId || draftPortal.id || nextPortalId(portals)
-        }
         onBack={() => setActiveStep((step: number) => Math.max(step - 1, 0))}
         onBackToSettings={onBack}
         onCancel={() => setIsSetupOpen(false)}
@@ -820,8 +792,6 @@ function PortalSetup({
   draftPortal,
   editingPortalId,
   isSaving,
-  previewPortalId,
-  publicUrlIds,
   savedPortal,
   onBack,
   onBackToSettings,
@@ -835,8 +805,6 @@ function PortalSetup({
   draftPortal: PortalConfig
   editingPortalId: number | null
   isSaving: boolean
-  previewPortalId: number
-  publicUrlIds: { tenantId?: string; userId?: string }
   // The portal as last saved, so the link shown is the one that works now
   savedPortal?: PortalConfig
   onBack: () => void
@@ -896,12 +864,9 @@ function PortalSetup({
     [draftPortal.workflows, workflowNameById],
   )
 
-  // The server numbers a new portal, so its link exists once it is saved
-  const portalPublicUrl = editingPortalId
-    ? getPortalShareUrl(previewPortalId, publicUrlIds, {
-        key: savedPortal?.linkKey,
-        ownerInLink: savedPortal?.ownerInLink,
-      })
+  // The server makes the key, so a new portal's link exists once it is saved
+  const portalPublicUrl = savedPortal?.linkKey
+    ? getPortalPublicUrl(savedPortal.linkKey)
     : ''
 
   const workflowOptions = useMemo(() => {
@@ -1519,47 +1484,43 @@ function PortalSetup({
               </AnimateFadeIn>
               <AnimateFadeIn delay={0.15}>
                 <div className='grid gap-4 md:grid-cols-2'>
-                  <InputSelect
-                    description={t`What users see after they sign in.`}
-                    label={t`Portal Landing Page Mode`}
-                    options={landingPageModeOptions}
-                    value={optionFromId(
-                      draftPortal.landingPageMode,
-                      landingPageModeOptions,
-                    )}
-                    onChange={(selected) =>
-                      onChange({
-                        ...draftPortal,
-                        landingPageMode: toLandingPageMode(selected?.id),
-                      })
-                    }
-                  />
-                  <InputSelect
-                    description={t`How a workflow is shown on this portal. The workflow itself is not changed.`}
-                    label={t`Workflow View Format`}
-                    options={workflowViewFormatOptions}
-                    value={optionFromId(
-                      draftPortal.workflowViewFormat,
-                      workflowViewFormatOptions,
-                    )}
-                    onChange={(selected) =>
-                      onChange({
-                        ...draftPortal,
-                        workflowViewFormat: toWorkflowViewFormat(selected?.id),
-                      })
-                    }
-                  />
+                  <div className='flex flex-col gap-1.5'>
+                    <InputSelect
+                      label={t`Portal Landing Page Mode`}
+                      options={landingPageModeOptions}
+                      value={optionFromId(
+                        draftPortal.landingPageMode,
+                        landingPageModeOptions,
+                      )}
+                      onChange={(selected) =>
+                        onChange({
+                          ...draftPortal,
+                          landingPageMode: toLandingPageMode(selected?.id),
+                        })
+                      }
+                    />
+                    <p className='text-11 text-gray-11'>{t`What users see after they sign in.`}</p>
+                  </div>
+                  <div className='flex flex-col gap-1.5'>
+                    <InputSelect
+                      label={t`Workflow View Format`}
+                      options={workflowViewFormatOptions}
+                      value={optionFromId(
+                        draftPortal.workflowViewFormat,
+                        workflowViewFormatOptions,
+                      )}
+                      onChange={(selected) =>
+                        onChange({
+                          ...draftPortal,
+                          workflowViewFormat: toWorkflowViewFormat(
+                            selected?.id,
+                          ),
+                        })
+                      }
+                    />
+                    <p className='text-11 text-gray-11'>{t`How a workflow is shown on this portal. The workflow itself is not changed.`}</p>
+                  </div>
                 </div>
-              </AnimateFadeIn>
-              <AnimateFadeIn delay={0.2}>
-                <InputCheckbox
-                  checked={draftPortal.secureLink}
-                  description={t`The portal opens only with a hard-to-guess link. Older numbered links stop working.`}
-                  label={t`Secure link`}
-                  onChange={(checked) =>
-                    onChange({ ...draftPortal, secureLink: Boolean(checked) })
-                  }
-                />
               </AnimateFadeIn>
             </SettingsFormSection>
           </AnimateFadeIn>

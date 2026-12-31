@@ -5,15 +5,19 @@ import { getConnectionQueryOptions } from '@/api/connectorQueries'
 import {
   connectEmailIntakeMailbox,
   disconnectEmailIntakeMailbox,
+  disconnectMailAccount,
   type EmailIntakeMailbox,
   listEmailIntakeMailboxes,
 } from '@/api/v6/emailIntake'
 import Button from '@/components/base/button/Button'
+import IconButton from '@/components/base/button/IconButton'
+import ConfirmDialog from '@/components/base/ConfirmDialog'
 import Icon from '@/components/base/icon/Icon'
 import InputSegmentedControl from '@/components/base/inputs/InputSegmentedControl'
 import InputText from '@/components/base/inputs/InputText'
 import Popover from '@/components/base/Popover'
 import showToast from '@/components/base/toast/showToast'
+import { isDisconnectedConnection } from '@/pages/workflows/utils/isDisconnectedConnection'
 import { startMailIntakeSignIn } from '@/pages/workflows/utils/mailIntakeSignIn'
 import cn from '@/utils/cn'
 import PanelCard from '../../panel-shell/PanelCard'
@@ -42,8 +46,15 @@ type OAuthProvider = 'gmail' | 'outlook'
 
 interface Props {
   workflowId: null | string
-  /** A mailbox was removed here (its connector ids and address), so the node can drop it too. */
-  onDisconnected?: (connectorIds: string[], email: string) => void
+  /**
+   * A mailbox was removed or disconnected here (its connector ids and address), so the node can drop it too.
+   * `nothingLeft`: this workflow watches no mailbox now.
+   */
+  onDisconnected?: (
+    connectorIds: string[],
+    email: string,
+    nothingLeft: boolean,
+  ) => void
   /** A mailbox from Integrations is now watched, so the node can use it when it has none yet. */
   onWatched?: (mailbox: IntegrationMailbox) => void
 }
@@ -79,6 +90,7 @@ const timeAgo = (iso: string, locale?: string) => {
 /**
  * "Mailboxes to watch" on the Gmail / Outlook step: one searchable list, one row per address. Mailboxes whose new
  * emails start a request in this workflow come first (with Remove), then those connected in Integrations (with Watch).
+ * Every row can also be disconnected, which signs EZOFIS out of that mailbox for the whole organization.
  * A new mailbox is signed in from "Add mailbox" beside the title.
  */
 export default function EmailMailboxesCard({
@@ -95,6 +107,8 @@ export default function EmailMailboxesCard({
   const [guideProvider, setGuideProvider] = useState<null | OAuthProvider>(null)
   const [showImap, setShowImap] = useState(false)
   const [adding, setAdding] = useState(false)
+  // The address waiting for "Disconnect?" to be confirmed.
+  const [disconnecting, setDisconnecting] = useState<null | string>(null)
   const savedId = workflowId && workflowId !== 'new' ? workflowId : null
   const queryKey = ['email-intake', 'mailboxes', String(savedId)]
 
@@ -160,6 +174,7 @@ export default function EmailMailboxesCard({
       const key = emailKey(email)
       if (item.id == null || !key || seen.has(key) || watchedEmails.has(key))
         continue
+      if (isDisconnectedConnection(item)) continue
       seen.add(key)
       fromIntegrations.push({ connectorId: String(item.id), email, provider })
     }
@@ -179,18 +194,62 @@ export default function EmailMailboxesCard({
   })
 
   // A row stands for an address, so removing it removes every link of that address in this workflow.
-  const disconnect = useMutation({
+  const removeLinks = async (links: EmailIntakeMailbox[], email: string) => {
+    await Promise.all(
+      links.map((link) => disconnectEmailIntakeMailbox(link.id)),
+    )
+    // Taken off the list now, so two quick removals don't each think the other mailbox is still watched.
+    const left = queryClient.setQueryData<EmailIntakeMailbox[]>(
+      queryKey,
+      (current) =>
+        current?.filter(
+          (mailbox) => !links.some((link) => link.id === mailbox.id),
+        ),
+    )
+    onDisconnected?.(
+      links.map((link) => String(link.connectorId)),
+      email,
+      !left?.length,
+    )
+  }
+  const remove = useMutation({
     mutationFn: (mailbox: EmailIntakeMailbox) =>
-      Promise.all(
-        linksOf(mailbox).map((link) => disconnectEmailIntakeMailbox(link.id)),
-      ),
+      removeLinks(linksOf(mailbox), mailbox.externalAccountEmail || ''),
     onError,
     onSettled: () => void refresh(),
-    onSuccess: (_data, mailbox) =>
-      onDisconnected?.(
-        linksOf(mailbox).map((link) => String(link.connectorId)),
-        mailbox.externalAccountEmail || '',
-      ),
+  })
+
+  // Disconnecting an address signs out every connection of it: one left over would keep it in the list.
+  const disconnect = useMutation({
+    mutationFn: async (email: string) => {
+      const key = emailKey(email)
+      const links = mailboxes.filter(
+        (mailbox) => emailKey(mailbox.externalAccountEmail) === key,
+      )
+      const connectorIds = [
+        gmailConnections,
+        outlookConnections,
+        imapConnections,
+      ]
+        .flatMap((list) => (Array.isArray(list) ? (list as Connection[]) : []))
+        .filter(
+          (item) =>
+            item.id != null &&
+            emailKey(item.externalAccountEmail || item.email) === key &&
+            !isDisconnectedConnection(item),
+        )
+        .map((item) => String(item.id))
+      // The watch goes first: turning off Outlook's alerts needs the sign-in.
+      if (links.length) await removeLinks(links, email)
+      await Promise.all(connectorIds.map(disconnectMailAccount))
+      if (!links.length) onDisconnected?.(connectorIds, email, false)
+    },
+    onError,
+    onSettled: () => {
+      setDisconnecting(null)
+      void refresh()
+      void queryClient.invalidateQueries({ queryKey: ['connections'] })
+    },
   })
 
   const signIn = async (provider: OAuthProvider) => {
@@ -258,6 +317,7 @@ export default function EmailMailboxesCard({
     }
   }
 
+  const disconnectingEmail = disconnecting ?? ''
   const term = emailKey(search)
   const shownWatched = watched.filter((mailbox) =>
     emailKey(mailbox.externalAccountEmail).includes(term),
@@ -357,11 +417,16 @@ export default function EmailMailboxesCard({
                     size='sm'
                     variant='outline'
                     loading={
-                      disconnect.isPending &&
-                      disconnect.variables?.id === mailbox.id
+                      remove.isPending && remove.variables?.id === mailbox.id
                     }
-                    onClick={() => disconnect.mutate(mailbox)}
+                    onClick={() => remove.mutate(mailbox)}
                   />
+                  {mailbox.externalAccountEmail && (
+                    <DisconnectButton
+                      email={mailbox.externalAccountEmail}
+                      onClick={setDisconnecting}
+                    />
+                  )}
                 </MailboxRow>
               )
             })}
@@ -379,6 +444,10 @@ export default function EmailMailboxesCard({
                     watch.variables?.connectorId === mailbox.connectorId
                   }
                   onClick={() => watch.mutate(mailbox)}
+                />
+                <DisconnectButton
+                  email={mailbox.email}
+                  onClick={setDisconnecting}
                 />
               </MailboxRow>
             ))}
@@ -405,6 +474,19 @@ export default function EmailMailboxesCard({
           )}
         </div>
       )}
+      <ConfirmDialog
+        cancelLabel={t`Cancel`}
+        confirmLabel={t`Disconnect`}
+        description={t`EZOFIS signs out of ${disconnectingEmail} for your whole organization. Every workflow that uses it stops reading its emails. To use it again, connect it again.`}
+        isConfirming={disconnect.isPending}
+        opened={disconnecting !== null}
+        title={t`Disconnect this mailbox?`}
+        variant='danger'
+        onCancel={() => setDisconnecting(null)}
+        onConfirm={() => {
+          if (disconnecting) disconnect.mutate(disconnecting)
+        }}
+      />
       {guideProvider && savedId ? (
         <MailboxConnectGuide
           provider={guideProvider}
@@ -432,6 +514,27 @@ const providerIcon = (provider: Provider) =>
     : provider === 'outlook'
       ? 'vscode-icons:file-type-outlook'
       : 'logos:google-gmail'
+
+function DisconnectButton({
+  email,
+  onClick,
+}: {
+  email: string
+  onClick: (email: string) => void
+}) {
+  const { t } = useLingui()
+  return (
+    <IconButton
+      ariaLabel={t`Disconnect ${email}`}
+      color='gray'
+      icon='lucide:unplug'
+      size='sm'
+      tooltip={t`Disconnect`}
+      variant='ghost'
+      onClick={() => onClick(email)}
+    />
+  )
+}
 
 function MailboxAvatar({ provider }: { provider: Provider }) {
   return (

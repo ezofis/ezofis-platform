@@ -10,7 +10,7 @@ namespace SaaSApp.Api.Services.PasswordReset;
 /// <summary>Sends the reset code with the catalog mail settings, the same path as the sign-up and login codes.</summary>
 public sealed class PasswordResetMailer : IPasswordResetMailer
 {
-    public const string Subject = "[Ezofis] Your Password Reset Code";
+    public const string Subject = "[EZOFIS] Your Password Reset Code";
 
     private readonly IDbContextFactory<CatalogDbContext> _catalogFactory;
 

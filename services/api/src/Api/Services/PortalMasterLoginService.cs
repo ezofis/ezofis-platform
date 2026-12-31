@@ -20,25 +20,25 @@ namespace SaaSApp.Api.Services;
 public interface IPortalMasterLoginService
 {
     Task<PortalMasterLoginResult> LoginWithPasswordAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, string username, string password,
+        Guid tenantId, int portalId, string username, string password,
         Guid? portalKey = null, CancellationToken cancellationToken = default);
 
     Task SendOtpAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, string username,
+        Guid tenantId, int portalId, string username,
         Guid? portalKey = null, CancellationToken cancellationToken = default);
 
     Task<PortalMasterLoginResult> VerifyOtpAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, string username, string otp,
+        Guid tenantId, int portalId, string username, string otp,
         Guid? portalKey = null, CancellationToken cancellationToken = default);
 
     /// <summary>Portal "Email with OTP": email a one-time code to the visitor's own address.</summary>
     Task SendEmailOtpAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, string email,
+        Guid tenantId, int portalId, string email,
         Guid? portalKey = null, CancellationToken cancellationToken = default);
 
     /// <summary>Portal "Email with OTP": check the emailed code and sign the visitor in as an ExternalUser.</summary>
     Task<PortalMasterLoginResult> VerifyEmailOtpAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, string email, string otp,
+        Guid tenantId, int portalId, string email, string otp,
         Guid? portalKey = null, CancellationToken cancellationToken = default);
 }
 
@@ -103,7 +103,7 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
     }
 
     public async Task<PortalMasterLoginResult> LoginWithPasswordAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, string username, string password,
+        Guid tenantId, int portalId, string username, string password,
         Guid? portalKey = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(username))
@@ -111,7 +111,7 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         if (string.IsNullOrEmpty(password))
             throw new ArgumentException("Password is required.");
 
-        var config = await LoadConfigAsync(tenantId, portalOwnerId, portalId, usesPassword: true, portalKey, cancellationToken);
+        var config = await LoadConfigAsync(tenantId, portalId, usesPassword: true, portalKey, cancellationToken);
         var throttleKey = ThrottleKey(tenantId, portalId, username);
         EnsureNotLocked(throttleKey);
 
@@ -127,13 +127,13 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
     }
 
     public async Task SendOtpAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, string username,
+        Guid tenantId, int portalId, string username,
         Guid? portalKey = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(username))
             throw new ArgumentException("Username is required.");
 
-        var config = await LoadConfigAsync(tenantId, portalOwnerId, portalId, usesPassword: false, portalKey, cancellationToken);
+        var config = await LoadConfigAsync(tenantId, portalId, usesPassword: false, portalKey, cancellationToken);
         var throttleKey = ThrottleKey(tenantId, portalId, username) + ":send";
         // Sending is limited too, so the endpoint cannot be used to flood a mailbox.
         EnsureNotLocked(throttleKey);
@@ -154,7 +154,7 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
     }
 
     public async Task<PortalMasterLoginResult> VerifyOtpAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, string username, string otp,
+        Guid tenantId, int portalId, string username, string otp,
         Guid? portalKey = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(username))
@@ -162,7 +162,7 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         if (string.IsNullOrWhiteSpace(otp))
             throw new ArgumentException("OTP is required.");
 
-        var config = await LoadConfigAsync(tenantId, portalOwnerId, portalId, usesPassword: false, portalKey, cancellationToken);
+        var config = await LoadConfigAsync(tenantId, portalId, usesPassword: false, portalKey, cancellationToken);
         var throttleKey = ThrottleKey(tenantId, portalId, username);
         EnsureNotLocked(throttleKey);
 
@@ -180,13 +180,13 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
     }
 
     public async Task SendEmailOtpAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, string email,
+        Guid tenantId, int portalId, string email,
         Guid? portalKey = null, CancellationToken cancellationToken = default)
     {
         if (!LooksLikeEmail(email ?? string.Empty))
             throw new ArgumentException("Enter a valid email address.");
 
-        await EnsureEmailOtpPortalAsync(tenantId, portalOwnerId, portalId, portalKey, cancellationToken);
+        await EnsureEmailOtpPortalAsync(tenantId, portalId, portalKey, cancellationToken);
         var address = email.Trim().ToLowerInvariant();
         var sendKey = ThrottleKey(tenantId, portalId, address) + ":send";
         EnsureNotLocked(sendKey);
@@ -197,7 +197,7 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
     }
 
     public async Task<PortalMasterLoginResult> VerifyEmailOtpAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, string email, string otp,
+        Guid tenantId, int portalId, string email, string otp,
         Guid? portalKey = null, CancellationToken cancellationToken = default)
     {
         if (!LooksLikeEmail(email ?? string.Empty))
@@ -205,7 +205,7 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         if (string.IsNullOrWhiteSpace(otp))
             throw new ArgumentException("OTP is required.");
 
-        await EnsureEmailOtpPortalAsync(tenantId, portalOwnerId, portalId, portalKey, cancellationToken);
+        await EnsureEmailOtpPortalAsync(tenantId, portalId, portalKey, cancellationToken);
         var address = email.Trim().ToLowerInvariant();
         var throttleKey = ThrottleKey(tenantId, portalId, address);
         EnsureNotLocked(throttleKey);
@@ -231,13 +231,11 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
 
     /// <summary>The portal must exist and be set to "Email with OTP", so this cannot be used on other portals.</summary>
     private async Task EnsureEmailOtpPortalAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, Guid? portalKey, CancellationToken cancellationToken)
+        Guid tenantId, int portalId, Guid? portalKey, CancellationToken cancellationToken)
     {
         if (tenantId == Guid.Empty)
             throw new ArgumentException("Tenant is required.");
-        if (portalOwnerId == Guid.Empty)
-            portalOwnerId = await OwnerAsync(tenantId, portalId, portalKey, cancellationToken);
-        await EnsureKeyAsync(tenantId, portalOwnerId, portalId, portalKey, cancellationToken);
+        var portalOwnerId = await OwnerAsync(tenantId, portalId, portalKey, cancellationToken);
 
         var snapshot = await _portalJson.GetOwnerJsonAsync(tenantId, portalOwnerId, cancellationToken)
             ?? throw new ArgumentException("Portal not found.");
@@ -271,20 +269,10 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         throw new ArgumentException("Portal not found.");
     }
 
-    /// <summary>A link by key names no owner, and two older portals of an organization can share a number.</summary>
+    /// <summary>A portal is found only with its key, so it cannot be signed in to by guessing its number.</summary>
     private async Task<Guid> OwnerAsync(Guid tenantId, int portalId, Guid? portalKey, CancellationToken cancellationToken) =>
         (portalKey is { } key ? await _portalJson.FindOwnerByKeyAsync(tenantId, key, portalId, cancellationToken) : null)
-        ?? await _portalJson.FindOwnerAsync(tenantId, portalId, cancellationToken)
         ?? throw new ArgumentException("Portal not found.");
-
-    /// <summary>A portal that asks for its key is not found by number alone, so it cannot be signed in to by guessing.</summary>
-    private async Task EnsureKeyAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, Guid? portalKey, CancellationToken cancellationToken)
-    {
-        var required = await _portalJson.RequiredKeyAsync(tenantId, portalOwnerId, portalId, cancellationToken);
-        if (required != null && required != portalKey)
-            throw new ArgumentException("Portal not found.");
-    }
 
     // ---------------------------------------------------------------- portal configuration
 
@@ -295,13 +283,11 @@ public sealed class PortalMasterLoginService : IPortalMasterLoginService
         string FirstnameField);
 
     private async Task<MasterConfig> LoadConfigAsync(
-        Guid tenantId, Guid portalOwnerId, int portalId, bool usesPassword, Guid? portalKey, CancellationToken cancellationToken)
+        Guid tenantId, int portalId, bool usesPassword, Guid? portalKey, CancellationToken cancellationToken)
     {
         if (tenantId == Guid.Empty)
             throw new ArgumentException("Tenant is required.");
-        if (portalOwnerId == Guid.Empty)
-            portalOwnerId = await OwnerAsync(tenantId, portalId, portalKey, cancellationToken);
-        await EnsureKeyAsync(tenantId, portalOwnerId, portalId, portalKey, cancellationToken);
+        var portalOwnerId = await OwnerAsync(tenantId, portalId, portalKey, cancellationToken);
 
         var snapshot = await _portalJson.GetOwnerJsonAsync(tenantId, portalOwnerId, cancellationToken)
             ?? throw new ArgumentException("Portal not found.");

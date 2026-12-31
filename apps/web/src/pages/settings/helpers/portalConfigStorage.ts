@@ -4,12 +4,10 @@ import {
   deletePortal,
   getPublicPortal,
   listMyPortals,
-  type PortalIds,
   type PortalPageExtra,
   publishPortal,
   updatePortal,
 } from '@/api/v6/portals'
-import authUserStore from '@/stores/authUserStore'
 
 export type PortalAuthentication = {
   firstnameField: string
@@ -63,13 +61,9 @@ export type PortalConfig = {
   modifiedBy: string
   modifiedByEmail: string | null
   name: string
-  // True only for an older portal that shares its number with another owner's
-  ownerInLink?: boolean
   // Text and link blocks of the portal home (public page only)
   pages?: PortalPageExtra[]
   portalId?: string
-  // Opens only by a hard-to-guess link, never by its number
-  secureLink: boolean
   state?: 'draft' | 'published'
   superUser: string
   tenantId?: string
@@ -137,7 +131,6 @@ type StoredPortalRecord = {
   modifiedBy?: string
   modifiedByEmail?: string | null
   name?: string
-  secureLink?: boolean
   settingsJson?: string
   superUser?: string
   workflow?: string
@@ -179,7 +172,6 @@ export const emptyPortalConfig = (): PortalConfig => ({
   modifiedByEmail: null,
   name: '',
   // The server turns this on for every new portal
-  secureLink: true,
   superUser: '',
   tenantId: '',
   workflow: '',
@@ -335,7 +327,6 @@ const mapStoredRecord = (record: StoredPortalRecord): PortalConfig => {
     modifiedBy: String(record.modifiedBy || '0'),
     modifiedByEmail: record.modifiedByEmail ?? null,
     name: String(record.name || ''),
-    secureLink: record.secureLink === true,
     superUser: String(record.superUser || ''),
     tenantId: String(settings.tenantId || ''),
     workflow: String(record.workflow || workflows[0]?.name || ''),
@@ -373,7 +364,6 @@ export const toStoredPortalRecord = (
     modifiedBy: portal.modifiedBy,
     modifiedByEmail: portal.modifiedByEmail,
     name: portal.name,
-    secureLink: portal.secureLink,
     superUser: portal.superUser,
     workflow: primaryWorkflow?.name || portal.workflow,
     workflowId: primaryWorkflow?.id ?? portal.workflowId,
@@ -389,23 +379,12 @@ export const toStoredPortalRecord = (
   }
 }
 
-// The API's link names the owner only when the portal number is not enough
-export const linkNamesOwner = (url?: string) => /[?&]userId=/.test(url || '')
-
-export const publicLinkIds = (
-  ids: PortalIds,
-  ownerInLink?: boolean,
-): PortalIds => ({
-  tenantId: ids.tenantId,
-  userId: ownerInLink ? ids.userId : undefined,
-})
-
 const PORTAL_KEY = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 
 /** Whether a /portals/… address carries a key rather than a portal number. */
 export const isPortalKey = (value: unknown) => PORTAL_KEY.test(String(value))
 
-/** The key in a link the API made, when that portal opens only by key. */
+/** The key in a link the API made. */
 export const keyInLink = (url?: string) => {
   const last = (url || '').split('?')[0].split('/').pop()
   return isPortalKey(last) ? last : undefined
@@ -416,8 +395,7 @@ const toPortalConfig = (portal: ApiPortal): PortalConfig => {
   return {
     ...config,
     etag: portal.etag,
-    linkKey: config.secureLink ? portal.portal_id : undefined,
-    ownerInLink: linkNamesOwner(portal.url),
+    linkKey: portal.portal_id,
     portalId: portal.portal_id,
     state: portal.state,
   }
@@ -468,23 +446,11 @@ export const nextPortalId = (portals: Array<{ id?: number }> = []) => {
   return maxId + 1
 }
 
-export const getPortalConfig = async (
-  id: string | number,
-  ids?: PortalIds,
-  preview?: string,
-) => {
-  const session = authUserStore.getState().session
-  const key = isPortalKey(id) ? String(id) : undefined
-  const result = await getPublicPortal(
-    String(id),
-    key
-      ? { key }
-      : {
-          tenantId: ids?.tenantId || session?.tenantId || '',
-          userId: ids?.userId,
-        },
-    preview,
-  )
+export const getPortalConfig = async (key: string, preview?: string) => {
+  // Only the key opens a portal; a numbered address shows "not found"
+  if (!isPortalKey(key)) return { data: null as PortalConfig | null, error: '' }
+
+  const result = await getPublicPortal(key, preview)
   if (!result.data) {
     const missing = result.status === 404 || result.status === 400
     return {
@@ -503,24 +469,7 @@ export const getPortalConfig = async (
   }
 }
 
-export const getPortalPublicUrl = (id: string | number, ids?: PortalIds) => {
-  const path = `/portals/${id}`
-  const params = new URLSearchParams()
-  if (ids?.tenantId) params.set('tenantId', ids.tenantId)
-  if (ids?.userId) params.set('userId', ids.userId)
-  const query = params.toString()
-  const suffix = query ? `?${query}` : ''
-
-  if (typeof window === 'undefined') return `${path}${suffix}`
-  return `${window.location.origin}${path}${suffix}`
+export const getPortalPublicUrl = (key: string) => {
+  if (typeof window === 'undefined') return `/portals/${key}`
+  return `${window.location.origin}/portals/${key}`
 }
-
-// A secure link is the key alone; an older one is the number and the tenant
-export const getPortalShareUrl = (
-  number: string | number,
-  ids: PortalIds,
-  options: { key?: string; ownerInLink?: boolean } = {},
-) =>
-  options.key
-    ? getPortalPublicUrl(options.key)
-    : getPortalPublicUrl(number, publicLinkIds(ids, options.ownerInLink))

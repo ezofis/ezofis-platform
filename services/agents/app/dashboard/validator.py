@@ -182,8 +182,8 @@ def regenerate_and_correct_schema(
             kpi_id = re.sub(r"[^a-z0-9]+", "_", r_name.lower()).strip("_")
             kpis.append({
                 "id": kpi_id,
-                "label": r_name[:40],
-                "title": r_name[:40],
+                "label": r_name[:60],
+                "title": r_name[:60],
                 "description": f"Measures {r_name}",
                 "type": rk.get("aggregation") or "count",
                 "agg": rk.get("aggregation") or "count",

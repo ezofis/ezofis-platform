@@ -26,8 +26,12 @@ interface Props {
   chrome: PanelChrome
   node: Node
   workflowId: null | string
-  /** A watched mailbox was removed (its connector ids and address). */
-  onMailboxDisconnected: (connectorIds: string[], email: string) => void
+  /** A mailbox was removed (its connector ids and address); `nothingLeft` when the workflow watches none now. */
+  onMailboxDisconnected: (
+    connectorIds: string[],
+    email: string,
+    nothingLeft: boolean,
+  ) => void
   /** A mailbox from Integrations is now watched. */
   onMailboxWatched: (mailbox: IntegrationMailbox) => void
 }

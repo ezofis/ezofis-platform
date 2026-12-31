@@ -97,6 +97,16 @@ export const listMyMailboxes = (workflowId: string) =>
     'Could not load your mailboxes.',
   )
 
+/**
+ * Signs EZOFIS out of a connected mail account (Integrations connection). Every workflow that reads it stops, until
+ * someone signs in to it again.
+ */
+export const disconnectMailAccount = (connectorId: string) =>
+  request<unknown>(
+    { method: 'POST', url: `/connector/${connectorId}/disconnect` },
+    'Could not disconnect the mailbox.',
+  )
+
 export const listEmailIntakeMailboxes = (workflowId?: string) =>
   request<EmailIntakeMailbox[]>(
     {

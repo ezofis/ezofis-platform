@@ -8,7 +8,7 @@ namespace SaaSApp.Api.Controllers;
 /// <summary>
 /// Sign-in for portal visitors who are not EZOFIS users (portal "Master Login"). The username and password
 /// (or emailed code) are checked on the server against the portal's master form, and the visitor gets an
-/// ExternalUser access token. Send X-Tenant-Id; the portal owner id is the <c>userId</c> in the portal link.
+/// ExternalUser access token. Send X-Tenant-Id and the portal's key, the last part of its link.
 /// </summary>
 [ApiController]
 [Route("api/portal-auth")]
@@ -37,7 +37,7 @@ public sealed class PortalAuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public Task<IActionResult> MasterLogin([FromBody] PortalMasterPasswordRequest request, CancellationToken cancellationToken) =>
         RunAsync(async tenantId => Ok(await _masterLogin.LoginWithPasswordAsync(
-            tenantId, request.PortalOwnerId ?? Guid.Empty, request.PortalId, request.Username, request.Password, request.PortalKey, cancellationToken)));
+            tenantId, request.PortalId, request.Username, request.Password, request.PortalKey, cancellationToken)));
 
     /// <summary>Master Login by one-time code, step 1: email a code to the master record's address.</summary>
     [HttpPost("master-login/otp/send")]
@@ -47,7 +47,7 @@ public sealed class PortalAuthController : ControllerBase
     public Task<IActionResult> SendOtp([FromBody] PortalMasterOtpSendRequest request, CancellationToken cancellationToken) =>
         RunAsync(async tenantId =>
         {
-            await _masterLogin.SendOtpAsync(tenantId, request.PortalOwnerId ?? Guid.Empty, request.PortalId, request.Username, request.PortalKey, cancellationToken);
+            await _masterLogin.SendOtpAsync(tenantId, request.PortalId, request.Username, request.PortalKey, cancellationToken);
             return NoContent();
         });
 
@@ -59,7 +59,7 @@ public sealed class PortalAuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public Task<IActionResult> VerifyOtp([FromBody] PortalMasterOtpVerifyRequest request, CancellationToken cancellationToken) =>
         RunAsync(async tenantId => Ok(await _masterLogin.VerifyOtpAsync(
-            tenantId, request.PortalOwnerId ?? Guid.Empty, request.PortalId, request.Username, request.Otp, request.PortalKey, cancellationToken)));
+            tenantId, request.PortalId, request.Username, request.Otp, request.PortalKey, cancellationToken)));
 
     /// <summary>Email with OTP, step 1: email a one-time code to the visitor's address.</summary>
     [HttpPost("email-otp/send")]
@@ -69,7 +69,7 @@ public sealed class PortalAuthController : ControllerBase
     public Task<IActionResult> SendEmailOtp([FromBody] PortalEmailOtpSendRequest request, CancellationToken cancellationToken) =>
         RunAsync(async tenantId =>
         {
-            await _masterLogin.SendEmailOtpAsync(tenantId, request.PortalOwnerId ?? Guid.Empty, request.PortalId, request.Email, request.PortalKey, cancellationToken);
+            await _masterLogin.SendEmailOtpAsync(tenantId, request.PortalId, request.Email, request.PortalKey, cancellationToken);
             return NoContent();
         });
 
@@ -81,7 +81,7 @@ public sealed class PortalAuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public Task<IActionResult> VerifyEmailOtp([FromBody] PortalEmailOtpVerifyRequest request, CancellationToken cancellationToken) =>
         RunAsync(async tenantId => Ok(await _masterLogin.VerifyEmailOtpAsync(
-            tenantId, request.PortalOwnerId ?? Guid.Empty, request.PortalId, request.Email, request.Otp, request.PortalKey, cancellationToken)));
+            tenantId, request.PortalId, request.Email, request.Otp, request.PortalKey, cancellationToken)));
 
     private async Task<IActionResult> RunAsync(Func<Guid, Task<IActionResult>> action)
     {
@@ -113,12 +113,12 @@ public sealed class PortalAuthController : ControllerBase
     }
 }
 
-public sealed record PortalMasterPasswordRequest(Guid? PortalOwnerId, int PortalId, string Username, string Password, Guid? PortalKey = null);
+public sealed record PortalMasterPasswordRequest(int PortalId, string Username, string Password, Guid? PortalKey = null);
 
-public sealed record PortalMasterOtpSendRequest(Guid? PortalOwnerId, int PortalId, string Username, Guid? PortalKey = null);
+public sealed record PortalMasterOtpSendRequest(int PortalId, string Username, Guid? PortalKey = null);
 
-public sealed record PortalMasterOtpVerifyRequest(Guid? PortalOwnerId, int PortalId, string Username, string Otp, Guid? PortalKey = null);
+public sealed record PortalMasterOtpVerifyRequest(int PortalId, string Username, string Otp, Guid? PortalKey = null);
 
-public sealed record PortalEmailOtpSendRequest(Guid? PortalOwnerId, int PortalId, string Email, Guid? PortalKey = null);
+public sealed record PortalEmailOtpSendRequest(int PortalId, string Email, Guid? PortalKey = null);
 
-public sealed record PortalEmailOtpVerifyRequest(Guid? PortalOwnerId, int PortalId, string Email, string Otp, Guid? PortalKey = null);
+public sealed record PortalEmailOtpVerifyRequest(int PortalId, string Email, string Otp, Guid? PortalKey = null);

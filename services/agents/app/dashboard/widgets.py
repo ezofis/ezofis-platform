@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
@@ -1060,6 +1061,25 @@ def _column_named(rows: list[Any], noun: str) -> Optional[str]:
     return found[0] if found else None
 
 
+_FILE_KIND_COLUMNS = ("filetype", "fileformat", "contenttype", "mimetype", "extension", "format")
+# The words a card uses for a file format, and what that format's type or extension contains.
+_FILE_FORMATS = {
+    "pdf": ("pdf",),
+    "image": ("image", "png", "jpg", "jpeg", "gif", "tif", "bmp", "webp"),
+    "word": ("word", "doc"),
+    "excel": ("excel", "spreadsheet", "xls", "csv"),
+}
+
+
+def _kind_column(rows: list[Any], noun: str) -> Optional[str]:
+    """The column "how many types/formats" counts: the one named, else the file's own type for a file noun."""
+    named = _column_named(rows, noun)
+    if named or not re.fullmatch(r"(?:(?:file|document) )?(?:type|format)s?", noun):
+        return named
+    by_name = {_norm(name): name for name in _row_column_names(rows)}
+    return next((by_name[key] for key in _FILE_KIND_COLUMNS if key in by_name), None)
+
+
 def _document_date_column(rows: list[Any], cols: dict[str, str]) -> Optional[str]:
     """The documents' own date: the card's column, else a "…date" index field, never an upload or edit stamp."""
     named = [cols.get("date"), cols.get("value"), cols.get("column")]
@@ -1079,13 +1099,46 @@ def _derived_kpi(rows: list[Any], item: dict[str, Any], today: date) -> Optional
     label = str(item.get("label") or item.get("title") or "").lower()
     cols = _spec_cols(item)
     unmeasured = {"value": None, "unmeasured": True}
-    share = re.search(r"\b(?:share|percentage|percent)\b.*\bby\s+([a-z ]+)$", label)
+    share = re.search(r"\b(?:share|percentage|percent)\b.*\bby\s+(?:(?:a|any|one|the) )?(?:single )?([a-z ]+)$", label)
     per = re.search(r"^(?:average|avg)\b.*\bper\s+([a-z ]+)$", label)
     edge = re.search(r"\b(oldest|earliest|newest|latest)\b.*\bdate\b", label)
     month = re.search(r"\bthis month\b", label) and re.search(r"\bdated\b", label)
-    if not (share or per or edge or month):
+    kinds = re.search(r"^(?:number of )?((?:[a-z]+ )?(?:type|format))s? count$", label) or re.search(
+        r"^number of ((?:[a-z]+ )?(?:type|format))s$", label
+    )
+    most = re.search(r"^top ([a-z ]+?) by (?:[a-z]+ )?(?:volume|count)$", label)
+    of_format = re.search(
+        r"^(?:number of )?(non[- ]?)?(pdf|image|word|excel) (?:documents?|files?)(?: count)?$", label
+    )
+    format_share = re.search(r"^(non[- ]?)?(pdf|image|word|excel) (?:documents?|files?) share$", label)
+    having = re.search(r"^(?:active |unique )?([a-z]+) with at least one (?:document|file|record)$", label)
+    peak = re.search(
+        r"^(?:highest|largest|maximum|max) (?:document|file|record) count (?:for|by|per) "
+        r"(?:(?:a|any|one) )?(?:single )?([a-z]+)$", label
+    )
+    of_format = of_format or format_share
+    if not (share or per or edge or month or kinds or most or of_format or having or peak):
         return None
-    if share or per:
+    if of_format:
+        kind, column = "format", _kind_column(rows, "file type")
+        derived = {
+            "kind": kind, "column": column,
+            "parts": list(_FILE_FORMATS[of_format.group(2)]), "negate": bool(of_format.group(1)),
+            "percent": bool(format_share),
+        }
+    elif having:
+        kind, column = "kinds", _column_named(rows, having.group(1))
+        derived = {"kind": kind, "column": column}
+    elif peak:
+        kind, column = "peak", _column_named(rows, peak.group(1))
+        derived = {"kind": kind, "column": column}
+    elif kinds:
+        kind, column = "kinds", _kind_column(rows, kinds.group(1))
+        derived = {"kind": kind, "column": column}
+    elif most:
+        kind, column = "most", _column_named(rows, most.group(1))
+        derived = {"kind": kind, "column": column}
+    elif share or per:
         kind = "share" if share else "per"
         column = _column_named(rows, (share or per).group(1).strip())
         derived = {"kind": kind, "column": column}
@@ -1107,6 +1160,22 @@ def _derived_kpi(rows: list[Any], item: dict[str, Any], today: date) -> Optional
     values = [value for value in values if value]
     if not values:
         return unmeasured
+    if of_format:
+        matching = sum(1 for value in values if any(part in value.lower() for part in derived["parts"]))
+        matching = len(values) - matching if derived["negate"] else matching
+        if derived["percent"]:
+            return {"value": round(matching / len(values) * 100, 1), "unit": "%", "derived": derived}
+        return {"value": matching, "derived": derived}
+    if kind == "peak":
+        return {"value": max(Counter(values).values()), "derived": derived}
+    if kind == "kinds":
+        return {"value": len({value.lower() for value in values}), "derived": derived}
+    if most:
+        counts = Counter(values)
+        high = max(counts.values())
+        leaders = sorted(value for value, count in counts.items() if count == high)
+        name = leaders[0] if len(leaders) == 1 else f"{len(leaders)} tied"
+        return {"value": f"{name} ({high})", "derived": derived}
     if per:
         return {"value": round(len(values) / len(set(values)), 2), "derived": derived}
     top = max(sorted(set(values)), key=values.count)

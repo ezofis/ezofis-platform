@@ -11,6 +11,7 @@ import { useAttachments } from '@/pages/requests/hooks/useAttachments'
 import { useComments } from '@/pages/requests/hooks/useComments'
 import { useHistory } from '@/pages/requests/hooks/useHistory'
 import { useHeaderBudget } from '@/pages/requests/hooks/useMasterFormValue'
+import { isRaisedByEmail } from '@/pages/requests/utils/emailRequest'
 import { getStageReadOnlyFieldIds } from '@/pages/requests/utils/stageFormAccess'
 import {
   computeWorkflowStages,
@@ -29,6 +30,7 @@ import {
   PORTAL_SECTION_HISTORY,
   submissionInstanceIds,
 } from '../helpers/portalDetail'
+import { getPortalFormProblem } from '../helpers/portalRequiredFields'
 import {
   loadPortalWizard,
   type PortalWizardSource,
@@ -253,6 +255,28 @@ export default function PortalDetail({
       return
     }
 
+    // A request raised by email never had the form, so it is not checked.
+    const problem = isRaisedByEmail(workflowData, attachmentList)
+      ? null
+      : getPortalFormProblem({
+          blockSettings: currentBlockSettings,
+          formModel,
+          panels,
+          userId: String(userId || ''),
+          workflow: workflowData,
+        })
+    if (problem) {
+      const detail = 'field' in problem ? problem.field : problem.table
+      showToast({
+        message:
+          'field' in problem
+            ? t`Please complete "${detail}" before continuing.`
+            : t`Please correct ${detail}`,
+        variant: 'info',
+      })
+      return
+    }
+
     try {
       setActing(true)
       const payload = {
@@ -381,158 +405,163 @@ export default function PortalDetail({
   }
 
   return (
-    <div className='h-full min-h-0 overflow-y-auto'>
-      <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8'>
-        {/* From lg the header already shows the stage trail; below it,
+    <div className='h-full min-h-0 overflow-x-hidden overflow-y-auto'>
+      {/* Measured inside the scroller, so its width leaves out the scrollbar */}
+      <div className='@container'>
+        {/* Edges line up with the header bars: the right padding gives back the
+          scrollbar's width, which the bars do not have */}
+        <div className='flex w-full flex-col gap-3 py-3 pr-[max(0px,calc(1rem-(100vw-100cqw)))] pl-4 sm:pr-[max(0px,calc(1.5rem-(100vw-100cqw)))] sm:pl-6 lg:pr-[max(0px,calc(2rem-(100vw-100cqw)))] lg:pl-8'>
+          {/* From lg the header already shows the stage trail; below it,
             the same pill style here (every step, scrolls sideways) */}
-        {headerStageTrail.length > 0 && (
-          <nav
-            aria-label={t`Workflow stages`}
-            className='ez-scrollbar -mx-1 flex items-center gap-0.5 overflow-x-auto rounded-full border border-gray-3 bg-surface p-1 lg:hidden'
-          >
-            {headerStageTrail.map(({ color, number, step }, index) => {
-              const isDone = step.status === 'done'
-              const isCurrent = step.status === 'current'
-              return (
-                <Fragment key={`${step.id}-${number}`}>
-                  {index > 0 ? (
-                    <Icon
-                      className='size-3.5 shrink-0 text-gray-8'
-                      name='lucide:chevron-right'
-                      aria-hidden
-                    />
-                  ) : null}
-                  <span
-                    aria-current={isCurrent ? 'step' : undefined}
-                    className={cn(
-                      'flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1 text-12 whitespace-nowrap transition-colors',
-                      isCurrent
-                        ? 'bg-primary-1 font-semibold text-primary-11 ring-1 ring-primary-5'
-                        : isDone
-                          ? 'font-medium text-gray-12'
-                          : 'font-medium text-gray-10',
-                    )}
-                  >
+          {headerStageTrail.length > 0 && (
+            <nav
+              aria-label={t`Workflow stages`}
+              className='ez-scrollbar flex items-center gap-0.5 overflow-x-auto rounded-full border border-gray-3 bg-surface p-1 lg:hidden'
+            >
+              {headerStageTrail.map(({ color, number, step }, index) => {
+                const isDone = step.status === 'done'
+                const isCurrent = step.status === 'current'
+                return (
+                  <Fragment key={`${step.id}-${number}`}>
+                    {index > 0 ? (
+                      <Icon
+                        className='size-3.5 shrink-0 text-gray-8'
+                        name='lucide:chevron-right'
+                        aria-hidden
+                      />
+                    ) : null}
                     <span
+                      aria-current={isCurrent ? 'step' : undefined}
                       className={cn(
-                        'flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold',
-                        isDone
-                          ? color === 'red'
-                            ? 'bg-red-9 text-white'
-                            : 'bg-green-9 text-white'
-                          : isCurrent
-                            ? 'bg-primary-9 text-white'
-                            : 'border border-gray-5 bg-surface text-gray-10',
+                        'flex shrink-0 items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1 text-12 whitespace-nowrap transition-colors',
+                        isCurrent
+                          ? 'bg-primary-1 font-semibold text-primary-11 ring-1 ring-primary-5'
+                          : isDone
+                            ? 'font-medium text-gray-12'
+                            : 'font-medium text-gray-10',
                       )}
                     >
-                      {isDone ? (
-                        <Icon
-                          className='size-3 stroke-[3]'
-                          name='lucide:check'
-                        />
-                      ) : (
-                        number
-                      )}
+                      <span
+                        className={cn(
+                          'flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold',
+                          isDone
+                            ? color === 'red'
+                              ? 'bg-red-9 text-white'
+                              : 'bg-green-9 text-white'
+                            : isCurrent
+                              ? 'bg-primary-9 text-white'
+                              : 'border border-gray-5 bg-surface text-gray-10',
+                        )}
+                      >
+                        {isDone ? (
+                          <Icon
+                            className='size-3 stroke-[3]'
+                            name='lucide:check'
+                          />
+                        ) : (
+                          number
+                        )}
+                      </span>
+                      {step.label}
                     </span>
-                    {step.label}
-                  </span>
-                </Fragment>
-              )
-            })}
-          </nav>
-        )}
+                  </Fragment>
+                )
+              })}
+            </nav>
+          )}
 
-        {panels.length > 0 ? (
-          isInbox ? (
-            <WorkflowNameContext.Provider
-              value={String(
-                source?.workflow?.name ||
-                  source?.workflowName ||
-                  submission.workflowName ||
-                  '',
-              )}
-            >
-              <div className={PORTAL_FORM_WRAPPER_CLASS}>
-                <WorkflowFormRenderer
-                  formModel={formModel}
-                  instanceId={instanceId}
-                  layout={source?.layout}
-                  panels={panels}
-                  readOnlyFieldIds={readOnlyFieldIds}
-                  repositoryId={resolvedRepositoryId}
-                  disableOwnScroll
-                  getPanelValue={(panel, index) =>
-                    formPanelSectionId(panel, index)
-                  }
-                  onFieldChange={(fieldId, value) =>
-                    setFormModel((prev) => ({ ...prev, [fieldId]: value }))
-                  }
-                  onOpenAttachment={(att) => setOpenedAttachment(att)}
-                />
-              </div>
-            </WorkflowNameContext.Provider>
+          {panels.length > 0 ? (
+            isInbox ? (
+              <WorkflowNameContext.Provider
+                value={String(
+                  source?.workflow?.name ||
+                    source?.workflowName ||
+                    submission.workflowName ||
+                    '',
+                )}
+              >
+                <div className={PORTAL_FORM_WRAPPER_CLASS}>
+                  <WorkflowFormRenderer
+                    formModel={formModel}
+                    instanceId={instanceId}
+                    layout={source?.layout}
+                    panels={panels}
+                    readOnlyFieldIds={readOnlyFieldIds}
+                    repositoryId={resolvedRepositoryId}
+                    disableOwnScroll
+                    getPanelValue={(panel, index) =>
+                      formPanelSectionId(panel, index)
+                    }
+                    onFieldChange={(fieldId, value) =>
+                      setFormModel((prev) => ({ ...prev, [fieldId]: value }))
+                    }
+                    onOpenAttachment={(att) => setOpenedAttachment(att)}
+                  />
+                </div>
+              </WorkflowNameContext.Provider>
+            ) : (
+              <PortalSubmissionDetails
+                attachments={attachmentList}
+                formModel={formModel}
+                openIds={openIds}
+                panels={panels}
+                onOpenAttachment={(att) => setOpenedAttachment(att)}
+                onToggle={toggleSection}
+              />
+            )
           ) : (
-            <PortalSubmissionDetails
-              attachments={attachmentList}
+            <div className='rounded-xl border border-gray-4 bg-surface p-5 text-13 text-gray-10'>
+              {t`No form fields found for this request.`}
+            </div>
+          )}
+
+          <div
+            className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-4 shadow-sm transition-shadow'
+            id={PORTAL_SECTION_ATTACHMENTS}
+          >
+            <Attachments
+              canUpload={isInbox}
               formModel={formModel}
-              openIds={openIds}
-              panels={panels}
-              onOpenAttachment={(att) => setOpenedAttachment(att)}
-              onToggle={toggleSection}
+              instanceId={instanceId}
+              repositoryId={resolvedRepositoryId}
+              selectedItem={submission.raw}
+              showRelatedFinder={false}
+              title={t`Attachments`}
+              workflowId={submission.workflowId}
+              enabled
+              onAttachmentsChanged={() => void refetchAttachments()}
+              onSelect={(file) => setOpenedAttachment(file)}
             />
-          )
-        ) : (
-          <div className='rounded-xl border border-gray-4 bg-surface p-5 text-13 text-gray-10'>
-            {t`No form fields found for this request.`}
           </div>
-        )}
 
-        <div
-          className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-6 shadow-sm transition-shadow sm:px-8 sm:py-7'
-          id={PORTAL_SECTION_ATTACHMENTS}
-        >
-          <Attachments
-            canUpload={isInbox}
-            formModel={formModel}
-            instanceId={instanceId}
-            repositoryId={resolvedRepositoryId}
-            selectedItem={submission.raw}
-            showRelatedFinder={false}
-            title={t`Attachments`}
-            workflowId={submission.workflowId}
-            enabled
-            onAttachmentsChanged={() => void refetchAttachments()}
-            onSelect={(file) => setOpenedAttachment(file)}
-          />
-        </div>
-
-        {/* Same Comments card as the new submission, on the live thread */}
-        <div
-          className='scroll-mt-3 rounded-xl transition-shadow'
-          id={PORTAL_SECTION_COMMENTS}
-        >
-          <PortalTicketComments
-            comments={commentList}
-            instanceId={instanceId || processId}
-            isLoading={commentsLoading}
-            refetch={refetchComments}
-            workflowId={submission.workflowId}
-          />
-        </div>
-
-        <div
-          className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-6 shadow-sm transition-shadow sm:px-8 sm:py-7'
-          id={PORTAL_SECTION_HISTORY}
-        >
-          <div className='mb-4 text-15 font-semibold text-gray-13'>
-            {t`Activity`}
+          {/* Same Comments card as the new submission, on the live thread */}
+          <div
+            className='scroll-mt-3 rounded-xl transition-shadow'
+            id={PORTAL_SECTION_COMMENTS}
+          >
+            <PortalTicketComments
+              comments={commentList}
+              instanceId={instanceId || processId}
+              isLoading={commentsLoading}
+              refetch={refetchComments}
+              workflowId={submission.workflowId}
+            />
           </div>
-          <PortalActivity
-            instanceId={instanceId}
-            processId={processId}
-            workflowId={submission.workflowId}
-            enabled
-          />
+
+          <div
+            className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-4 shadow-sm transition-shadow'
+            id={PORTAL_SECTION_HISTORY}
+          >
+            <div className='mb-4 text-15 font-semibold text-gray-13'>
+              {t`Activity`}
+            </div>
+            <PortalActivity
+              instanceId={instanceId}
+              processId={processId}
+              workflowId={submission.workflowId}
+              enabled
+            />
+          </div>
         </div>
       </div>
     </div>
