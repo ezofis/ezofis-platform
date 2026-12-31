@@ -26,6 +26,8 @@ public sealed class WorkflowJsonStorageService : IWorkflowJsonStorageService
         // The workflow may have SLA now: the SLA pass checks this tenant again on its next run.
         WorkflowSlaTenantGate.Wake(_tenantContext.TenantId);
 
+        await BackupPublishedAsync(workflowId, json, cancellationToken);
+
         var filePath = GetLocalFilePath(workflowId);
 
         if (await TrySaveToBlobAsync(workflowId, json, cancellationToken))
@@ -54,7 +56,7 @@ public sealed class WorkflowJsonStorageService : IWorkflowJsonStorageService
     {
         var filePath = GetLocalFilePath(workflowId);
         var fileExists = File.Exists(filePath);
-        var blobClient = GetBlobClient(workflowId);
+        var blobClient = GetBlobClient(BlobPath(workflowId));
 
         if (blobClient != null && await blobClient.ExistsAsync(cancellationToken))
         {
@@ -101,6 +103,30 @@ public sealed class WorkflowJsonStorageService : IWorkflowJsonStorageService
         await Task.CompletedTask;
     }
 
+    /// <summary>Copies the published definition that is about to be replaced. A failed copy stops the save.</summary>
+    private async Task BackupPublishedAsync(Guid workflowId, string newJson, CancellationToken cancellationToken)
+    {
+        var previous = await GetWorkflowJsonAsync(workflowId, cancellationToken);
+        if (!DesignJsonBackup.IsNeeded(previous, newJson))
+            return;
+
+        var fileName = DesignJsonBackup.FileName(workflowId.ToString("N"), DateTime.UtcNow);
+        var blobClient = GetBlobClient($"Flow Json/{DesignJsonBackup.FolderName}/{fileName}");
+        if (blobClient != null)
+        {
+            using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(previous!));
+            await blobClient.UploadAsync(stream, overwrite: true, cancellationToken);
+        }
+        else
+        {
+            var folder = Path.Combine(Path.GetDirectoryName(GetLocalFilePath(workflowId))!, DesignJsonBackup.FolderName);
+            Directory.CreateDirectory(folder);
+            await File.WriteAllTextAsync(Path.Combine(folder, fileName), previous, cancellationToken);
+        }
+
+        _logger.LogInformation("Workflow JSON backup {FileName} kept for workflow {WorkflowId}", fileName, workflowId);
+    }
+
     private string GetLocalFilePath(Guid workflowId)
     {
         var basePath = Path.Combine(AppContext.BaseDirectory, "Flow Json");
@@ -110,7 +136,7 @@ public sealed class WorkflowJsonStorageService : IWorkflowJsonStorageService
 
     private async Task<bool> TrySaveToBlobAsync(Guid workflowId, string json, CancellationToken cancellationToken)
     {
-        var blobClient = GetBlobClient(workflowId);
+        var blobClient = GetBlobClient(BlobPath(workflowId));
         if (blobClient == null)
             return false;
 
@@ -122,7 +148,7 @@ public sealed class WorkflowJsonStorageService : IWorkflowJsonStorageService
 
     private async Task<bool> TryDeleteFromBlobAsync(Guid workflowId, CancellationToken cancellationToken)
     {
-        var blobClient = GetBlobClient(workflowId);
+        var blobClient = GetBlobClient(BlobPath(workflowId));
         if (blobClient == null)
             return false;
 
@@ -131,7 +157,9 @@ public sealed class WorkflowJsonStorageService : IWorkflowJsonStorageService
         return true;
     }
 
-    private BlobClient? GetBlobClient(Guid workflowId)
+    private static string BlobPath(Guid workflowId) => $"Flow Json/{workflowId:N}.json";
+
+    private BlobClient? GetBlobClient(string blobPath)
     {
         var connectionString = ResolveBlobConnectionString();
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -140,7 +168,6 @@ public sealed class WorkflowJsonStorageService : IWorkflowJsonStorageService
         var tenantId = _tenantContext.TenantId?.ToString("N").ToLowerInvariant() ?? "default";
         var containerPrefix = ResolveBlobContainerPrefix();
         var containerName = $"{containerPrefix}{tenantId}";
-        var blobPath = $"Flow Json/{workflowId:N}.json";
 
         var service = new BlobServiceClient(connectionString);
         var container = service.GetBlobContainerClient(containerName);
