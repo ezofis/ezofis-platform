@@ -10,12 +10,14 @@ import {
 } from '@/api/v6/promptAgentPrompts'
 import Button from '@/components/base/button/Button'
 import showToast from '@/components/base/toast/showToast'
+import type { PromptAgentSettings } from '../../utils/promptAgentNode'
 import { estimateTokens } from '../../utils/agentDraftModel'
 import useStepAiOverride from '../ask-ai/stepAiOverride'
 import PanelCard from '../panel-shell/PanelCard'
 import StepTag from '../panel-shell/StepTag'
 import AgentLongText from './common/AgentLongText'
 import AgentTextDiff from './common/AgentTextDiff'
+import PromptAgentOlderPromptNote from './PromptAgentOlderPromptNote'
 import { ACCEPT, messageOf, PLAIN_TEXT } from './promptAgentPromptFile'
 
 /**
@@ -27,12 +29,17 @@ export default function PromptAgentPromptCard({
   nodeId,
   step,
   workflowId,
+  onMove,
 }: {
   /** The step's node id: the panel's EZOFIS AI box rewrites this prompt. */
   nodeId: string
   step: PromptAgentStep
   /** The saved workflow's id; null while the workflow is new. */
   workflowId: string | null
+  /** The prompt and its answer format, to keep on the step from now on. */
+  onMove: (
+    own: Pick<PromptAgentSettings, 'format' | 'model' | 'prompt'>,
+  ) => void
 }) {
   const { t } = useLingui()
   const queryClient = useQueryClient()
@@ -293,6 +300,13 @@ export default function PromptAgentPromptCard({
           />
         </div>
       </PanelCard>
+      <PromptAgentOlderPromptNote
+        model={promptQuery.data?.model ?? null}
+        prompt={draft}
+        step={step}
+        workflowId={workflowId}
+        onMove={onMove}
+      />
     </div>
   )
 }

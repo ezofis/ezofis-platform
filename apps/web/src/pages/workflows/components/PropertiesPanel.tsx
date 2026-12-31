@@ -77,16 +77,16 @@ import {
 } from '../utils/classificationNode'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../utils/nodeToolTypes'
 import {
+  type PromptAgentIssue,
+  promptAgentIssues,
+  readPromptAgent,
+} from '../utils/promptAgentNode'
+import {
   firstSlaError,
   isSlaEscalationTarget,
   type SlaSettings,
   validateSlaSettings,
 } from '../utils/slaSettings'
-import {
-  type PromptAgentIssue,
-  promptAgentIssues,
-  readPromptAgent,
-} from '../utils/promptAgentNode'
 import { hasFileConnection } from '../utils/stepIssues'
 import PanelResizeHandle from './PanelResizeHandle'
 import ConnectionsRouting from './settings/common/ConnectionsRouting'
@@ -733,7 +733,7 @@ function PropertiesPanel({
     )
   }
 
-  // Prompt agent: a coded agent, shown with the same tabs as an agent step.
+  // Prompt agent: only the tabs it has settings for.
   if (toolType === NODE_TOOL_TYPE.PROMPT_AGENT) {
     const messages: Record<PromptAgentIssue, { message: string; tab: string }> =
       {
@@ -747,15 +747,23 @@ function PropertiesPanel({
         chrome={chrome}
         node={node}
         subtitle={t`Prompt agent · runs your prompt on the request file`}
-        agentTabs
         extraIssues={promptAgentIssues(
           readPromptAgent(node.data),
           edges.filter((e) => e.source === node.id),
         ).map((issue) => messages[issue])}
-        sections={[
-          { group: 'setup', label: t`Setup`, title: 'Basic Setup' },
-          { group: 'agent', label: t`Prompt`, title: 'Prompt' },
-          { group: 'guardrails', label: t`Routes`, title: 'Outcome routes' },
+        tabGroups={[
+          { id: 'prompt', label: t`Prompt`, show: ['Prompt'] },
+          {
+            id: 'output',
+            label: t`Output`,
+            show: ['Output', ROUTING_TABS.data],
+          },
+          {
+            id: 'routes',
+            label: t`Routes`,
+            show: ['Outcome routes', ROUTING_TABS.routes],
+          },
+          { id: 'page', label: t`User view`, show: [ROUTING_TABS.page] },
         ]}
       >
         <PromptAgentNodeSettings node={node} />

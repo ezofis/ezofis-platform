@@ -88,6 +88,28 @@ export const keepCorrections = (
   }),
 })
 
+/**
+ * An older "OCR to JSON" step with its prompt moved onto the step. Routes stay. An own prompt always answers "Status",
+ * and "Extraction Status" only when it read an invoice, so a field filled from the latter now takes the former.
+ */
+export const toOwnPrompt = (
+  { step: _step, ...settings }: PromptAgentSettings,
+  own: Pick<PromptAgentSettings, 'format' | 'model' | 'prompt'>,
+): PromptAgentSettings => ({
+  ...settings,
+  ...own,
+  ...(settings.form && {
+    form: {
+      ...settings.form,
+      mapping: settings.form.mapping.map((entry) =>
+        entry.path === 'Extraction Status'
+          ? { ...entry, path: 'Status' }
+          : entry,
+      ),
+    },
+  }),
+})
+
 type Schema = Record<string, unknown>
 
 const JSON_TYPE: Partial<Record<PromptAgentFieldType, string>> = {
