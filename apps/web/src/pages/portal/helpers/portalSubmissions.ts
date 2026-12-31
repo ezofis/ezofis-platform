@@ -245,6 +245,18 @@ const fetchWorkflowList = async (
   return asItems(data)
 }
 
+// A mailbox also holds requests the user only handled (as approver or delegate).
+// "My submissions" keeps what they raised, plus anything waiting for their action.
+export const isOwnSubmission = (
+  item: Record<string, unknown>,
+  source: PortalSubmissionSource,
+  userId?: string,
+) => {
+  const requester = textOf(item.requesterUserId)
+  if (source === 'inbox' || !userId || !requester) return true
+  return requester.toLowerCase() === userId.toLowerCase()
+}
+
 const toSubmission = (
   item: Record<string, unknown>,
   workflow: PortalWorkflowLink,
@@ -282,9 +294,11 @@ const toSubmission = (
 
 export const listPortalSubmissions = async ({
   tenantId,
+  userId,
   workflows,
 }: {
   tenantId?: string
+  userId?: string
   workflows: PortalWorkflowLink[]
 }): Promise<{ error: string; submissions: PortalSubmission[] }> => {
   if (!workflows.length) {
@@ -318,6 +332,7 @@ export const listPortalSubmissions = async ({
     }
     const { items, source, workflow } = result.value
     items.forEach((item) => {
+      if (!isOwnSubmission(item, source, userId)) return
       const submission = toSubmission(item, workflow, source)
       if (!submission) return
       const rank = SOURCE_RANK[source]

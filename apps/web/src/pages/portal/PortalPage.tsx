@@ -292,6 +292,7 @@ const PortalPage = ({ portalId }: PortalPageProps) => {
     setSubmissionsError(null)
     void listPortalSubmissions({
       tenantId: portal.tenantId,
+      userId: session.userId,
       workflows: [selectedWorkflow],
     })
       .then((result) => {

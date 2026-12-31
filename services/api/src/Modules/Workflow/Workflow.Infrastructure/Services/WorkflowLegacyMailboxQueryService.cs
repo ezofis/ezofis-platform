@@ -1309,7 +1309,7 @@ LEFT JOIN LATERAL (
         NULL::text AS current_activity_id
 ) cs ON true
 LEFT JOIN LATERAL (
-    SELECT NULL::text AS requester_email
+    SELECT NULL::text AS requester_email, NULL::text AS requester_user_id
 ) rq ON true
 """;
         }
@@ -1335,7 +1335,7 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) cs ON true
 LEFT JOIN LATERAL (
-    SELECT su.""Email"" AS requester_email
+    SELECT su.""Email"" AS requester_email, first_tx.created_by::text AS requester_user_id
     FROM {transactionTable} first_tx
     LEFT JOIN users.""Users"" su ON su.""Id"" = first_tx.created_by AND su.""IsDeleted"" = false
     WHERE first_tx.is_deleted = false
@@ -1407,7 +1407,8 @@ LEFT JOIN users."Users" viewer ON viewer."Id" = @CurrentUserGuid AND viewer."IsD
     av.ocr_agent_response,
     av.ftp_agent_response,
     COALESCE(m."action", 1) AS action,
-    {currentActivitySql}
+    {currentActivitySql},
+    rq.requester_user_id
 """;
 
         if (!latestOnlyPerInstance)
@@ -1601,7 +1602,8 @@ ORDER BY m.transaction_created_at DESC, m.id DESC;";
             OcrAgentResponse: reader.FieldCount > 44 && !reader.IsDBNull(44) ? reader.GetString(44) : null,
             FtpAgentResponse: reader.FieldCount > 45 && !reader.IsDBNull(45) ? reader.GetString(45) : null,
             Action: reader.FieldCount > 46 && !reader.IsDBNull(46) ? reader.GetInt32(46) : 1,
-            CurrentActivityId: ReadOptionalText(reader, CurrentActivityIdColumn));
+            CurrentActivityId: ReadOptionalText(reader, CurrentActivityIdColumn),
+            RequesterUserId: ReadOptionalText(reader, "requester_user_id"));
 
     private const string CurrentActivityIdColumn = "current_activity_id";
 

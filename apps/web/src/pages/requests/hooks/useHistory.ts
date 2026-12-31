@@ -64,8 +64,11 @@ export const mapHistoryFlow = (item: any, idx: number): HistoryRow => {
 
   // Done from a portal: the portal visitor acted, not the stage's assignee
   const viaPortal = Boolean(item.performedViaPortal)
+  // The closing row is stored against the last assignee (a delegate, say), who
+  // is not necessarily the person who finished the request
   const rawActor =
-    (viaPortal && item.performedByUserName) ||
+    ((viaPortal || milestoneLower === 'completed') &&
+      item.performedByUserName) ||
     item.actionUser ||
     item.actionUserName ||
     item.performedByUserName ||

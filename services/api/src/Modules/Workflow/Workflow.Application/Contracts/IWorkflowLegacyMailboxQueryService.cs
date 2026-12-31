@@ -122,7 +122,9 @@ public sealed record LegacyMailboxRowDto(
     /// current step on the lists that show the current stage. <see cref="ActivityId"/> stays the step this
     /// row was written on (a Sent row keeps the step its user acted on), which drives the row's actions.
     /// </summary>
-    string? CurrentActivityId = null);
+    string? CurrentActivityId = null,
+    /// <summary>User who started the request.</summary>
+    string? RequesterUserId = null);
 
 /// <summary>One DTO for the UI: the list-card view of a generic agent result (contract 4.5).</summary>
 public sealed record LegacyMailboxAgentSummaryDto(
