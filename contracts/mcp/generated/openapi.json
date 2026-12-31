@@ -59828,6 +59828,10 @@
           "currentActivityId": {
             "type": "string",
             "nullable": true
+          },
+          "requesterUserId": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

@@ -119,6 +119,18 @@ export const persistClassicPortalScope = (
   return true
 }
 
+// A portal sign-in is saved under the same key as a Classic app sign-in. Its token is noted so the two can be told
+// apart; a scope with no note is a portal sign-in saved before the note existed.
+const CLASSIC_PORTAL_TOKEN_KEY = 'ezofis-classic-portal-token'
+
+/** True when the saved Classic identity belongs to a portal, which is not a sign-in to the Classic app. */
+export const isClassicPortalIdentity = (identity: unknown) => {
+  if (!isClassicIdentity(identity)) return false
+  const token = getFromLocalStorage(CLASSIC_PORTAL_TOKEN_KEY)
+  if (token) return token === asIdentity(identity)?.token
+  return Boolean(getClassicPortalScope())
+}
+
 export const hasClassicPortalSession = (tenantId: string, portalId: string) => {
   if (!isClassicIdentity(getFromLocalStorage('identity'))) return false
   const scope = getClassicPortalScope()
@@ -131,6 +143,7 @@ export const hasClassicPortalSession = (tenantId: string, portalId: string) => {
 export const clearClassicPortalSession = () => {
   if (globalThis.window === undefined) return
   const identity = getFromLocalStorage('identity')
+  globalThis.localStorage.removeItem(CLASSIC_PORTAL_TOKEN_KEY)
   if (isV6Identity(identity)) {
     globalThis.localStorage.removeItem(CLASSIC_PORTAL_SCOPE_KEY)
     return
@@ -149,8 +162,10 @@ export const persistClassicIdentity = (
   globalThis.localStorage.removeItem('session')
   if (portal?.tenantId && portal?.portalId) {
     persistClassicPortalScope(portal.tenantId, portal.portalId)
+    setToLocalStorage(asIdentity(identity)?.token, CLASSIC_PORTAL_TOKEN_KEY)
   } else {
     globalThis.localStorage.removeItem(CLASSIC_PORTAL_SCOPE_KEY)
+    globalThis.localStorage.removeItem(CLASSIC_PORTAL_TOKEN_KEY)
   }
   return true
 }
@@ -262,7 +277,9 @@ export const getClassicRedirectTarget = (
 /** Sends Classic's links and Classic-only sessions to Classic before V6 renders. True when the page is leaving. */
 export const redirectToClassicIfNeeded = () => {
   if (!isClassicGatewayEnabled()) return false
-  const identity = getFromLocalStorage('identity')
+  const saved = getFromLocalStorage('identity')
+  // Someone signed in to a portal only is not signed in to the Classic app, which would just ask them to sign in.
+  const identity = isClassicPortalIdentity(saved) ? null : saved
   const target = getClassicRedirectTarget(globalThis.location, identity)
   if (!target) return false
   // Opening a public Classic page is not signing in to Classic.

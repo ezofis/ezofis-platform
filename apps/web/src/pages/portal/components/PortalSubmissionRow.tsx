@@ -167,13 +167,14 @@ export default function PortalSubmissionRow({
 
   return (
     <button
-      className='group w-full cursor-pointer bg-surface text-left transition outline-none hover:bg-gray-2 focus-visible:ring-2 focus-visible:ring-primary-7 active:bg-gray-3 motion-reduce:transition-none max-md:mb-2.5 max-md:rounded-2xl max-md:border max-md:border-gray-4 max-md:p-4 max-md:shadow-2xs max-md:hover:border-gray-5 max-md:hover:bg-surface max-md:active:scale-[0.98] md:border-t md:border-gray-3'
+      className='group @container w-full cursor-pointer bg-surface text-left transition outline-none hover:bg-gray-2 focus-visible:ring-2 focus-visible:ring-primary-7 active:bg-gray-3 motion-reduce:transition-none max-md:mb-2.5 max-md:rounded-2xl max-md:border max-md:border-gray-4 max-md:p-4 max-md:shadow-2xs max-md:hover:border-gray-5 max-md:hover:bg-surface max-md:active:scale-[0.98] md:border-t md:border-gray-3'
       type='button'
       onClick={() => onOpen(submission)}
     >
-      {/* Phones: a lightweight list card — status icon, request no and
-          last-action time up top, then stage, details and who/when */}
-      <div className='flex items-start gap-3 md:hidden'>
+      {/* Narrow lists (phones, tablets): a lightweight card — status icon,
+          request no and last-action time up top, then stage, details and
+          who/when */}
+      <div className='flex items-start gap-3 md:px-1 md:py-3.5 @[820px]:hidden'>
         <span
           className={cn(
             'flex size-10 shrink-0 items-center justify-center rounded-xl transition-transform group-active:scale-95',
@@ -284,9 +285,9 @@ export default function PortalSubmissionRow({
         />
       </div>
 
-      {/* Tablets and up: the one-line grid */}
-      <div className='hidden overflow-x-auto md:block'>
-        <div className='grid w-full min-w-[820px] grid-cols-[minmax(0,1.3fr)_9.75rem_11.75rem_minmax(0,1fr)_7.25rem_1rem] items-center gap-3 px-1 py-3.5'>
+      {/* The one-line grid, only where all its columns fit */}
+      <div className='hidden @[820px]:block'>
+        <div className='grid w-full grid-cols-[minmax(0,1.3fr)_9.75rem_11.75rem_minmax(0,1fr)_7.25rem_1rem] items-center gap-3 px-1 py-3.5'>
           <div className='flex min-w-0 items-center gap-2'>
             <span className='shrink-0 text-13 font-bold text-gray-13'>
               {requestNo}

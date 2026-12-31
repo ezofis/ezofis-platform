@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Filters;
 using SaaSApp.Api.Controllers;
+using SaaSApp.Api.Controllers.OAuth;
 using SaaSApp.MultiTenancy;
 
 namespace SaaSApp.Api.Filters;
@@ -15,7 +16,8 @@ namespace SaaSApp.Api.Filters;
 /// the <c>X-Tenant-Id</c> check in <c>TenantConnectionMiddleware</c>. Empty values are left for the action to fill in.
 /// <para>
 /// Not applied to signed-out calls, to platform staff routes (<c>/api/admin</c>, which name other organizations on
-/// purpose) or to the dashboard, which has its own rule (it also serves dashboard share links).
+/// purpose), to the dashboard, which has its own rule (it also serves dashboard share links), or to the OAuth consent
+/// page, where the person may choose the paired App or Sandbox and the controller accepts only that one.
 /// </para>
 /// </summary>
 public sealed class TenantArgumentFilter(ITenantProvider tenantProvider) : IAsyncActionFilter
@@ -41,7 +43,9 @@ public sealed class TenantArgumentFilter(ITenantProvider tenantProvider) : IAsyn
         context.HttpContext.User.Identity?.IsAuthenticated == true
         && !context.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any()
         && !context.HttpContext.Request.Path.StartsWithSegments("/api/admin", StringComparison.OrdinalIgnoreCase)
-        && (context.ActionDescriptor as ControllerActionDescriptor)?.ControllerTypeInfo.AsType() != typeof(DashboardController);
+        && (context.ActionDescriptor as ControllerActionDescriptor)?.ControllerTypeInfo.AsType() is var controller
+        && controller != typeof(DashboardController)
+        && controller != typeof(OAuthConsentController);
 
     private static bool NamesAnotherTenant(string argument, object? value, Guid? own)
     {

@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest'
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   getClassicRedirectTarget,
   isClassicGatewayHost,
+  isClassicPortalIdentity,
+  persistClassicIdentity,
+  persistClassicPortalScope,
+  redirectToClassicIfNeeded,
 } from './classic-gateway'
 
 const classicIdentity = { iv: 'iv', key: 'key', token: 'token' }
@@ -130,5 +135,36 @@ describe('getClassicRedirectTarget', () => {
     expect(
       getClassicRedirectTarget(at('/portals/7/1'), classicIdentity),
     ).toBeNull()
+  })
+})
+
+describe('isClassicPortalIdentity', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('tells a portal sign-in from a Classic app sign-in', () => {
+    persistClassicIdentity(classicIdentity, { portalId: '1', tenantId: '7' })
+    expect(isClassicPortalIdentity(classicIdentity)).toBe(true)
+    // Classic later saves its own sign-in over the portal one.
+    expect(
+      isClassicPortalIdentity({ ...classicIdentity, token: 'app-token' }),
+    ).toBe(false)
+
+    persistClassicIdentity(classicIdentity)
+    expect(isClassicPortalIdentity(classicIdentity)).toBe(false)
+  })
+
+  it('counts a portal sign-in saved before the note existed', () => {
+    persistClassicPortalScope('7', '1')
+    expect(isClassicPortalIdentity(classicIdentity)).toBe(true)
+  })
+
+  it('does not send a portal sign-in to Classic from the root', () => {
+    persistClassicIdentity(classicIdentity, { portalId: '1', tenantId: '7' })
+    const replace = vi.fn()
+    vi.stubGlobal('location', { ...at('/'), hostname: 'localhost', replace })
+
+    expect(redirectToClassicIfNeeded()).toBe(false)
+    expect(replace).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 })
