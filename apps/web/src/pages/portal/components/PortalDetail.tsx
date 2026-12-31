@@ -405,14 +405,16 @@ export default function PortalDetail({
   }
 
   return (
-    <div className='h-full min-h-0 overflow-y-auto'>
-      <div className='mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8'>
+    <div className='@container h-full min-h-0 overflow-x-hidden overflow-y-auto'>
+      {/* Edges line up with the header bars: the right padding gives back the
+          scrollbar's width, which the bars do not have */}
+      <div className='flex w-full flex-col gap-3 py-3 pr-[max(0px,calc(1rem-(100vw-100cqw)))] pl-4 sm:pr-[max(0px,calc(1.5rem-(100vw-100cqw)))] sm:pl-6 lg:pr-[max(0px,calc(2rem-(100vw-100cqw)))] lg:pl-8'>
         {/* From lg the header already shows the stage trail; below it,
             the same pill style here (every step, scrolls sideways) */}
         {headerStageTrail.length > 0 && (
           <nav
             aria-label={t`Workflow stages`}
-            className='ez-scrollbar -mx-1 flex items-center gap-0.5 overflow-x-auto rounded-full border border-gray-3 bg-surface p-1 lg:hidden'
+            className='ez-scrollbar flex items-center gap-0.5 overflow-x-auto rounded-full border border-gray-3 bg-surface p-1 lg:hidden'
           >
             {headerStageTrail.map(({ color, number, step }, index) => {
               const isDone = step.status === 'done'
@@ -512,7 +514,7 @@ export default function PortalDetail({
         )}
 
         <div
-          className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-6 shadow-sm transition-shadow sm:px-8 sm:py-7'
+          className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-4 shadow-sm transition-shadow'
           id={PORTAL_SECTION_ATTACHMENTS}
         >
           <Attachments
@@ -545,7 +547,7 @@ export default function PortalDetail({
         </div>
 
         <div
-          className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-6 shadow-sm transition-shadow sm:px-8 sm:py-7'
+          className='scroll-mt-3 rounded-xl border border-gray-4 bg-surface p-4 shadow-sm transition-shadow'
           id={PORTAL_SECTION_HISTORY}
         >
           <div className='mb-4 text-15 font-semibold text-gray-13'>

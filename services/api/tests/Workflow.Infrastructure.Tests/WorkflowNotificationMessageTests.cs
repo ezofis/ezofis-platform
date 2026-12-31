@@ -17,12 +17,12 @@ public sealed class WorkflowNotificationMessageTests
         var text = WorkflowNotificationMessageMapper.CompletedMessage(
             "Document Approval", "REQ-3", Guid.NewGuid(), action, endStage);
 
-        Assert.Equal($"Request REQ-3 for Document Approval has been {outcome}", text);
+        Assert.Equal($"REQ-3 for Document Approval has been {outcome}", text);
     }
 
     [Fact]
     public void Raised_request_says_submitted() =>
         Assert.Equal(
-            "Request REQ-4 submitted for Document Approval",
+            "REQ-4 submitted for Document Approval",
             WorkflowNotificationMessageMapper.RequestedMessage("Document Approval", "REQ-4", Guid.NewGuid()));
 }

@@ -89,7 +89,7 @@ public sealed class CheckAuthenticateCommandHandler : IRequestHandler<CheckAuthe
             mail,
             firstName,
             otp,
-            "Here is your EZOFIS sudo authentication code:",
+            "Here is your EZOFIS verification code:",
             "5 minutes");
 
         using var smtp = new SmtpClient(settings.OutgoingServer, settings.OutgoingPort)

@@ -479,11 +479,11 @@ public sealed partial class WorkflowSlaTimerService
             _ => string.Empty
         };
         return new WorkflowSlaNotifier.Message(
-            $"SLA: request {reference} is still not done",
-            $"Request {reference} is still not done",
-            $"Request <strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
+            $"SLA: {reference} is still not done",
+            $"{reference} is still not done",
+            $"<strong>{WorkflowSlaNotifier.Encode(reference)}</strong> in "
                 + $"<strong>{WorkflowSlaNotifier.Encode(workflowName)}</strong> has passed the last level of SLA "
                 + $"<strong>{WorkflowSlaNotifier.Encode(snapshot.EntryName)}</strong> and is still not done.{moved}",
-            $"EZOFIS SLA: request {reference} ({workflowName}) is still not done after the last SLA level.");
+            $"EZOFIS SLA: {reference} ({workflowName}) is still not done after the last SLA level.");
     }
 }

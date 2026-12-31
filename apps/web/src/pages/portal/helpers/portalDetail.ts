@@ -579,7 +579,7 @@ export const PORTAL_SECTION_COMMENTS = 'portal-section-comments'
 // so the form cards line up with the Attachments / Comments cards, and gives
 // each form section more room below its last field.
 export const PORTAL_FORM_WRAPPER_CLASS =
-  'min-w-0 -m-3 [&_.mantine-Accordion-panel]:pb-6'
+  'min-w-0 -m-3 [&_.mantine-Accordion-panel]:pb-6 [&_.mantine-Accordion-item]:mb-3 [&_.mantine-Accordion-item:last-child]:mb-0'
 
 // Scrolls a portal section into view and briefly rings it so the user sees
 // which block the header shortcut jumped to.
