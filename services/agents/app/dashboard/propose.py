@@ -923,8 +923,9 @@ def _normalize_kpis(items: Any, columns: list[str]) -> list[dict[str, Any]]:
         seen.add(widget_id)
         item = {
             "id": widget_id,
-            "label": label[:40],
-            "title": label[:40],
+            # Cards are worked out from their name, so it is not cut mid-word.
+            "label": label[:60],
+            "title": label[:60],
             "description": _text_description(raw, _fallback_kpi_description(label, agg, cols)),
             "type": agg,
             "agg": agg,

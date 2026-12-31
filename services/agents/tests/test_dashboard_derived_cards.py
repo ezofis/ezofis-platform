@@ -1,5 +1,6 @@
 from datetime import date
 
+from app.dashboard.propose import _normalize_kpis
 from app.dashboard.widgets import _hydrate_kpi_spec
 
 ROWS = [
@@ -59,3 +60,10 @@ def test_cards_the_ai_words_itself_are_worked_out():
     share = _value("PDF document share")
     assert (share["value"], share["unit"]) == (66.7, "%")
     assert _value("Largest document share held by a single employee")["value"] == 66.7
+
+
+def test_a_long_card_name_is_not_cut_before_it_is_calculated():
+    name = "Active employees with at least one document"
+    [card] = _normalize_kpis([{"name": name, "agg": "count"}], ["EmployeeID"])
+    assert card["label"] == name
+    assert _hydrate_kpi_spec(ROWS, card, date(2026, 12, 31))["value"] == 2
