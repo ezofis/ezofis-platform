@@ -14,6 +14,8 @@ export const PORTAL_STATUS_TONE: Record<PortalSubmissionStatus, string> = {
 export type PortalSubmission = {
   amount: string
   id: string
+  // false when someone else raised it and it is only here to be acted on
+  isOwn?: boolean
   raw: Record<string, unknown>
   requestNo: string
   source: PortalSubmissionSource
@@ -261,6 +263,7 @@ const toSubmission = (
   item: Record<string, unknown>,
   workflow: PortalWorkflowLink,
   source: PortalSubmissionSource,
+  userId?: string,
 ): PortalSubmission | null => {
   const id = instanceIdOf(item)
   if (!id) return null
@@ -277,6 +280,8 @@ const toSubmission = (
   return {
     amount: amountOf(item, fields),
     id,
+    // 'sent' applies the requester test, also for requests from the inbox
+    isOwn: isOwnSubmission(item, 'sent', userId),
     raw: item,
     requestNo,
     source,
@@ -333,7 +338,7 @@ export const listPortalSubmissions = async ({
     const { items, source, workflow } = result.value
     items.forEach((item) => {
       if (!isOwnSubmission(item, source, userId)) return
-      const submission = toSubmission(item, workflow, source)
+      const submission = toSubmission(item, workflow, source, userId)
       if (!submission) return
       const rank = SOURCE_RANK[source]
       const existing = byId.get(submission.id)
