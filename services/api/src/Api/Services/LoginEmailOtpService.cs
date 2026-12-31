@@ -65,7 +65,7 @@ public sealed class LoginEmailOtpService : ILoginEmailOtpService
             mail,
             firstName,
             otp,
-            message ?? "Here is your EZOFIS sudo authentication code:",
+            message ?? "Here is your EZOFIS verification code:",
             "5 minutes");
 
         using var smtp = new SmtpClient(settings.OutgoingServer, settings.OutgoingPort)

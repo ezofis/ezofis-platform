@@ -6,31 +6,31 @@ internal static class WorkflowNotificationMessageMapper
     {
         var stage = stageName?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(stage))
-            return "The request has been submitted.";
+            return "Submitted";
 
         if (IsStart(stage))
-            return "The request has been initiated";
+            return "Initiated";
 
         if (IsApprove(stage))
-            return "The request has been submitted for approval";
+            return "Submitted for approval";
 
-        return $"The request has been submitted for {stage}";
+        return $"Submitted for {stage}";
     }
 
-    /// <summary>e.g. "Request EXP-2026-103 received for Expense Reimbursement (Approver)".</summary>
+    /// <summary>e.g. "EXP-2026-103 received for Expense Reimbursement (Approver)".</summary>
     public static string ReceivedMessage(string? workflowName, string? requestNo, Guid instanceId, string? stageName)
     {
         var stage = stageName?.Trim();
         var stagePart = string.IsNullOrWhiteSpace(stage) || IsStart(stage) ? string.Empty : $" ({stage})";
-        return $"Request {TicketLabel(requestNo, instanceId)} received{ForWorkflow(workflowName)}{stagePart}";
+        return $"{TicketLabel(requestNo, instanceId)} received{ForWorkflow(workflowName)}{stagePart}";
     }
 
-    /// <summary>e.g. "Request EXP-2026-103 submitted for Expense Reimbursement".</summary>
+    /// <summary>e.g. "EXP-2026-103 submitted for Expense Reimbursement".</summary>
     public static string RequestedMessage(string? workflowName, string? requestNo, Guid instanceId) =>
-        $"Request {TicketLabel(requestNo, instanceId)} submitted{ForWorkflow(workflowName)}";
+        $"{TicketLabel(requestNo, instanceId)} submitted{ForWorkflow(workflowName)}";
 
     /// <summary>
-    /// e.g. "Request EXP-2026-103 for Expense Reimbursement has been completed", or "has been rejected"
+    /// e.g. "EXP-2026-103 for Expense Reimbursement has been completed", or "has been rejected"
     /// when the action taken or the end step it reached says so.
     /// </summary>
     public static string CompletedMessage(
@@ -41,7 +41,7 @@ internal static class WorkflowNotificationMessageMapper
         string? endStageName = null)
     {
         var outcome = IsRejection(action) || IsRejection(endStageName) ? "rejected" : "completed";
-        return $"Request {TicketLabel(requestNo, instanceId)}{ForWorkflow(workflowName)} has been {outcome}";
+        return $"{TicketLabel(requestNo, instanceId)}{ForWorkflow(workflowName)} has been {outcome}";
     }
 
     private static bool IsRejection(string? value) =>

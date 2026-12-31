@@ -872,7 +872,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
         var (html, plain) = EzofisOtpMail.Create(
             normalized.Split('@')[0],
             code,
-            "Here is your EZOFIS sudo authentication code:",
+            "Here is your EZOFIS verification code:",
             "5 minutes");
         await TrySendOtpEmailAsync(normalized, html, plain, cancellationToken);
     }
@@ -1034,7 +1034,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
 
             var isTicketShare = ticket != null;
             var subjectKind = isTicketShare
-                ? "workflow request"
+                ? "workflow item"
                 : isDashboardShare ? "dashboard" : isFilterShare ? "filtered repository view" : "document";
             var docName = isDashboardShare
                 ? "Dashboard"
@@ -1052,7 +1052,7 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
                 ? $"<li><strong>Workflow:</strong> {EzofisOtpMail.EncodeDisplayText(ticket!.WorkflowName)}</li>"
                   + (string.IsNullOrWhiteSpace(ticket.RequestNo)
                       ? ""
-                      : $"<li><strong>Request No:</strong> {EzofisOtpMail.EncodeDisplayText(ticket.RequestNo)}</li>")
+                      : $"<li><strong>Number:</strong> {EzofisOtpMail.EncodeDisplayText(ticket.RequestNo)}</li>")
                 : $"<li><strong>Document name:</strong> {EzofisOtpMail.EncodeDisplayText(docName)}</li>";
             var safeUrl = WebUtility.HtmlEncode(shareUrl);
             var setupBlock = string.IsNullOrWhiteSpace(setupSignInUrl)
@@ -1076,8 +1076,8 @@ public sealed class RepositoryItemShareService : IRepositoryItemShareService
                       <img src="{EzofisOtpMail.LogoUrl}" alt="EZOFIS" width="160" style="display:block;border:0;outline:none;text-decoration:none;height:auto;" />
                     </div>
                     <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#1a1a1a;line-height:1.3;">A {WebUtility.HtmlEncode(subjectKind)} has been shared with you</h1>
-                    <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">We have received a request to share this {WebUtility.HtmlEncode(subjectKind)} with you.</p>
-                    <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details</p>
+                    <p style="margin:0 0 20px;font-size:15px;line-height:1.5;color:#333;">{(string.IsNullOrWhiteSpace(senderName) ? $"This {WebUtility.HtmlEncode(subjectKind)} has been shared with you." : $"{WebUtility.HtmlEncode(senderName.Trim())} has shared this {WebUtility.HtmlEncode(subjectKind)} with you.")}</p>
+                    <p style="margin:0 0 8px;font-size:15px;color:#333;">Take a moment to verify the following details.</p>
                     <ul style="margin:0 0 8px;padding-left:20px;font-size:15px;line-height:1.8;color:#222;">
                       {detailRows}
                       {BuildCompanyAndSenderRows(orgName, senderName)}
