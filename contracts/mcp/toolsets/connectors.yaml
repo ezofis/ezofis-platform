@@ -431,6 +431,12 @@ routes:
     title: "Intake mailboxes"
     description: "Mailboxes that feed workflows through mail intake."
     untrusted_paths: ["[].lastError"]
+  - route: GET /api/email-ingest/intake/mailboxes/mine
+    include: false
+    reason: A person's own private mailboxes, connected and removed on the request page
+  - route: POST /api/email-ingest/intake/imap
+    include: false
+    reason: Takes a mailbox password; passwords are typed into the app, never passed through MCP
   - route: GET /api/email-ingest/mailboxes
     include: true
     tool: mailboxes_list

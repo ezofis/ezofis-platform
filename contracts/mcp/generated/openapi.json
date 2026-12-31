@@ -13685,12 +13685,54 @@
         }
       }
     },
-    "/api/email-ingest/intake/mailboxes": {
+    "/api/email-ingest/intake/imap": {
       "post": {
         "tags": [
           "EmailIngest"
         ],
         "summary": "Mail Connect: after the user signed in with Gmail (or Outlook), link that mailbox to the\r\nworkflow for Email Intake (whole emails as .eml) and, for Gmail, start the new-mail watch.\r\nCalling it again for the same mailbox and workflow just turns it back on.",
+        "parameters": [
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImapConnectRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImapConnectRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImapConnectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/email-ingest/intake/mailboxes": {
+      "post": {
+        "tags": [
+          "EmailIngest"
+        ],
         "parameters": [
           {
             "name": "X-Tenant-Id",
@@ -14130,6 +14172,70 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/email-ingest/intake/mailboxes/mine": {
+      "get": {
+        "tags": [
+          "EmailIngest"
+        ],
+        "summary": "The mailboxes the signed-in user connected for themselves on this workflow.",
+        "parameters": [
+          {
+            "name": "workflowId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "x-ezofis-lookup": {
+              "list": "/api/workflows",
+              "value": "id",
+              "label": "name",
+              "items": "items"
+            }
+          },
+          {
+            "name": "X-Tenant-Id",
+            "in": "header",
+            "description": "Optional. Tenant GUID to select organization. If omitted, uses JWT 'tid' claim. With a JWT it must match that claim.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmailIngestMailboxDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmailIngestMailboxDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EmailIngestMailboxDto"
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -59156,6 +59262,37 @@
           "expiresAtUtc": {
             "type": "string",
             "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ImapConnectRequest": {
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "password": {
+            "type": "string",
+            "nullable": true
+          },
+          "host": {
+            "type": "string",
+            "nullable": true
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "username": {
+            "type": "string",
+            "nullable": true
+          },
+          "forSelf": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
