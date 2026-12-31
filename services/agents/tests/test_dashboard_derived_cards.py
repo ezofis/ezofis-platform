@@ -79,3 +79,10 @@ def test_date_cards_use_the_date_the_designer_named():
 
     assert _hydrate_kpi_spec(rows, month, date(2026, 12, 30))["value"] == 1
     assert _hydrate_kpi_spec(rows, newest, date(2026, 12, 30))["value"] == "2026-12-27"
+
+
+def test_date_cards_prefer_the_invoice_date_when_the_designer_named_no_date():
+    rows = [{"PODate": "2026-05-20", "DueDate": "2027-01-28", "InvoiceDate": "2026-12-27"}]
+    month = {"label": "Documents dated this month", "agg": "count", "data_field": "id", "columns": {}}
+
+    assert _hydrate_kpi_spec(rows, month, date(2026, 12, 30))["value"] == 1

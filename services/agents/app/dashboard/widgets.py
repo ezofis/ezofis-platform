@@ -1080,6 +1080,15 @@ def _kind_column(rows: list[Any], noun: str) -> Optional[str]:
     return next((by_name[key] for key in _FILE_KIND_COLUMNS if key in by_name), None)
 
 
+def _date_rank(name: str) -> int:
+    """How likely a date field is the document's own: its document or invoice date before an order or due date."""
+    if "document" in name:
+        return 0
+    if "invoice" in name and "due" not in name:
+        return 1
+    return 3 if re.search(r"^po(?!st)|purchase|order|due|expir|deliver", name) else 2
+
+
 def _document_date_column(rows: list[Any], cols: dict[str, str], designed: Any = None) -> Optional[str]:
     """The documents' own date: the card's column, else a "…date" index field, never an upload or edit stamp.
 
@@ -1091,7 +1100,7 @@ def _document_date_column(rows: list[Any], cols: dict[str, str], designed: Any =
         named.append(str(designed))
     named += sorted(
         (name for name in _row_column_names(rows) if "date" in _norm(name) and not stamp.search(_norm(name))),
-        key=lambda name: ("document" not in _norm(name), len(name)),
+        key=lambda name: (_date_rank(_norm(name)), len(name)),
     )
     for column in named:
         if column and any(parse_date(_row_get(row, column)) for row in rows):
