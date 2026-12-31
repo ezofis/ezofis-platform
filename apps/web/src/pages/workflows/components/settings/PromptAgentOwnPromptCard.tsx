@@ -16,6 +16,11 @@ import PanelCard from '../panel-shell/PanelCard'
 import StepTag from '../panel-shell/StepTag'
 import AgentLongText from './common/AgentLongText'
 import AgentTextDiff from './common/AgentTextDiff'
+import {
+  PROMPT_AGENT_EXAMPLES,
+  type PromptAgentExampleId,
+} from './promptAgentExamples'
+import PromptAgentExamplesMenu from './PromptAgentExamplesMenu'
 import PromptAgentFormatCard from './PromptAgentFormatCard'
 import PromptAgentModelCard from './PromptAgentModelCard'
 import { ACCEPT, messageOf, PLAIN_TEXT } from './promptAgentPromptFile'
@@ -93,6 +98,18 @@ export default function PromptAgentOwnPromptCard({
     }
   }
 
+  const pickExample = (example: PromptAgentExampleId) => {
+    const { needsEmail, prompt } = PROMPT_AGENT_EXAMPLES[example]
+    setDraft(prompt)
+    setProposal(null)
+    if (!needsEmail || settings.reads?.email) return
+    onChange({ reads: { ...settings.reads, email: true } })
+    showToast({
+      message: t`This prompt needs the email, so reading it is turned on below.`,
+      variant: 'success',
+    })
+  }
+
   // The panel's "Ask AI to change this step" box rewrites the prompt; the change shows below as a diff.
   const draftRef = useRef(draft)
   draftRef.current = draft
@@ -120,11 +137,16 @@ export default function PromptAgentOwnPromptCard({
   return (
     <div className='flex flex-col gap-4' data-testid='prompt-agent-own-prompt'>
       <PanelCard
-        hint={t`The step runs only this prompt, on the text of the request's newest file.`}
+        hint={t`The step runs only this prompt, on what is chosen under What the prompt reads.`}
         title={t`Prompt`}
         action={
           <div className='flex items-center gap-1.5'>
             {changed ? <StepTag color='brand'>{t`Not saved`}</StepTag> : null}
+            <PromptAgentExamplesMenu
+              disabled={busy !== null}
+              replaces={Boolean(draft.trim())}
+              onPick={pickExample}
+            />
             <Button
               color='gray'
               disabled={busy !== null}
