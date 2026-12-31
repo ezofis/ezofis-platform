@@ -18,6 +18,7 @@ import showToast from '@/components/base/toast/showToast'
 import useWorkflowStore from '@/pages/workflows/stores/useWorkflowStore'
 import { clearNodeMailbox } from '@/pages/workflows/utils/clearNodeMailbox'
 import { forgetSavedMailbox } from '@/pages/workflows/utils/forgetSavedMailbox'
+import { isDisconnectedConnection } from '@/pages/workflows/utils/isDisconnectedConnection'
 import { linkWorkflowMailbox } from '@/pages/workflows/utils/linkWorkflowMailbox'
 import {
   getNodeToolType,
@@ -113,7 +114,8 @@ export default function EmailSettingsPanel({
     if (apiConnections && Array.isArray(apiConnections)) {
       apiConnections.forEach((item: any) => {
         const val = String(item.id ?? '')
-        if (!val || seenValues.has(val)) return
+        if (!val || seenValues.has(val) || isDisconnectedConnection(item))
+          return
         const label =
           item.externalAccountEmail || item.email || item.name || val
         const key = String(label).trim().toLowerCase()
@@ -210,7 +212,9 @@ export default function EmailSettingsPanel({
       id?: number | string | null
       name?: string
     }
-    const first = (apiConnections as Conn[]).find((item) => item?.id != null)
+    const first = (apiConnections as Conn[]).find(
+      (item) => item?.id != null && !isDisconnectedConnection(item),
+    )
     if (!first) return
     const id = String(first.id)
     const email = first.externalAccountEmail || first.email || ''
@@ -825,9 +829,10 @@ export default function EmailSettingsPanel({
   const forgetMailboxInSavedWorkflow = async (
     id: string,
     connectorIds: string[],
+    nothingLeft: boolean,
   ) => {
     try {
-      if (!(await forgetSavedMailbox(id, connectorIds))) return
+      if (!(await forgetSavedMailbox(id, connectorIds, nothingLeft))) return
       // Not refetched now: that would reload the canvas over unsaved edits.
       await queryClient.invalidateQueries({
         queryKey: getWorkflowQueryOptions(id).queryKey,
@@ -843,7 +848,11 @@ export default function EmailSettingsPanel({
   }
 
   /** Disconnected means disconnected: drop it from the node too, so Save and reopening don't link it again. */
-  const dropMailboxFromNode = (connectorIds: string[], email: string) => {
+  const dropMailboxFromNode = (
+    connectorIds: string[],
+    email: string,
+    nothingLeft: boolean,
+  ) => {
     const current = String(nodeData.connectorId || nodeData.connection || '')
     // The step may hold another connection (sign-in) of the same address.
     const sameAddress =
@@ -861,12 +870,18 @@ export default function EmailSettingsPanel({
           (item.externalAccountEmail || item.email || '').toLowerCase() ===
             email.toLowerCase(),
       )
-    // A step on another mailbox keeps it.
-    const stepKept = current && !connectorIds.includes(current) && !sameAddress
+    // A step on another mailbox keeps it while the workflow still watches one. With none left it is cleared too:
+    // saving or reopening would start watching the step's mailbox.
+    const stepKept =
+      !nothingLeft && current && !connectorIds.includes(current) && !sameAddress
     if (workflowId && String(workflowId) !== 'new') {
       const removed =
         sameAddress && current ? [...connectorIds, current] : connectorIds
-      void forgetMailboxInSavedWorkflow(String(workflowId), removed)
+      void forgetMailboxInSavedWorkflow(
+        String(workflowId),
+        removed,
+        nothingLeft,
+      )
     }
     if (stepKept) return
     setNodes((nodes) =>

@@ -37,6 +37,7 @@ import { BUILD_WITH_CODE_ENABLED } from '../../utils/buildWithCode'
 import { validateBusinessHours } from '../../utils/businessHours'
 import { validateDataSync } from '../../utils/dataIntegrationMapping'
 import { exportWorkflow } from '../../utils/exportWorkflow'
+import { isDisconnectedConnection } from '../../utils/isDisconnectedConnection'
 import { linkWorkflowMailbox } from '../../utils/linkWorkflowMailbox'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../../utils/nodeToolTypes'
 import { diffSlaSettings, getWorkflowSlaError } from '../../utils/slaSettings'
@@ -361,7 +362,9 @@ const BuilderHeader = () => {
                   Array.isArray(connections)
                     ? (connections as { id?: number | string | null }[])
                     : []
-                ).find((item) => item?.id != null)
+                ).find(
+                  (item) => item?.id != null && !isDisconnectedConnection(item),
+                )
                 connectorId = first ? String(first.id) : ''
               }
               if (!connectorId) return

@@ -15,11 +15,13 @@ interface WorkflowJson {
 
 /**
  * The saved workflow with its Gmail / Outlook step no longer on any of these connectors, or null when nothing needs
- * to change. A step with no connector is still marked, so reopening it doesn't pick one.
+ * to change. A step with no connector is still marked, so reopening it doesn't pick one. `nothingLeft`: the workflow
+ * watches no mailbox any more, so the step is cleared whichever mailbox it holds; reopening would watch that one.
  */
 export const withoutMailbox = (
   json: WorkflowJson,
   connectorIds: string[],
+  nothingLeft = false,
 ): WorkflowJson | null => {
   let changed = false
   const blocks = json.blocks?.map((block) => {
@@ -29,7 +31,7 @@ export const withoutMailbox = (
     const current = String(
       settings.connectorId || settings.mailInitiate?.connectorId || '',
     )
-    if (current && !connectorIds.includes(current)) return block
+    if (current && !nothingLeft && !connectorIds.includes(current)) return block
     if (!current && settings.connectionDefaulted) return block
     changed = true
     return { ...block, settings: clearNodeMailbox(settings) }
@@ -44,6 +46,7 @@ export const withoutMailbox = (
 export const forgetSavedMailbox = async (
   workflowId: string,
   connectorIds: string[],
+  nothingLeft = false,
 ) => {
   const { data, error } = await workflowsApiV6.getWorkflowById(workflowId, {
     skipCancellation: true,
@@ -54,6 +57,7 @@ export const forgetSavedMailbox = async (
   const json = withoutMailbox(
     typeof raw === 'string' ? (JSON.parse(raw) as WorkflowJson) : raw,
     connectorIds,
+    nothingLeft,
   )
   if (!json) return false
 
