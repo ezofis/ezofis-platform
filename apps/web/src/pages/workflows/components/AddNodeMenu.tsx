@@ -477,7 +477,7 @@ const AddNodeMenu = () => {
       description: 'Gmail, Outlook (Microsoft 365) or IMAP',
       icon: 'lucide:mail',
       iconColor: '#8300e6',
-      label: 'Email intake',
+      label: 'Email',
       toolType: NODE_TOOL_TYPE.GMAIL,
       type: 'popular',
     },

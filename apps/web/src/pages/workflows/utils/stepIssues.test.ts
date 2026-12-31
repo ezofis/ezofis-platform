@@ -35,6 +35,30 @@ describe('countStepIssues', () => {
     expect(count(undefined)).toBe(0)
   })
 
+  it('asks for no mailbox when users connect their own', () => {
+    const routes = [{ id: 'e', source: 'm' }]
+    const count = (mailboxAccess: string) => {
+      const mail = node('m', { mailboxAccess, toolType: 'gmail' })
+      return countStepIssues(mail, [mail], routes, { hasMailbox: false })
+    }
+    // 'selected' with nobody picked still counts one: the missing person.
+    expect(count('selected')).toBe(1)
+    expect(count('all')).toBe(0)
+    expect(count('off')).toBe(1)
+  })
+
+  it('asks for a person when only picked people may start and none is', () => {
+    const routes = [{ id: 'e', source: 'm' }]
+    const count = (data: Record<string, unknown>) => {
+      const mail = node('m', { toolType: 'gmail', ...data })
+      return countStepIssues(mail, [mail], routes, { hasMailbox: true })
+    }
+    expect(count({ uploadAccess: 'selected' })).toBe(1)
+    expect(count({ mailboxAccess: 'selected', selectedUsers: [] })).toBe(1)
+    expect(count({ mailboxAccess: 'selected', selectedUsers: ['u'] })).toBe(0)
+    expect(count({ mailboxAccess: 'all', uploadAccess: 'all' })).toBe(0)
+  })
+
   it('flags an email step with nothing after it', () => {
     const mail = node('m', { toolType: 'gmail' })
     expect(countStepIssues(mail, [mail], [])).toBe(1)

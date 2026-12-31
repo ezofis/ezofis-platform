@@ -14,7 +14,10 @@ import {
   isLinkingMailbox,
   onMailboxLinkChange,
 } from '@/pages/workflows/utils/linkWorkflowMailbox'
-import { startMailIntakeSignIn } from '@/pages/workflows/utils/mailIntakeSignIn'
+import {
+  SIGN_IN_BLOCKED,
+  startMailIntakeSignIn,
+} from '@/pages/workflows/utils/mailIntakeSignIn'
 import cn from '@/utils/cn'
 import MailboxConnectGuide from './MailboxConnectGuide'
 import MailboxConnectStep from './MailboxConnectStep'
@@ -153,13 +156,15 @@ export default function DirectMailboxPanel({
   const startSignIn = async () => {
     setIsConnecting(true)
     const error = await startMailIntakeSignIn(provider, workflowId)
+    setIsConnecting(false)
     if (error) {
-      setIsConnecting(false)
       onError(
         new Error(
-          error !== 'sign-in-failed'
-            ? error
-            : t`We couldn't start the ${providerTitle} sign-in. Please try again.`,
+          error === SIGN_IN_BLOCKED
+            ? t`Allow pop-ups for this site, then try again.`
+            : error !== 'sign-in-failed'
+              ? error
+              : t`We couldn't start the ${providerTitle} sign-in. Please try again.`,
         ),
       )
     }

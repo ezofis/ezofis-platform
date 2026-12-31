@@ -23,6 +23,7 @@ import {
   clearMailIntakeDone,
   consumeMailIntakeCallback,
   consumeWatchFoxReturn,
+  MAIL_INTAKE_DONE_EVENT,
   type MailIntakeDone,
   peekAnyMailIntakeDone,
 } from '@/lib/mailIntakeReturn'
@@ -255,7 +256,7 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
 
   // Back from a Gmail / Outlook sign-in (Email watch): the popup shows at once (read before anything
   // loads); when it has finished connecting, open that trigger node's settings behind it.
-  const [mailIntakeReturn] = useState(() => {
+  const [mailIntakeReturn, setMailIntakeReturn] = useState(() => {
     consumeMailIntakeCallback()
     const done = peekAnyMailIntakeDone()
     // Already shown before this refresh: forget it rather than show the popup again.
@@ -265,6 +266,12 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
     }
     return done
   })
+  // The same popup for a sign-in that finished in its own window while the builder stayed open.
+  useEffect(() => {
+    const onDone = () => setMailIntakeReturn(peekAnyMailIntakeDone())
+    window.addEventListener(MAIL_INTAKE_DONE_EVENT, onDone)
+    return () => window.removeEventListener(MAIL_INTAKE_DONE_EVENT, onDone)
+  }, [])
   const [mailIntakeFinished, setMailIntakeFinished] =
     useState<MailIntakeDone | null>(null)
   // Back from the WatchFox sign-in (its own tab): open the trigger node's settings as well.
@@ -587,6 +594,7 @@ const WorkflowBuilderCanvas = ({ workflowId }: { workflowId: string }) => {
       {mailIntakeReturn ? (
         <MailIntakeReturnFlow
           initial={mailIntakeReturn}
+          key={mailIntakeReturn.at}
           onFinished={setMailIntakeFinished}
         />
       ) : null}

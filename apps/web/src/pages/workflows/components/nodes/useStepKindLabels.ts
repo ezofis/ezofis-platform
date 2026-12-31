@@ -17,3 +17,20 @@ export default function useStepKindLabels(): Record<StepKind, string> {
     start: t`Start`,
   }
 }
+
+/** Used instead when the step's name already says its type. */
+export function useStepKindOtherLabels(): Record<StepKind, string> {
+  const { t } = useLingui()
+  return {
+    agent: t`Automated step`,
+    condition: t`Routes by rules`,
+    connector: t`Runs another workflow`,
+    datasync: t`Saves the data`,
+    email: t`Mailbox`,
+    end: t`Finishes the workflow`,
+    files: t`Sends the files`,
+    human: t`Done by a person`,
+    message: t`Sends a message`,
+    start: t`Human task`,
+  }
+}

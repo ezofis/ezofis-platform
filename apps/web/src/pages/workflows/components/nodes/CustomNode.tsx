@@ -14,9 +14,10 @@ import Icon from '@/components/base/icon/Icon'
 import cn from '@/utils/cn'
 import useWorkflowStore from '../../stores/useWorkflowStore'
 import { countStepIssues, getStepKind } from '../../utils/stepIssues'
+import { stepKindLine } from '../../utils/stepKindLine'
 import { isFilledValue } from '../../utils/validateWorkflowSettings'
 import useStepKindHints from './useStepKindHints'
-import useStepKindLabels from './useStepKindLabels'
+import useStepKindLabels, { useStepKindOtherLabels } from './useStepKindLabels'
 
 const CustomNode = ({ data, id, selected }: NodeProps) => {
   const isTrigger = data.type === 'trigger'
@@ -44,19 +45,16 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
       : 0
   })
   const kindLabels = useStepKindLabels()
+  const otherKindLabels = useStepKindOtherLabels()
   // A person step with nothing before it is the start of the workflow
   const isFirstStep = useStore(
     (state) => !state.edges.some((edge) => edge.target === id),
   )
   const stepKind = getStepKind(data)
   const kind = stepKind === 'human' && isFirstStep ? 'start' : stepKind
-  // The Email step is named "Email intake", so the line under it says what it does instead of "Email" again.
-  const startsByEmail = stepKind === 'email' && isFirstStep
-  const kindLine =
-    (startsByEmail && t`Starts this workflow`) ||
-    (kind && kindLabels[kind]) ||
-    (data.subLabel as string) ||
-    t`Click to configure`
+  const kindLine = kind
+    ? stepKindLine(String(data.label || ''), kind, kindLabels, otherKindLabels)
+    : (data.subLabel as string) || t`Click to configure`
   const kindHints = useStepKindHints()
   const hint = kind ? kindHints[kind] : ''
   const fixLine =
@@ -231,9 +229,7 @@ const CustomNode = ({ data, id, selected }: NodeProps) => {
             </span>
             <span
               className='flex min-w-0 items-center gap-1.5 text-12 text-wf-muted'
-              title={
-                startsByEmail ? kindLine : (data.subLabel as string) || kindLine
-              }
+              title={(data.subLabel as string) || kindLine}
             >
               <span className='truncate'>{kindLine}</span>
               {Boolean(data.SlaSettings) && (

@@ -550,15 +550,15 @@ export const importWorkflow = (
         : {}
 
     const providerLabels: Record<string, string> = {
-      gmail: 'Email intake',
-      outlook: 'Email intake',
+      gmail: 'Email',
+      outlook: 'Email',
     }
     let nodeLabel: string
     if (isEmailStart) {
-      // Keep a name the user gave the step; the old default names now read "Email intake".
+      // Keep a name the user gave the step; the old default names now read "Email".
       const saved = String(block.settings?.label || '')
-      nodeLabel = ['', 'Email', 'Gmail', 'Outlook'].includes(saved)
-        ? 'Email intake'
+      nodeLabel = ['', 'Email intake', 'Gmail', 'Outlook'].includes(saved)
+        ? 'Email'
         : saved
     } else if (isManualStart) {
       nodeLabel = block.settings?.label || 'Human task'

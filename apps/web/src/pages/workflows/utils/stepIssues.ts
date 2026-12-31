@@ -15,17 +15,22 @@ export interface StepIssueContext {
   hasMailbox?: boolean
 }
 
-/** The Email step lets someone connect their own mailbox: everyone, or at least one picked person. */
+/** The Email step lets users connect their own mailbox, so the admin need not add one. */
 export const usersConnectMailboxes = (data: unknown) => {
-  const { mailboxAccess, selectedUsers } = (data || {}) as {
+  const { mailboxAccess } = (data || {}) as { mailboxAccess?: unknown }
+  return mailboxAccess === 'all' || mailboxAccess === 'selected'
+}
+
+/** Upload or mailbox connection is limited to picked people, and nobody is picked, so no one can use it. */
+export const startAccessNeedsPeople = (data: unknown) => {
+  const { mailboxAccess, selectedUsers, uploadAccess } = (data || {}) as {
     mailboxAccess?: unknown
     selectedUsers?: unknown
+    uploadAccess?: unknown
   }
-  if (mailboxAccess === 'all') return true
   return (
-    mailboxAccess === 'selected' &&
-    Array.isArray(selectedUsers) &&
-    selectedUsers.length > 0
+    (mailboxAccess === 'selected' || uploadAccess === 'selected') &&
+    !(Array.isArray(selectedUsers) && selectedUsers.length > 0)
   )
 }
 
@@ -120,7 +125,8 @@ export function countStepIssues(
     const needsMailbox = !usersConnectMailboxes(node.data)
     return (
       (outgoing.length === 0 ? 1 : 0) +
-      (needsMailbox && context.hasMailbox === false ? 1 : 0)
+      (needsMailbox && context.hasMailbox === false ? 1 : 0) +
+      (startAccessNeedsPeople(node.data) ? 1 : 0)
     )
   }
 
