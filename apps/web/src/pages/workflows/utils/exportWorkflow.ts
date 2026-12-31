@@ -41,6 +41,9 @@ const mapToolTypeToLegacyType = (
     return 'START'
   if (t === NODE_TOOL_TYPE.AGENT) return 'AGENT'
   if (t === NODE_TOOL_TYPE.PROMPT_AGENT) return 'PROMPT_AGENT'
+  // Before the older classification agent, which matches any type with "classification" in it.
+  if (t === NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION)
+    return 'DOCUMENT_CLASSIFICATION'
   if (t === NODE_TOOL_TYPE.OCR_AGENT || t === 'ocr') return 'OCR'
   if (t === NODE_TOOL_TYPE.AP_AGENT) return 'AP_AGENT'
   if (t === NODE_TOOL_TYPE.KYC_AGENT) return 'KYC_AGENT'

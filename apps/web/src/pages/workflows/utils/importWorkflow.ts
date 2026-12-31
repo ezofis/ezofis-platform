@@ -32,6 +32,12 @@ function getNodeDefaults(toolType: string) {
       iconColor: '#059669',
       subLabel: 'Accounts Payable automation',
     }
+  if (typeStr === NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION)
+    return {
+      icon: 'lucide:list-tree',
+      iconColor: '#7c3aed',
+      subLabel: 'Sorts requests into your categories',
+    }
   if (typeStr === NODE_TOOL_TYPE.PROMPT_AGENT)
     return {
       icon: 'lucide:message-square-code',
@@ -220,6 +226,8 @@ function mapLegacyTypeToToolType(
       return NODE_TOOL_TYPE.CLASSIFICATION_AGENT
     case 'FTP_AGENT':
       return NODE_TOOL_TYPE.FTP_AGENT
+    case 'DOCUMENT_CLASSIFICATION':
+      return NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION
     case 'PROMPT_AGENT':
       return NODE_TOOL_TYPE.PROMPT_AGENT
     case 'GOOGLE_DRIVE':
@@ -588,6 +596,12 @@ export const importWorkflow = (
         block.settings?.agentNode &&
         typeof block.settings.agentNode === 'object'
           ? { agentNode: block.settings.agentNode }
+          : {}),
+        // Classification node: its categories and routes, kept exactly as saved.
+        ...(toolType === NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION &&
+        block.settings?.classification &&
+        typeof block.settings.classification === 'object'
+          ? { classification: block.settings.classification }
           : {}),
         // Prompt agent node: its step and routes, kept exactly as saved.
         ...(block.settings?.promptAgent &&

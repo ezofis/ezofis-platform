@@ -16,7 +16,7 @@ export const genericAgentStepStillPolling = (
   stageType: unknown,
   updateCount: number,
 ): boolean | undefined =>
-  ['AGENT', 'PROMPT_AGENT'].includes(
+  ['AGENT', 'DOCUMENT_CLASSIFICATION', 'PROMPT_AGENT'].includes(
     String(stageType ?? '')
       .trim()
       .toUpperCase(),

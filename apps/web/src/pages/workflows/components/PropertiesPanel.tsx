@@ -9,6 +9,9 @@ const APAgentNodeSettings = lazy<
 const FTPAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/FTPAgentNodeSettings'),
 )
+const ClassificationNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
+  () => import('./settings/ClassificationNodeSettings'),
+)
 const PromptAgentNodeSettings = lazy<React.ComponentType<{ node: Node }>>(
   () => import('./settings/PromptAgentNodeSettings'),
 )
@@ -67,6 +70,11 @@ import cn from '@/utils/cn'
 import type { PanelChrome } from './panel-shell/types'
 import type { SectionTab } from './settings/SectionTabsPanel'
 import useWorkflowStore from '../stores/useWorkflowStore'
+import {
+  type ClassificationIssue,
+  classificationIssues,
+  readClassification,
+} from '../utils/classificationNode'
 import { getNodeToolType, NODE_TOOL_TYPE } from '../utils/nodeToolTypes'
 import {
   firstSlaError,
@@ -683,6 +691,39 @@ function PropertiesPanel({
         ]}
       >
         <FTPAgentNodeSettings node={node} />
+      </SectionTabsPanel>,
+    )
+  }
+
+  // Classification: sorts requests into the user's categories (EZOFIS Decide).
+  if (toolType === NODE_TOOL_TYPE.DOCUMENT_CLASSIFICATION) {
+    const messages: Record<
+      ClassificationIssue,
+      { message: string; tab: string }
+    > = {
+      categories: { message: t`add a category`, tab: 'Basic Setup' },
+      routes: {
+        message: t`set a route for each result`,
+        tab: 'Outcome routes',
+      },
+      source: { message: t`choose what to check`, tab: 'Basic Setup' },
+    }
+    return shellPanel(
+      <SectionTabsPanel
+        chrome={chrome}
+        node={node}
+        subtitle={t`Classification · sorts requests into your categories`}
+        agentTabs
+        extraIssues={classificationIssues(
+          readClassification(node.data),
+          edges.filter((e) => e.source === node.id),
+        ).map((issue) => messages[issue])}
+        sections={[
+          { group: 'setup', label: t`Setup`, title: 'Basic Setup' },
+          { group: 'guardrails', label: t`Routes`, title: 'Outcome routes' },
+        ]}
+      >
+        <ClassificationNodeSettings node={node} />
       </SectionTabsPanel>,
     )
   }
