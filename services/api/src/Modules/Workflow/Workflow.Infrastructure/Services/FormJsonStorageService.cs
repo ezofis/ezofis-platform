@@ -20,6 +20,8 @@ public sealed class FormJsonStorageService : IFormJsonStorageService
 
     public async Task SaveFormJsonAsync(string formId, string json, CancellationToken cancellationToken = default)
     {
+        await BackupPublishedAsync(formId, json, cancellationToken);
+
         if (await TrySaveToBlobAsync(formId, json, cancellationToken))
             return;
 
@@ -43,12 +45,36 @@ public sealed class FormJsonStorageService : IFormJsonStorageService
         return await File.ReadAllTextAsync(filePath, cancellationToken);
     }
 
+    /// <summary>Copies the published design that is about to be replaced. A failed copy stops the save.</summary>
+    private async Task BackupPublishedAsync(string formId, string newJson, CancellationToken cancellationToken)
+    {
+        var previous = await GetFormJsonAsync(formId, cancellationToken);
+        if (!DesignJsonBackup.IsNeeded(previous, newJson))
+            return;
+
+        var fileName = DesignJsonBackup.FileName(SanitizeFileName(formId), DateTime.UtcNow);
+        var blobClient = GetBlobClient($"Form Json/{DesignJsonBackup.FolderName}/{fileName}");
+        if (blobClient != null)
+        {
+            using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(previous!));
+            await blobClient.UploadAsync(stream, overwrite: true, cancellationToken);
+        }
+        else
+        {
+            var folder = Path.Combine(AppContext.BaseDirectory, "Form Json", DesignJsonBackup.FolderName);
+            Directory.CreateDirectory(folder);
+            await File.WriteAllTextAsync(Path.Combine(folder, fileName), previous, cancellationToken);
+        }
+
+        _logger.LogInformation("Form JSON backup {FileName} kept for form {FormId}", fileName, formId);
+    }
+
     private static string SanitizeFileName(string formId) =>
         string.Concat(formId.Where(c => char.IsLetterOrDigit(c) || c is '-' or '_'));
 
     private async Task<bool> TrySaveToBlobAsync(string formId, string json, CancellationToken cancellationToken)
     {
-        var blobClient = GetBlobClient(formId);
+        var blobClient = GetBlobClient(BlobPath(formId));
         if (blobClient == null)
             return false;
 
@@ -60,7 +86,7 @@ public sealed class FormJsonStorageService : IFormJsonStorageService
 
     private async Task<string?> TryGetFromBlobAsync(string formId, CancellationToken cancellationToken)
     {
-        var blobClient = GetBlobClient(formId);
+        var blobClient = GetBlobClient(BlobPath(formId));
         if (blobClient == null || !await blobClient.ExistsAsync(cancellationToken))
             return null;
 
@@ -68,7 +94,9 @@ public sealed class FormJsonStorageService : IFormJsonStorageService
         return download.Value.Content.ToString();
     }
 
-    private BlobClient? GetBlobClient(string formId)
+    private static string BlobPath(string formId) => $"Form Json/{SanitizeFileName(formId)}.json";
+
+    private BlobClient? GetBlobClient(string blobPath)
     {
         var connectionString = _configuration["EzofisBlobStorage:ConnectionString"]
             ?? _configuration["WorkflowJsonStorage:Blob:ConnectionString"]
@@ -81,7 +109,6 @@ public sealed class FormJsonStorageService : IFormJsonStorageService
             ?? _configuration["WorkflowJsonStorage:Blob:ContainerPrefix"]
             ?? "ezts").ToLowerInvariant();
         var containerName = $"{containerPrefix}{tenantId}";
-        var blobPath = $"Form Json/{SanitizeFileName(formId)}.json";
 
         var service = new BlobServiceClient(connectionString);
         var container = service.GetBlobContainerClient(containerName);
