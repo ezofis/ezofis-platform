@@ -817,6 +817,8 @@ public sealed class RepositoryUploadIndexService : IRepositoryUploadIndexService
             cancellationToken);
 
         // Archive immediately (no Hangfire) — promote monitor file into repository archive.
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         var promoted = await PromoteStageAsync(
             stageId,
             request.RepositoryId,

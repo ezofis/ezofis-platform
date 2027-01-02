@@ -351,6 +351,8 @@ public sealed class EmailIngestService : IEmailIngestService
         if (request.IsEnabled && _tenantContext.TenantId is Guid tenantId && tenantId != Guid.Empty)
             EmailIngestTenantIndex.Register(tenantId, tenantId.ToString("D"));
 
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         return (await GetMailboxAsync(id, cancellationToken))!;
     }
 
@@ -424,7 +426,9 @@ public sealed class EmailIngestService : IEmailIngestService
 
         if (_tenantContext.TenantId is Guid tenantId && tenantId != Guid.Empty)
         {
-            if (request.IsEnabled)
+            // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
+        if (request.IsEnabled)
                 EmailIngestTenantIndex.Register(tenantId, tenantId.ToString("D"));
             else if (!await HasEnabledMailboxesAsync(cancellationToken))
                 EmailIngestTenantIndex.Unregister(tenantId);
@@ -447,6 +451,8 @@ public sealed class EmailIngestService : IEmailIngestService
             """, connection);
         cmd.Parameters.AddWithValue("@Id", id);
         var deleted = await cmd.ExecuteNonQueryAsync(cancellationToken) > 0;
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         if (deleted
             && _tenantContext.TenantId is Guid tenantId
             && tenantId != Guid.Empty

@@ -663,6 +663,8 @@ public sealed class StaticRepositoryProvisioner : IStaticRepositoryProvisioner
             }
         }
 
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         return await GetRepositoryAsync(repositoryId, tenantId, cancellationToken);
     }
 

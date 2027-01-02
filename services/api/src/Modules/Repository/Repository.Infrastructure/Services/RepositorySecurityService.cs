@@ -121,83 +121,87 @@ public sealed class RepositorySecurityService : IRepositorySecurityService
 
         await using var connection = new NpgsqlConnection(RequireConnectionString());
         await connection.OpenAsync(cancellationToken);
-        await using var tx = await connection.BeginTransactionAsync(cancellationToken);
-
-        try
+        await using (var tx = await connection.BeginTransactionAsync(cancellationToken))
         {
-            // Replace all policies for this repository (any FolderId), so repo-as-folder stays simple.
-            await using (var delPrincipals = new NpgsqlCommand("""
-                DELETE FROM repository."FolderSecurityPrincipals" p
-                USING repository."FolderSecurityPolicies" pol
-                WHERE pol."Id" = p."PolicyId" AND pol."RepositoryId" = @RepositoryId
-                """, connection, tx))
+            try
             {
-                delPrincipals.Parameters.AddWithValue("@RepositoryId", repositoryId);
-                await delPrincipals.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            await using (var delPolicies = new NpgsqlCommand("""
-                DELETE FROM repository."FolderSecurityPolicies"
-                WHERE "RepositoryId" = @RepositoryId
-                """, connection, tx))
-            {
-                delPolicies.Parameters.AddWithValue("@RepositoryId", repositoryId);
-                await delPolicies.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            foreach (var policy in policies)
-            {
-                var userIds = DistinctGuids(policy.UserIds);
-                var groupIds = DistinctGuids(policy.GroupIds);
-                if (userIds.Count == 0 && groupIds.Count == 0)
-                    continue;
-
-                var perms = policy.Permissions ?? new RepositoryPermissionFlagsDto();
-                var canView = perms.View;
-                var policyId = Guid.NewGuid();
-
-                await using (var insert = new NpgsqlCommand("""
-                    INSERT INTO repository."FolderSecurityPolicies"
-                        ("Id", "RepositoryId", "FolderId", "CanView", "CanUpload", "CanDownload", "CanPrint", "CanDelete",
-                         "CanEditMetadata", "CanEditDocument", "CanCheckOut", "CanCheckIn", "CanSendForSignature",
-                         "CanAllVersionDocuments", "CanPiiRedaction",
-                         "CreatedAtUtc", "CreatedBy", "IsDeleted")
-                    VALUES
-                        (@Id, @RepositoryId, NULL, @CanView, @CanUpload, @CanDownload, @CanPrint, @CanDelete,
-                         @CanEditMetadata, @CanEditDocument, @CanCheckOut, @CanCheckIn, @CanSendForSignature,
-                         @CanAllVersionDocuments, @CanPiiRedaction,
-                         now(), @CreatedBy, false)
+                // Replace all policies for this repository (any FolderId), so repo-as-folder stays simple.
+                await using (var delPrincipals = new NpgsqlCommand("""
+                    DELETE FROM repository."FolderSecurityPrincipals" p
+                    USING repository."FolderSecurityPolicies" pol
+                    WHERE pol."Id" = p."PolicyId" AND pol."RepositoryId" = @RepositoryId
                     """, connection, tx))
                 {
-                    insert.Parameters.AddWithValue("@Id", policyId);
-                    insert.Parameters.AddWithValue("@RepositoryId", repositoryId);
-                    insert.Parameters.AddWithValue("@CanView", canView);
-                    insert.Parameters.AddWithValue("@CanUpload", perms.Upload);
-                    insert.Parameters.AddWithValue("@CanDownload", perms.Download);
-                    insert.Parameters.AddWithValue("@CanPrint", perms.Print);
-                    insert.Parameters.AddWithValue("@CanDelete", perms.Delete);
-                    insert.Parameters.AddWithValue("@CanEditMetadata", perms.EditMetadata);
-                    insert.Parameters.AddWithValue("@CanEditDocument", perms.EditDocument);
-                    insert.Parameters.AddWithValue("@CanCheckOut", perms.CheckOut);
-                    insert.Parameters.AddWithValue("@CanCheckIn", perms.CheckIn);
-                    insert.Parameters.AddWithValue("@CanSendForSignature", perms.SendForSignature);
-                    insert.Parameters.AddWithValue("@CanAllVersionDocuments", perms.AllVersionDocuments);
-                    insert.Parameters.AddWithValue("@CanPiiRedaction", perms.PiiRedaction);
-                    insert.Parameters.AddWithValue("@CreatedBy", (object?)userId ?? DBNull.Value);
-                    await insert.ExecuteNonQueryAsync(cancellationToken);
+                    delPrincipals.Parameters.AddWithValue("@RepositoryId", repositoryId);
+                    await delPrincipals.ExecuteNonQueryAsync(cancellationToken);
                 }
 
-                await InsertPrincipalsAsync(
-                    connection, tx, "FolderSecurityPrincipals", "PolicyId", policyId, userIds, groupIds, cancellationToken);
-            }
+                await using (var delPolicies = new NpgsqlCommand("""
+                    DELETE FROM repository."FolderSecurityPolicies"
+                    WHERE "RepositoryId" = @RepositoryId
+                    """, connection, tx))
+                {
+                    delPolicies.Parameters.AddWithValue("@RepositoryId", repositoryId);
+                    await delPolicies.ExecuteNonQueryAsync(cancellationToken);
+                }
 
-            await tx.CommitAsync(cancellationToken);
+                foreach (var policy in policies)
+                {
+                    var userIds = DistinctGuids(policy.UserIds);
+                    var groupIds = DistinctGuids(policy.GroupIds);
+                    if (userIds.Count == 0 && groupIds.Count == 0)
+                        continue;
+
+                    var perms = policy.Permissions ?? new RepositoryPermissionFlagsDto();
+                    var canView = perms.View;
+                    var policyId = Guid.NewGuid();
+
+                    await using (var insert = new NpgsqlCommand("""
+                        INSERT INTO repository."FolderSecurityPolicies"
+                            ("Id", "RepositoryId", "FolderId", "CanView", "CanUpload", "CanDownload", "CanPrint", "CanDelete",
+                             "CanEditMetadata", "CanEditDocument", "CanCheckOut", "CanCheckIn", "CanSendForSignature",
+                             "CanAllVersionDocuments", "CanPiiRedaction",
+                             "CreatedAtUtc", "CreatedBy", "IsDeleted")
+                        VALUES
+                            (@Id, @RepositoryId, NULL, @CanView, @CanUpload, @CanDownload, @CanPrint, @CanDelete,
+                             @CanEditMetadata, @CanEditDocument, @CanCheckOut, @CanCheckIn, @CanSendForSignature,
+                             @CanAllVersionDocuments, @CanPiiRedaction,
+                             now(), @CreatedBy, false)
+                        """, connection, tx))
+                    {
+                        insert.Parameters.AddWithValue("@Id", policyId);
+                        insert.Parameters.AddWithValue("@RepositoryId", repositoryId);
+                        insert.Parameters.AddWithValue("@CanView", canView);
+                        insert.Parameters.AddWithValue("@CanUpload", perms.Upload);
+                        insert.Parameters.AddWithValue("@CanDownload", perms.Download);
+                        insert.Parameters.AddWithValue("@CanPrint", perms.Print);
+                        insert.Parameters.AddWithValue("@CanDelete", perms.Delete);
+                        insert.Parameters.AddWithValue("@CanEditMetadata", perms.EditMetadata);
+                        insert.Parameters.AddWithValue("@CanEditDocument", perms.EditDocument);
+                        insert.Parameters.AddWithValue("@CanCheckOut", perms.CheckOut);
+                        insert.Parameters.AddWithValue("@CanCheckIn", perms.CheckIn);
+                        insert.Parameters.AddWithValue("@CanSendForSignature", perms.SendForSignature);
+                        insert.Parameters.AddWithValue("@CanAllVersionDocuments", perms.AllVersionDocuments);
+                        insert.Parameters.AddWithValue("@CanPiiRedaction", perms.PiiRedaction);
+                        insert.Parameters.AddWithValue("@CreatedBy", (object?)userId ?? DBNull.Value);
+                        await insert.ExecuteNonQueryAsync(cancellationToken);
+                    }
+
+                    await InsertPrincipalsAsync(
+                        connection, tx, "FolderSecurityPrincipals", "PolicyId", policyId, userIds, groupIds, cancellationToken);
+                }
+
+                await tx.CommitAsync(cancellationToken);
+            }
+            catch
+            {
+                await tx.RollbackAsync(cancellationToken);
+                throw;
+            }
         }
-        catch
-        {
-            await tx.RollbackAsync(cancellationToken);
-            throw;
-        }
+
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
 
         return await GetFolderSecurityAsync(repositoryId, tenantId, folderId: null, cancellationToken);
     }
@@ -270,82 +274,86 @@ public sealed class RepositorySecurityService : IRepositorySecurityService
 
         await using var connection = new NpgsqlConnection(RequireConnectionString());
         await connection.OpenAsync(cancellationToken);
-        await using var tx = await connection.BeginTransactionAsync(cancellationToken);
-
-        try
+        await using (var tx = await connection.BeginTransactionAsync(cancellationToken))
         {
-            await using (var delPrincipals = new NpgsqlCommand("""
-                DELETE FROM repository."DocumentSecurityPrincipals" p
-                USING repository."DocumentSecurityRules" r
-                WHERE r."Id" = p."RuleId"
-                  AND r."RepositoryId" = @RepositoryId
-                  AND (r."Source" IS NULL OR r."Source" <> 'Share')
-                """, connection, tx))
+            try
             {
-                delPrincipals.Parameters.AddWithValue("@RepositoryId", repositoryId);
-                await delPrincipals.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            await using (var delRules = new NpgsqlCommand("""
-                DELETE FROM repository."DocumentSecurityRules"
-                WHERE "RepositoryId" = @RepositoryId
-                  AND ("Source" IS NULL OR "Source" <> 'Share')
-                """, connection, tx))
-            {
-                delRules.Parameters.AddWithValue("@RepositoryId", repositoryId);
-                await delRules.ExecuteNonQueryAsync(cancellationToken);
-            }
-
-            var sort = 0;
-            foreach (var rule in rules)
-            {
-                var userIds = DistinctGuids(rule.UserIds);
-                var groupIds = DistinctGuids(rule.GroupIds);
-                if (userIds.Count == 0 && groupIds.Count == 0)
-                    continue;
-
-                var action = NormalizeAction(rule.Action);
-                var match = NormalizeMatch(rule.Match);
-                var conditions = rule.Conditions ?? Array.Empty<RepositoryDocumentSecurityConditionDto>();
-                if (conditions.Count == 0)
-                    continue;
-
-                var ruleId = Guid.NewGuid();
-                var conditionsJson = JsonSerializer.Serialize(conditions.Select(c => new
-                {
-                    field = c.Field,
-                    op = string.IsNullOrWhiteSpace(c.Op) ? "equals" : c.Op.Trim().ToLowerInvariant(),
-                    value = c.Value
-                }));
-
-                await using (var insert = new NpgsqlCommand("""
-                    INSERT INTO repository."DocumentSecurityRules"
-                        ("Id", "RepositoryId", "Action", "MatchMode", "ConditionsJson", "SortOrder", "CreatedAtUtc", "CreatedBy", "IsDeleted", "Source")
-                    VALUES
-                        (@Id, @RepositoryId, @Action, @MatchMode, @ConditionsJson, @SortOrder, now(), @CreatedBy, false, NULL)
+                await using (var delPrincipals = new NpgsqlCommand("""
+                    DELETE FROM repository."DocumentSecurityPrincipals" p
+                    USING repository."DocumentSecurityRules" r
+                    WHERE r."Id" = p."RuleId"
+                      AND r."RepositoryId" = @RepositoryId
+                      AND (r."Source" IS NULL OR r."Source" <> 'Share')
                     """, connection, tx))
                 {
-                    insert.Parameters.AddWithValue("@Id", ruleId);
-                    insert.Parameters.AddWithValue("@RepositoryId", repositoryId);
-                    insert.Parameters.AddWithValue("@Action", action);
-                    insert.Parameters.AddWithValue("@MatchMode", match);
-                    insert.Parameters.AddWithValue("@ConditionsJson", conditionsJson);
-                    insert.Parameters.AddWithValue("@SortOrder", sort++);
-                    insert.Parameters.AddWithValue("@CreatedBy", (object?)userId ?? DBNull.Value);
-                    await insert.ExecuteNonQueryAsync(cancellationToken);
+                    delPrincipals.Parameters.AddWithValue("@RepositoryId", repositoryId);
+                    await delPrincipals.ExecuteNonQueryAsync(cancellationToken);
                 }
 
-                await InsertPrincipalsAsync(
-                    connection, tx, "DocumentSecurityPrincipals", "RuleId", ruleId, userIds, groupIds, cancellationToken);
-            }
+                await using (var delRules = new NpgsqlCommand("""
+                    DELETE FROM repository."DocumentSecurityRules"
+                    WHERE "RepositoryId" = @RepositoryId
+                      AND ("Source" IS NULL OR "Source" <> 'Share')
+                    """, connection, tx))
+                {
+                    delRules.Parameters.AddWithValue("@RepositoryId", repositoryId);
+                    await delRules.ExecuteNonQueryAsync(cancellationToken);
+                }
 
-            await tx.CommitAsync(cancellationToken);
+                var sort = 0;
+                foreach (var rule in rules)
+                {
+                    var userIds = DistinctGuids(rule.UserIds);
+                    var groupIds = DistinctGuids(rule.GroupIds);
+                    if (userIds.Count == 0 && groupIds.Count == 0)
+                        continue;
+
+                    var action = NormalizeAction(rule.Action);
+                    var match = NormalizeMatch(rule.Match);
+                    var conditions = rule.Conditions ?? Array.Empty<RepositoryDocumentSecurityConditionDto>();
+                    if (conditions.Count == 0)
+                        continue;
+
+                    var ruleId = Guid.NewGuid();
+                    var conditionsJson = JsonSerializer.Serialize(conditions.Select(c => new
+                    {
+                        field = c.Field,
+                        op = string.IsNullOrWhiteSpace(c.Op) ? "equals" : c.Op.Trim().ToLowerInvariant(),
+                        value = c.Value
+                    }));
+
+                    await using (var insert = new NpgsqlCommand("""
+                        INSERT INTO repository."DocumentSecurityRules"
+                            ("Id", "RepositoryId", "Action", "MatchMode", "ConditionsJson", "SortOrder", "CreatedAtUtc", "CreatedBy", "IsDeleted", "Source")
+                        VALUES
+                            (@Id, @RepositoryId, @Action, @MatchMode, @ConditionsJson, @SortOrder, now(), @CreatedBy, false, NULL)
+                        """, connection, tx))
+                    {
+                        insert.Parameters.AddWithValue("@Id", ruleId);
+                        insert.Parameters.AddWithValue("@RepositoryId", repositoryId);
+                        insert.Parameters.AddWithValue("@Action", action);
+                        insert.Parameters.AddWithValue("@MatchMode", match);
+                        insert.Parameters.AddWithValue("@ConditionsJson", conditionsJson);
+                        insert.Parameters.AddWithValue("@SortOrder", sort++);
+                        insert.Parameters.AddWithValue("@CreatedBy", (object?)userId ?? DBNull.Value);
+                        await insert.ExecuteNonQueryAsync(cancellationToken);
+                    }
+
+                    await InsertPrincipalsAsync(
+                        connection, tx, "DocumentSecurityPrincipals", "RuleId", ruleId, userIds, groupIds, cancellationToken);
+                }
+
+                await tx.CommitAsync(cancellationToken);
+            }
+            catch
+            {
+                await tx.RollbackAsync(cancellationToken);
+                throw;
+            }
         }
-        catch
-        {
-            await tx.RollbackAsync(cancellationToken);
-            throw;
-        }
+
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
 
         return await GetDocumentSecurityAsync(repositoryId, tenantId, cancellationToken);
     }

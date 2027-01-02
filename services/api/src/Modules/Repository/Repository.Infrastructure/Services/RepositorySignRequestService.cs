@@ -267,6 +267,8 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
         }
 
         var list = new List<SignRequestDto>();
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         foreach (var id in ids)
         {
             var dto = await LoadRequestAsync(id, tenantId, cancellationToken);
@@ -779,6 +781,8 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
                 extraHtml: reasonHtml),
             cancellationToken);
 
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         return (await LoadRequestAsync(ctx.SignRequestId, ctx.TenantId, cancellationToken))!;
     }
 
@@ -805,6 +809,8 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
         if (affected == 0)
             throw new InvalidOperationException("Sign request not found or cannot be cancelled.");
 
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         return (await LoadRequestAsync(signRequestId, tenantId, cancellationToken))!;
     }
 
@@ -1004,37 +1010,44 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
         load.Parameters.AddWithValue("@RequestId", signRequestId);
         load.Parameters.AddWithValue("@TenantId", tenantId);
         load.Parameters.AddWithValue("@Email", signerEmail.Trim().ToLowerInvariant());
-        await using var reader = await load.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-            return null;
+        InviteContext invite;
+        Guid initiatedByUserId;
+        await using (var reader = await load.ExecuteReaderAsync(cancellationToken))
+        {
+            if (!await reader.ReadAsync(cancellationToken))
+                return null;
 
-        var expires = reader.GetDateTime(16);
-        if (expires <= DateTime.UtcNow)
-            return null;
+            var expires = reader.GetDateTime(16);
+            if (expires <= DateTime.UtcNow)
+                return null;
 
-        var initiatedByUserId = reader.IsDBNull(17) ? Guid.Empty : reader.GetGuid(17);
-        var storedName = reader.GetString(14);
+            initiatedByUserId = reader.IsDBNull(17) ? Guid.Empty : reader.GetGuid(17);
+            var storedName = reader.GetString(14);
+
+            invite = new InviteContext(
+                reader.GetGuid(0),
+                reader.GetString(1),
+                reader.GetGuid(2),
+                reader.GetGuid(3),
+                reader.GetGuid(4),
+                reader.GetGuid(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.GetString(7),
+                reader.GetString(8),
+                reader.GetString(9),
+                reader.GetString(10),
+                reader.GetInt32(11),
+                reader.GetInt32(12),
+                reader.GetString(13),
+                storedName,
+                reader.IsDBNull(15) ? null : reader.GetString(15),
+                expires);
+        }
+
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         var displayName = await ResolveUserDisplayNameAsync(initiatedByUserId, cancellationToken);
-        var initiatedName = string.IsNullOrWhiteSpace(displayName) ? storedName : displayName;
-
-        return new InviteContext(
-            reader.GetGuid(0),
-            reader.GetString(1),
-            reader.GetGuid(2),
-            reader.GetGuid(3),
-            reader.GetGuid(4),
-            reader.GetGuid(5),
-            reader.IsDBNull(6) ? null : reader.GetString(6),
-            reader.GetString(7),
-            reader.GetString(8),
-            reader.GetString(9),
-            reader.GetString(10),
-            reader.GetInt32(11),
-            reader.GetInt32(12),
-            reader.GetString(13),
-            initiatedName,
-            reader.IsDBNull(15) ? null : reader.GetString(15),
-            expires);
+        return string.IsNullOrWhiteSpace(displayName) ? invite : invite with { InitiatedByName = displayName };
     }
 
     private async Task<InviteContext?> ResolveInviteAsync(string inviteToken, CancellationToken cancellationToken)
@@ -1081,37 +1094,44 @@ public sealed class RepositorySignRequestService : IRepositorySignRequestService
             WHERE s."InviteToken" = @Token AND s."IsDeleted" = false AND r."IsDeleted" = false
             """, tenantConn);
         load.Parameters.AddWithValue("@Token", inviteToken.Trim());
-        await using var reader = await load.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-            return null;
+        InviteContext invite;
+        Guid initiatedByUserId;
+        await using (var reader = await load.ExecuteReaderAsync(cancellationToken))
+        {
+            if (!await reader.ReadAsync(cancellationToken))
+                return null;
 
-        var expires = reader.GetDateTime(16);
-        if (expires <= DateTime.UtcNow)
-            return null;
+            var expires = reader.GetDateTime(16);
+            if (expires <= DateTime.UtcNow)
+                return null;
 
-        var initiatedByUserId = reader.IsDBNull(17) ? Guid.Empty : reader.GetGuid(17);
-        var storedName = reader.GetString(14);
+            initiatedByUserId = reader.IsDBNull(17) ? Guid.Empty : reader.GetGuid(17);
+            var storedName = reader.GetString(14);
+
+            invite = new InviteContext(
+                reader.GetGuid(0),
+                reader.GetString(1),
+                reader.GetGuid(2),
+                reader.GetGuid(3),
+                reader.GetGuid(4),
+                reader.GetGuid(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.GetString(7),
+                reader.GetString(8),
+                reader.GetString(9),
+                reader.GetString(10),
+                reader.GetInt32(11),
+                reader.GetInt32(12),
+                reader.GetString(13),
+                storedName,
+                reader.IsDBNull(15) ? null : reader.GetString(15),
+                expires);
+        }
+
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await tenantConn.CloseAsync();
         var displayName = await ResolveUserDisplayNameAsync(initiatedByUserId, cancellationToken);
-        var initiatedName = string.IsNullOrWhiteSpace(displayName) ? storedName : displayName;
-
-        return new InviteContext(
-            reader.GetGuid(0),
-            reader.GetString(1),
-            reader.GetGuid(2),
-            reader.GetGuid(3),
-            reader.GetGuid(4),
-            reader.GetGuid(5),
-            reader.IsDBNull(6) ? null : reader.GetString(6),
-            reader.GetString(7),
-            reader.GetString(8),
-            reader.GetString(9),
-            reader.GetString(10),
-            reader.GetInt32(11),
-            reader.GetInt32(12),
-            reader.GetString(13),
-            initiatedName,
-            reader.IsDBNull(15) ? null : reader.GetString(15),
-            expires);
+        return string.IsNullOrWhiteSpace(displayName) ? invite : invite with { InitiatedByName = displayName };
     }
 
     private async Task IndexInviteTokenAsync(Guid tenantId, string inviteToken, CancellationToken cancellationToken)
