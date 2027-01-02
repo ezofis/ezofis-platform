@@ -42,6 +42,8 @@ public sealed class WorkflowDelegationService : IWorkflowDelegationService
         await InsertRowsAsync(connection, id, request.Delegations, cancellationToken);
         ScheduleWork(tenantId, id, userId, request, previous: null);
 
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         return (await GetAsync(tenantId, id, cancellationToken))!;
     }
 
@@ -54,11 +56,11 @@ public sealed class WorkflowDelegationService : IWorkflowDelegationService
         await connection.OpenAsync(cancellationToken);
         await EnsureSchemaAsync(connection, cancellationToken);
 
-        var exists = await ExistsAsync(connection, tenantId, id, cancellationToken);
-        if (!exists)
+        var header = await LoadHeaderAsync(connection, tenantId, id, cancellationToken);
+        if (header == null)
             return null;
 
-        var previous = await GetAsync(tenantId, id, cancellationToken);
+        var previous = ToDto(header, await LoadRowsAsync(connection, id, cancellationToken));
         var now = DateTime.UtcNow;
         const string updateSql = """
             UPDATE workflow.delegations
@@ -100,6 +102,8 @@ public sealed class WorkflowDelegationService : IWorkflowDelegationService
         await InsertRowsAsync(connection, id, request.Delegations, cancellationToken);
         ScheduleWork(tenantId, id, userId, request, previous);
 
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         return await GetAsync(tenantId, id, cancellationToken);
     }
 
@@ -141,6 +145,8 @@ public sealed class WorkflowDelegationService : IWorkflowDelegationService
                 return null;
         }
 
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         var ended = await GetAsync(tenantId, id, cancellationToken);
         if (ended is { OnPeriodEnd: WorkflowDelegationPeriodEnd.ReturnToAssignee })
             _transferScheduler?.ScheduleReturn(tenantId, id, toDate: null, ended.AssigneeUserId);

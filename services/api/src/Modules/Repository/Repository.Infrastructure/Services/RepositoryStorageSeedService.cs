@@ -129,7 +129,10 @@ public sealed class RepositoryStorageSeedService : IRepositoryStorageSeedService
             return resolved.Value;
 
         // First create-repository call: seed EZOFIS / GCP / ONEDRIVE if none exist yet.
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         await EnsureDefaultProvidersAsync(connectionString, tenantId, createdBy: null, cancellationToken);
+        await connection.OpenAsync(cancellationToken);
         resolved = await TryResolveProviderIdAsync(connection, tenantId, code, cancellationToken);
         if (resolved is not null)
             return resolved.Value;

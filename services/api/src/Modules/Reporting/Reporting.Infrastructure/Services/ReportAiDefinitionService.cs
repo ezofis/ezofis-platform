@@ -157,13 +157,17 @@ public sealed class ReportAiDefinitionService : IReportAiDefinitionService
         await using var cmd = new NpgsqlCommand(sql, connection);
         cmd.Parameters.AddWithValue("@TenantId", tenantId);
         var rows = new List<ReportAiDefinitionRecord>();
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
-            rows.Add(ReadRow(reader));
+        await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
+        {
+            while (await reader.ReadAsync(cancellationToken))
+                rows.Add(ReadRow(reader));
+        }
 
         if (isAdmin)
             return rows;
 
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         var groupIds = await LoadUserGroupIdsAsync(RequireConnection(), userId, cancellationToken);
         return rows
             .Where(row => CanSee(isAdmin, userId, row.OwnerUserId, row.Visibility, row.SharedUsers, row.SharedGroups, groupIds))

@@ -76,6 +76,8 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
             }
         }
 
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         var fields = await LoadItemFieldsForTimelineAsync(repositoryId, tenantId, itemId, cancellationToken);
         string? createdByName = null;
         Guid? linkedInstanceId = null;
@@ -401,6 +403,8 @@ public sealed class RepositoryItemActivityService : IRepositoryItemActivityServi
         if (!await TimelineTableExistsAsync(writeConnection, cancellationToken))
             throw new InvalidOperationException("Timeline is not enabled for this tenant database. Apply repository schema or run CreateRepositorySchema.sql.");
 
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await writeConnection.CloseAsync();
         var id = Guid.NewGuid();
         await RecordTimelineEventInternalAsync(
             id,

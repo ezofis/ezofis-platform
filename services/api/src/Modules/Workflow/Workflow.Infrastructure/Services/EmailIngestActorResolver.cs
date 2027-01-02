@@ -226,12 +226,18 @@ public sealed class EmailIngestActorResolver
             """,
             connection);
         cmd.Parameters.AddWithValue("@WorkflowId", workflowId);
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
-        if (!await reader.ReadAsync(cancellationToken))
-            return null;
+        Guid mailboxId, connectorId;
+        await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken))
+        {
+            if (!await reader.ReadAsync(cancellationToken))
+                return null;
 
-        var mailboxId = reader.GetGuid(0);
-        var connectorId = reader.GetGuid(1);
+            mailboxId = reader.GetGuid(0);
+            connectorId = reader.GetGuid(1);
+        }
+
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
         return await TryResolveAsync(connectorId, mailboxId, workflowId, cancellationToken);
     }
 

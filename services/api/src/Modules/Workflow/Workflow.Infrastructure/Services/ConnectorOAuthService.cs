@@ -331,21 +331,26 @@ public sealed class ConnectorOAuthService : IConnectorOAuthService
 
     public async Task<ConnectorOAuthStatusDto?> DisconnectAsync(Guid connectorId, CancellationToken cancellationToken = default)
     {
-        await using var connection = await OpenTenantConnectionAsync(cancellationToken);
-        await EnsureOAuthColumnsAsync(connection, cancellationToken);
-        const string sql = """
-            UPDATE dbo."connector"
-            SET "AccessToken" = NULL,
-                "RefreshToken" = NULL,
-                "TokenExpiresAtUtc" = NULL,
-                "OAuthStatus" = 'Revoked',
-                "ModifiedAtUtc" = @Now
-            WHERE "Id" = @Id AND "IsDeleted" = false;
-            """;
-        await using var cmd = new NpgsqlCommand(sql, connection);
-        cmd.Parameters.AddWithValue("@Id", connectorId);
-        cmd.Parameters.AddWithValue("@Now", DateTime.UtcNow);
-        var updated = await cmd.ExecuteNonQueryAsync(cancellationToken);
+        int updated;
+        // Closed before GetStatusAsync opens its own: a tenant pool is small, and holding one while
+        // waiting for another can exhaust it.
+        await using (var connection = await OpenTenantConnectionAsync(cancellationToken))
+        {
+            await EnsureOAuthColumnsAsync(connection, cancellationToken);
+            const string sql = """
+                UPDATE dbo."connector"
+                SET "AccessToken" = NULL,
+                    "RefreshToken" = NULL,
+                    "TokenExpiresAtUtc" = NULL,
+                    "OAuthStatus" = 'Revoked',
+                    "ModifiedAtUtc" = @Now
+                WHERE "Id" = @Id AND "IsDeleted" = false;
+                """;
+            await using var cmd = new NpgsqlCommand(sql, connection);
+            cmd.Parameters.AddWithValue("@Id", connectorId);
+            cmd.Parameters.AddWithValue("@Now", DateTime.UtcNow);
+            updated = await cmd.ExecuteNonQueryAsync(cancellationToken);
+        }
         return updated == 0 ? null : await GetStatusAsync(connectorId, cancellationToken);
     }
 

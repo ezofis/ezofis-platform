@@ -209,54 +209,59 @@ public sealed class RepositoryRelatedDocumentsService : IRepositoryRelatedDocume
 
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
-        await using var tx = await connection.BeginTransactionAsync(cancellationToken);
-
-        // Replace semantics: soft-delete previous set for this source item.
-        await using (var clear = new NpgsqlCommand(
-                         """
-                         UPDATE repository."ItemRelatedDocuments"
-                         SET "IsDeleted" = true
-                         WHERE "TenantId" = @TenantId
-                           AND "RepositoryId" = @RepositoryId
-                           AND "ItemId" = @ItemId
-                           AND "IsDeleted" = false;
-                         """,
-                         connection,
-                         tx))
+        await using (var tx = await connection.BeginTransactionAsync(cancellationToken))
         {
-            clear.Parameters.AddWithValue("@TenantId", tenantId);
-            clear.Parameters.AddWithValue("@RepositoryId", repositoryId);
-            clear.Parameters.AddWithValue("@ItemId", itemId);
-            await clear.ExecuteNonQueryAsync(cancellationToken);
+            // Replace semantics: soft-delete previous set for this source item.
+            await using (var clear = new NpgsqlCommand(
+                             """
+                             UPDATE repository."ItemRelatedDocuments"
+                             SET "IsDeleted" = true
+                             WHERE "TenantId" = @TenantId
+                               AND "RepositoryId" = @RepositoryId
+                               AND "ItemId" = @ItemId
+                               AND "IsDeleted" = false;
+                             """,
+                             connection,
+                             tx))
+            {
+                clear.Parameters.AddWithValue("@TenantId", tenantId);
+                clear.Parameters.AddWithValue("@RepositoryId", repositoryId);
+                clear.Parameters.AddWithValue("@ItemId", itemId);
+                await clear.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            foreach (var item in items)
+            {
+                await using var insert = new NpgsqlCommand(
+                    """
+                    INSERT INTO repository."ItemRelatedDocuments"
+                        ("Id", "TenantId", "RepositoryId", "ItemId", "RelatedRepositoryId", "RelatedItemId",
+                         "MatchField", "MatchValue", "MatchScore", "CreatedBy", "CreatedAtUtc", "IsDeleted")
+                    VALUES
+                        (@Id, @TenantId, @RepositoryId, @ItemId, @RelatedRepositoryId, @RelatedItemId,
+                         @MatchField, @MatchValue, @MatchScore, @CreatedBy, now(), false);
+                    """,
+                    connection,
+                    tx);
+                insert.Parameters.AddWithValue("@Id", Guid.NewGuid());
+                insert.Parameters.AddWithValue("@TenantId", tenantId);
+                insert.Parameters.AddWithValue("@RepositoryId", repositoryId);
+                insert.Parameters.AddWithValue("@ItemId", itemId);
+                insert.Parameters.AddWithValue("@RelatedRepositoryId", item.RepositoryId);
+                insert.Parameters.AddWithValue("@RelatedItemId", item.ItemId);
+                insert.Parameters.AddWithValue("@MatchField", (object?)TrimOrNull(request.MatchField) ?? DBNull.Value);
+                insert.Parameters.AddWithValue("@MatchValue", (object?)TrimOrNull(request.MatchValue) ?? DBNull.Value);
+                insert.Parameters.AddWithValue("@MatchScore", (object?)item.MatchScore ?? DBNull.Value);
+                insert.Parameters.AddWithValue("@CreatedBy", (object?)userId ?? DBNull.Value);
+                await insert.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            await tx.CommitAsync(cancellationToken);
         }
 
-        foreach (var item in items)
-        {
-            await using var insert = new NpgsqlCommand(
-                """
-                INSERT INTO repository."ItemRelatedDocuments"
-                    ("Id", "TenantId", "RepositoryId", "ItemId", "RelatedRepositoryId", "RelatedItemId",
-                     "MatchField", "MatchValue", "MatchScore", "CreatedBy", "CreatedAtUtc", "IsDeleted")
-                VALUES
-                    (@Id, @TenantId, @RepositoryId, @ItemId, @RelatedRepositoryId, @RelatedItemId,
-                     @MatchField, @MatchValue, @MatchScore, @CreatedBy, now(), false);
-                """,
-                connection,
-                tx);
-            insert.Parameters.AddWithValue("@Id", Guid.NewGuid());
-            insert.Parameters.AddWithValue("@TenantId", tenantId);
-            insert.Parameters.AddWithValue("@RepositoryId", repositoryId);
-            insert.Parameters.AddWithValue("@ItemId", itemId);
-            insert.Parameters.AddWithValue("@RelatedRepositoryId", item.RepositoryId);
-            insert.Parameters.AddWithValue("@RelatedItemId", item.ItemId);
-            insert.Parameters.AddWithValue("@MatchField", (object?)TrimOrNull(request.MatchField) ?? DBNull.Value);
-            insert.Parameters.AddWithValue("@MatchValue", (object?)TrimOrNull(request.MatchValue) ?? DBNull.Value);
-            insert.Parameters.AddWithValue("@MatchScore", (object?)item.MatchScore ?? DBNull.Value);
-            insert.Parameters.AddWithValue("@CreatedBy", (object?)userId ?? DBNull.Value);
-            await insert.ExecuteNonQueryAsync(cancellationToken);
-        }
+        // Back to the pool before the next call opens its own: tenant pools are small.
+        await connection.CloseAsync();
 
-        await tx.CommitAsync(cancellationToken);
         return await GetSavedRelatedAsync(repositoryId, tenantId, itemId, cancellationToken);
     }
 
