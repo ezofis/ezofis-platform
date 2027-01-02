@@ -1061,13 +1061,55 @@ def _agent_stage_match(type_expr: str) -> sql.Composable:
         f" OR (lower(al.agent_name) NOT IN ({known}) AND upper(coalesce({type_expr}, '')) LIKE '%%AGENT%%'))")
 
 
+# Agent Builder run status -> the label the report shows (the built-in agents already log "Success" / "Failed").
+_BUILDER_STATUS = sql.SQL(
+    "CASE r.status WHEN 'succeeded' THEN 'Succeeded' WHEN 'failed' THEN 'Failed' WHEN 'review' THEN 'Needs review' "
+    "WHEN 'running' THEN 'Running' WHEN 'queued' THEN 'Queued' ELSE initcap(r.status) END")
+_BUILDER_RUN_COLS = {"tenant_id", "agent_version_id", "workflow_id", "instance_id", "status", "started_at",
+                     "finished_at", "error"}
+
+
+async def _agent_runs(ctx: _Ctx) -> sql.Composable | None:
+    """SQL for one workflow's agent runs, in one shape (instance_id, agent_name, started_at_utc, finished_at_utc,
+    duration_ms, status, error_type, builder): the built-in agents (ai.agent_request_logs) and the agents made in
+    Agent Builder (agents.run). A table that is missing or that the report login cannot read is left out.
+    None when neither can be read."""
+    parts: list[sql.Composable] = []
+    log_cols = await _columns(ctx.conn, "ai", "agent_request_logs")
+    if {"tenant_id", "workflow_id", "instance_id", "agent_name", "started_at_utc"} <= log_cols:
+        parts.append(sql.SQL(
+            """SELECT l.instance_id, l.agent_name, l.started_at_utc, l.finished_at_utc, l.duration_ms,
+                      l.status, l.error_type, false AS builder
+               FROM ai.agent_request_logs l WHERE l.tenant_id = {tid} AND l.workflow_id = {wf}"""
+        ).format(tid=ctx.bind(ctx.tenant_id), wf=ctx.bind(ctx.workflow_id)))
+    if (_BUILDER_RUN_COLS <= await _columns(ctx.conn, "agents", "run")
+            and {"id", "agent_id"} <= await _columns(ctx.conn, "agents", "agent_version")
+            and {"id", "name"} <= await _columns(ctx.conn, "agents", "agent")):
+        # workflow_id / instance_id are text here; an instance id that is not a uuid is left empty.
+        parts.append(sql.SQL(
+            r"""SELECT CASE WHEN r.instance_id ~* '^[0-9a-f]{{8}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{12}}$'
+                            THEN r.instance_id::uuid END AS instance_id,
+                       a.name::text AS agent_name, r.started_at AS started_at_utc, r.finished_at AS finished_at_utc,
+                       (extract(epoch FROM (r.finished_at - r.started_at)) * 1000)::int AS duration_ms,
+                       {status} AS status, NULLIF(btrim(r.error), '') AS error_type, true AS builder
+                FROM agents.run r
+                JOIN agents.agent_version v ON v.id = r.agent_version_id
+                JOIN agents.agent a ON a.id = v.agent_id
+                WHERE lower(r.tenant_id) = lower({tid}) AND lower(r.workflow_id) = lower({wf})"""
+        ).format(status=_BUILDER_STATUS, tid=ctx.bind(str(ctx.tenant_id)), wf=ctx.bind(str(ctx.workflow_id))))
+    if not parts:
+        return None
+    return sql.SQL(" UNION ALL ").join(parts)
+
+
 async def _workflow_agent_activity(ctx: _Ctx) -> tuple[sql.Composable, list[str]]:
-    """Every AI agent run of one workflow, newest first, with what the request's history says about it
-    (the step it ran as, that step's result, where the request went next) -- the Agent Activity popup's view."""
+    """Every AI agent run of one workflow, newest first -- the built-in agents and the ones made in Agent Builder --
+    with what the request's history says about it (the step it ran as, that step's result, where the request went
+    next) -- the Agent Activity popup's view."""
     if ctx.workflow_id is None:
         return _empty(_AGENT_COLS), ["No workflow selected."]
-    log_cols = await _columns(ctx.conn, "ai", "agent_request_logs")
-    if not {"workflow_id", "instance_id", "agent_name", "started_at_utc"} <= log_cols:
+    runs = await _agent_runs(ctx)
+    if runs is None:
         return _empty(_AGENT_COLS), ["No AI agent activity has been recorded yet."]
     suffix = str(ctx.workflow_id).replace("-", "")[:8].lower()
     ok = bool(_TABLE_SUFFIX.match(suffix))
@@ -1099,30 +1141,30 @@ async def _workflow_agent_activity(ctx: _Ctx) -> tuple[sql.Composable, list[str]
     if {"id", "process_id", "type", "agent_response"} <= v_cols:
         live = sql.SQL("AND NOT coalesce(v.is_deleted, false)") if "is_deleted" in v_cols else sql.SQL("")
         # The error the agent saved ("ERROR" / "ERROR CODE"), read as text so a bad JSON value cannot fail the report.
+        # An Agent Builder run keeps its own error; the step's saved error is for the built-in agents.
         error = sql.SQL(
-            r"""COALESCE((SELECT NULLIF(btrim(substring(v.agent_response::text FROM '"ERROR(?: CODE)?"\s*:\s*"([^"]*)"')), '')
+            r"""CASE WHEN al.builder THEN al.error_type ELSE COALESCE((SELECT NULLIF(btrim(substring(v.agent_response::text FROM '"ERROR(?: CODE)?"\s*:\s*"([^"]*)"')), '')
                 FROM {v} v WHERE v.process_id = al.instance_id AND {match} {live}
-                ORDER BY v.id DESC LIMIT 1), al.error_type)"""
+                ORDER BY v.id DESC LIMIT 1), al.error_type) END"""
         ).format(v=_t("workflow", validation), match=_agent_stage_match("v.type"), live=live)
 
     q = sql.SQL(
         """SELECT al.started_at_utc AS c0, {request_no} AS c1, al.agent_name AS c2, st.stage_name AS c3,
                   st.review AS c4, nx.stage_name AS c5, al.finished_at_utc AS c6,
                   ROUND((al.duration_ms)::numeric / 1000, 2) AS c7, al.status AS c8, {error} AS c9,
-                  (al.instance_id)::text AS c10, (al.workflow_id)::text AS c11
-           FROM ai.agent_request_logs al
+                  (al.instance_id)::text AS c10, {wf}::text AS c11
+           FROM ({runs}) al
            {step_join}
-           WHERE al.tenant_id = {tid} AND al.workflow_id = {wf}
            ORDER BY al.started_at_utc DESC LIMIT {limit}"""
-    ).format(request_no=request_no, step_join=step_join, error=error, tid=ctx.bind(ctx.tenant_id),
-             wf=ctx.bind(ctx.workflow_id), limit=sql.Literal(ctx.limit))
+    ).format(request_no=request_no, step_join=step_join, error=error, runs=runs,
+             wf=sql.Literal(str(ctx.workflow_id)), limit=sql.Literal(ctx.limit))
     return q, []
 
 
 AGENT_ACTIVITY_KEY = "workflow_agent_activity"
 ON_DEMAND_TEMPLATES: dict[str, Template] = {t.key: t for t in (
     Template(AGENT_ACTIVITY_KEY, "Agent Activity",
-             "Every AI agent run in this workflow: when it started, request number, agent, the workflow step it ran as, "
+             "Every AI agent run in this workflow, including agents made in Agent Builder: when it started, request number, agent, the workflow step it ran as, "
              "its result, where the request moved to, completion time, duration, status and error, newest first.", "workflow", 0, _AGENT_COLS, _workflow_agent_activity),
 )}
 

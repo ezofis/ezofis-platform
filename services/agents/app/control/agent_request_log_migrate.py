@@ -6,7 +6,8 @@
 
 Additive and idempotent: the same SCHEMA_SQL the orchestrator runs on its first write per tenant
 (CREATE ... IF NOT EXISTS / ADD COLUMN IF NOT EXISTS). When the read-only report login
-report_agent_rt exists, it also gets SELECT on the table (migrations/002_least_privilege_roles.sql).
+report_agent_rt exists, it also gets SELECT on the table, and on the Agent Builder run tables (agents.run,
+agents.agent_version, agents.agent) where they exist (migrations/002_least_privilege_roles.sql).
 
 Uses catalog."Tenants".ConnectionString (owner credentials, the database Report Builder reads)
 unless MIGRATION_DB_USERNAME / MIGRATION_DB_PASSWORD are set.
@@ -31,6 +32,10 @@ _GRANT_SQL = (
     "GRANT USAGE ON SCHEMA ai TO report_agent_rt",
     "GRANT SELECT ON ai.agent_request_logs TO report_agent_rt",
 )
+_BUILDER_GRANT_SQL = (
+    "GRANT USAGE ON SCHEMA agents TO report_agent_rt",
+    "GRANT SELECT ON agents.run, agents.agent_version, agents.agent TO report_agent_rt",
+)
 
 
 async def _table_state(conn: psycopg.AsyncConnection) -> str:
@@ -53,6 +58,11 @@ async def _apply(conn: psycopg.AsyncConnection) -> bool:
         if granted:
             for stmt in _GRANT_SQL:
                 await conn.execute(stmt)
+            # Agent Builder runs (Agent Activity report), when this tenant has the agents schema.
+            cur = await conn.execute("SELECT to_regclass('agents.run'), to_regclass('agents.agent_version'), to_regclass('agents.agent')")
+            if all(await cur.fetchone() or ()):
+                for stmt in _BUILDER_GRANT_SQL:
+                    await conn.execute(stmt)
     return granted
 
 
